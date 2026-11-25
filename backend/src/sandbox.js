@@ -1,14 +1,14 @@
-// VM/sandbox manager interface (ARCHITECTURE.md #3, PLAN P2).
-// v1 ships the contract + a disabled-by-default local stub. Real isolation tech
-// (microVM vs container vs full VM) and hosting are Robert-confirm decisions;
-// nothing executes tenant code until Robert picks the isolation tech.
+// VM/sandbox manager interface (ARCHITECTURE.md #3, PLAN P2, docs/SPEC.md).
+// v1 ships the contract + a disabled-by-default local stub. Isolation tech is
+// LOCKED (Robert, 2026-11-25): full VM per user. Hosting/hypervisor is still
+// Robert-confirm; nothing executes tenant code until the VM manager lands (B3).
 export class SandboxManager {
   constructor() { this.sessions = new Map(); }
   capabilities() {
     return {
       available: false,
-      tech: null, // Robert-confirm: microvm | container | vm
-      reason: 'Sandbox execution disabled - isolation tech is Robert-confirm (ARCHITECTURE.md open decisions)',
+      tech: 'full-vm', // LOCKED 2026-11-25 (docs/SPEC.md); manager not yet implemented
+      reason: 'Sandbox execution disabled - full-VM manager not yet implemented (docs/SPEC.md phase B3)',
       contract: ['create(userId)', 'exec(sessionId, cmd)', 'snapshot(sessionId)', 'rollback(sessionId, snap)', 'pause(sessionId)', 'destroy(sessionId)'],
     };
   }

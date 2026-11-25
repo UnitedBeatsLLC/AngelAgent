@@ -71,10 +71,11 @@ test('employee chats are private: another user sees metadata only, never content
   assert.equal(asSelf.body.messages.length, 2);
 });
 
-test('sandbox reports disabled pending Robert-confirm isolation tech', async () => {
+test('sandbox reports disabled, tech locked to full VM (docs/SPEC.md)', async () => {
   const s = await call('/api/sandbox');
   assert.equal(s.body.available, false);
-  assert.match(s.body.reason, /Robert-confirm/);
+  assert.equal(s.body.tech, 'full-vm');
+  assert.match(s.body.reason, /not yet implemented/);
 });
 
 test('tasks + memory round-trip', async () => {

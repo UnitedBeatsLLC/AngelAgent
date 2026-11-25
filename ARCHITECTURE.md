@@ -22,4 +22,5 @@ Goal: functional parity with muse.ai's shape, model-agnostic and whitelabel. Thi
 
 ## Open decisions (Robert-confirm)
 
-- Stack choices (language/runtime, VM tech: microVM vs container vs full VM), hosting (Hetzner first?), app-store strategy, pricing/packaging, first tenant.
+- LOCKED 2026-11-25 (see `docs/SPEC.md`): runtime = TormentNexus Go kernel + Node tenant API; sandbox = full VM per user; inference/memory = LiteLLM/Bifrost + Postgres/pgvector. Hermes is not the base (undefined in-repo, not a HyperNexus harness).
+- Still open: hosting (Hetzner first?), hypervisor under the full-VM lock, app-store strategy, pricing/packaging, first tenant.
