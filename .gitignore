@@ -1,0 +1,21 @@
+# Secrets — never commit tenant keys, provider keys, or credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*
+
+# Build / deps
+node_modules/
+dist/
+build/
+target/
+__pycache__/
+.venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
