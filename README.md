@@ -46,3 +46,8 @@ IronBeat is an agentic platform that strives to initially be a competent clone o
 
 - `HyperNexus/` — HyperNexusLLC/HyperNexus, the governance/control-plane engine IronBeat is built on. Clone with `git clone --recurse-submodules` or `git submodule update --init HyperNexus` (heavy repo; init only when needed). IronBeat is itself a submodule of ShiftBeat (UnitedBeatsLLC/shiftbeat), which is a submodule of UnitedBeatsLLC/unitedbeats.
 
+
+## Where the frontend lives
+
+The app frontend is part of IronBeat (this repo): web UI in `frontend/`, phone apps in `apps/` — both reserved, stack Robert-confirm. ShiftBeat, the parent service repo, carries the offer/delivery assets only and has no frontend of its own; HyperNexus (`HyperNexus/` submodule) is the engine the frontend's backend routes through.
+
