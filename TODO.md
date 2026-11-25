@@ -1,7 +1,8 @@
 # IronBeat — TODO
 
 - [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, LiteLLM/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
-- [ ] B1: init HyperNexus submodule + route chat through kernel streaming tool loop (docs/SPEC.md build order)
+- [x] B1 (part 1): HyperNexus submodule initialized; kernel provider + SSE chat/stream + /api/kernel, live-verified vs kernel :7778 (13/13 tests)
+- [ ] B1 (part 2): kernel tool-calling loop through approval intents, eager compaction, objective workers
 - [ ] B2-B5: inference/memory store, full-VM manager, config+MCP connectors, scheduler (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)

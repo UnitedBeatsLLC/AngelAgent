@@ -11,6 +11,7 @@ import { composePrompt } from './prompts.js';
 import { Gateway } from './gateway.js';
 import { AgentRuntime } from './agent.js';
 import { SandboxManager } from './sandbox.js';
+import { KernelClient } from './kernel.js';
 import { TOOL_REGISTRY } from './tools.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // ironbeat/
@@ -19,6 +20,7 @@ const store = new Store(process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data',
 const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
+const kernel = new KernelClient();
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -45,6 +47,7 @@ const server = createServer(async (req, res) => {
       return json(res, 200, composePrompt({ tenant: t, role: url.searchParams.get('role') || 'owner' }));
     }
     if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
+    if (p === '/api/kernel') return json(res, 200, await kernel.health());
     if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
     if (p === '/api/sessions' && req.method === 'GET') {
       const t = tenantOf(req); return json(res, 200, store.listSessions(t.id, url.searchParams.get('user') || 'demo-user'));
@@ -64,6 +67,18 @@ const server = createServer(async (req, res) => {
         return json(res, 200, { session: s, messages: [], privacy: 'employee-private', note: 'Chat content is visible only to its employee; owner surface is approvals + aggregates.' });
       }
       return json(res, 200, { session: s, messages: store.listMessages(s.id) });
+    }
+    const streamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/stream$/);
+    if (streamMatch && req.method === 'POST') {
+      const s = store.getSession(streamMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      if (!b.text) return json(res, 400, { error: 'text required' });
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+      const send = evt => res.write(`data: ${JSON.stringify(evt)}\n\n`);
+      try {
+        for await (const evt of runtime.chatStream({ tenant: t, session: s, userText: b.text })) send(evt);
+      } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
+      return res.end();
     }
     const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
     if (chatMatch && req.method === 'POST') {

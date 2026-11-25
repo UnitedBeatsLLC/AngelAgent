@@ -1,3 +1,5 @@
+import { KernelClient } from './kernel.js';
+
 // Model gateway (ARCHITECTURE.md #8): provider adapters, routing/fallback, metering.
 // Model-agnostic by design: tenants bring their own key (BYOK) or use platform routing.
 // No third-party model name is ever surfaced as the product (tenant-facing copy rule).
@@ -44,6 +46,9 @@ export class OpenAICompatibleProvider {
 
 export function providerForTenant(tenant, env = process.env) {
   const p = tenant?.provider || { kind: 'mock' };
+  if (p.kind === 'kernel') {
+    return new KernelClient({ baseUrl: p.baseUrl || env.IRONBEAT_KERNEL_URL, model: p.model || env.IRONBEAT_KERNEL_MODEL });
+  }
   if (p.kind === 'openai-compatible') {
     return new OpenAICompatibleProvider({
       baseUrl: p.baseUrl || env.IRONBEAT_PROVIDER_BASE_URL,
@@ -57,6 +62,39 @@ export function providerForTenant(tenant, env = process.env) {
 // Gateway with ordered fallback + per-tenant metering records.
 export class Gateway {
   constructor(store) { this.store = store; this.meter = []; }
+
+  // Streaming completion: yields delta/done events. Providers without a
+  // stream implementation degrade to one delta carrying the full text.
+  async *streamComplete(tenant, { system, messages }) {
+    const primary = providerForTenant(tenant);
+    try {
+      if (typeof primary.streamComplete === 'function') {
+        let usage = { inputTokens: 0, outputTokens: 0 };
+        for await (const evt of primary.streamComplete({ system, messages })) {
+          if (evt.type === 'done') usage = evt.usage || usage;
+          else yield evt;
+        }
+        this.record(tenant.id, primary.kind, usage, true);
+        yield { type: 'done', usage, fallback: false };
+        return;
+      }
+      const out = await primary.complete({ system, messages });
+      this.record(tenant.id, primary.kind, out.usage, true);
+      yield { type: 'delta', text: out.text };
+      yield { type: 'done', usage: out.usage, fallback: false };
+    } catch (err) {
+      this.record(tenant.id, primary.kind, null, false, String(err.message || err));
+      if (primary.kind !== 'mock') {
+        const fallback = new MockProvider();
+        const out = await fallback.complete({ system, messages });
+        this.record(tenant.id, 'mock', out.usage, true, 'fallback');
+        yield { type: 'delta', text: out.text };
+        yield { type: 'done', usage: out.usage, fallback: true };
+        return;
+      }
+      throw err;
+    }
+  }
   async complete(tenant, { system, messages }) {
     const primary = providerForTenant(tenant);
     try {

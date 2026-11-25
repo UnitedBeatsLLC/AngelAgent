@@ -22,6 +22,28 @@ export class AgentRuntime {
     return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
   }
 
+  // Streaming variant of chat(): yields delta events as the provider produces
+  // them, persists the assembled assistant message at the end (SPEC B1).
+  async *chatStream({ tenant, session, userText }) {
+    this.store.addMessage(session.id, { role: 'user', content: userText });
+    const history = this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content }));
+    const prompt = composePrompt({ tenant, role: session.role });
+    let text = '';
+    let usage = { inputTokens: 0, outputTokens: 0 };
+    let fallback = false;
+    for await (const evt of this.gateway.streamComplete(tenant, { system: prompt.text, messages: history })) {
+      if (evt.type === 'delta') { text += evt.text; yield { type: 'delta', text: evt.text }; }
+      if (evt.type === 'done') { usage = evt.usage || usage; fallback = Boolean(evt.fallback); }
+    }
+    const msg = this.store.addMessage(session.id, {
+      role: 'assistant', content: text,
+      meta: { provider: tenant.provider?.kind || 'mock', fallback, promptVersion: prompt.version, streamed: true },
+    });
+    this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage, streamed: true });
+    yield { type: 'done', message: msg, usage, fallback };
+  }
+
   // Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.
   requestTool({ tenant, session, toolName, summary, payload = {} }) {
     const check = toolAllowed(tenant, session.role, toolName);

@@ -45,7 +45,7 @@ Still Robert's call: hosting, first tenant, pricing. Pending external input: Bob
 
 ## Build order (backend only)
 
-1. **B1 Runtime wiring:** init `HyperNexus/` submodule (heavy, on demand), stand the kernel beside the Node API, route `chat` through its streaming tool loop. Retire the mock-only turn path behind the same API shape.
+1. **B1 Runtime wiring (in progress, 2026-11-25):** `HyperNexus/` submodule initialized @83a5582; kernel client (`backend/src/kernel.js`) speaks the kernel's Anthropic-style `/v1/messages` (JSON + SSE) on :7778; tenants with `provider.kind: 'kernel'` route through it with mock fallback; `POST /api/sessions/{id}/chat/stream` streams SSE deltas and persists the turn; `/api/kernel` reports kernel health. Verified live against hypernexus-go v1.0.84 (real streamed turn) + stub-kernel tests (13/13). Remaining B1: real tool-calling loop (kernel MCP tools via approval intents), eager compaction, objective workers, checkpointed turns.
 2. **B2 Inference/memory:** LiteLLM in front of providers; Postgres+pgvector `Store` implementation behind the existing interface (JSON store stays the dev default). Deployment per the reference architecture below: primary memory Postgres runs per-user inside the VM on its persistent volume; central Postgres holds only tenant/audit/meter aggregates.
 3. **B3 VM manager:** full-VM lifecycle behind `SandboxManager`; workspace files + browser; snapshots/quotas/intervene.
 4. **B4 Config + connectors:** workspace config files, MCP client registry, credential vault hooks, per-topic flow-rules surface.

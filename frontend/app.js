@@ -51,11 +51,12 @@ async function refreshApprovals() {
 async function loadSystem() {
   const el = $('#systemStatus');
   try {
-    const [health, sandbox, prompt, tools, meter] = await Promise.all([
-      api('/api/health'), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
+    const [health, kernel, sandbox, prompt, tools, meter] = await Promise.all([
+      api('/api/health'), api('/api/kernel'), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
     ]);
     const rows = [
       ['Service', `${health.service} v${health.version} - ok: ${health.ok}`],
+      ['TormentNexus kernel', kernel.ok ? `${esc(kernel.service)} v${esc(kernel.version || '?')} at ${esc(kernel.baseUrl)}` : `unavailable at ${esc(kernel.baseUrl)} (${esc(kernel.error || 'down')}) - chat falls back to mock`],
       ['Sandbox VM', sandbox.available ? 'available' : `disabled (${esc(sandbox.tech || 'undecided')}) - ${esc(sandbox.reason || '')}`],
       ['Sandbox contract', (sandbox.contract || []).join(', ')],
       ['Prompt stack', `v${prompt.version}: ` + prompt.layers.map(l => esc(l.name)).join(' -> ')],
