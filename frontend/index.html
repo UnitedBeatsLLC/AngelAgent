@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IronBeat</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6d28d9">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div id="brand"><span id="logo">I</span><strong id="brandName">IronBeat</strong><span id="tenantName"></span></div>
+  <nav>
+    <button data-view="chat" class="nav active">Chat</button>
+    <button data-view="tasks" class="nav">Tasks</button>
+    <button data-view="approvals" class="nav">Approvals <span id="apprBadge"></span></button>
+  </nav>
+</header>
+<main>
+  <aside id="sessionsPane">
+    <button id="newChat">+ New chat</button>
+    <ul id="sessions"></ul>
+  </aside>
+  <section id="view-chat" class="view">
+    <div id="messages"></div>
+    <form id="composer">
+      <textarea id="input" rows="2" placeholder="Message your IronBeat agent..." aria-label="Message"></textarea>
+      <button type="submit">Send</button>
+    </form>
+    <div id="demoTools">
+      <span>Demo tool attempts:</span>
+      <button data-tool="message.send">Attempt external send (needs approval)</button>
+      <button data-tool="memory.write">Memory write (role-gated)</button>
+    </div>
+  </section>
+  <section id="view-tasks" class="view hidden">
+    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><button>Add task</button></form>
+    <ul id="tasks"></ul>
+  </section>
+  <section id="view-approvals" class="view hidden">
+    <ul id="approvals"></ul>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

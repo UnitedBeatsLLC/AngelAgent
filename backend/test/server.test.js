@@ -1,0 +1,86 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-')), 'db.json');
+const { server } = await import('../src/server.js');
+
+let base, sessionId;
+before(async () => {
+  await new Promise(r => server.listen(0, r));
+  base = `http://localhost:${server.address().port}`;
+});
+after(() => server.close());
+
+const call = async (path, opts = {}) => {
+  const r = await fetch(base + path, { headers: { 'content-type': 'application/json' }, ...opts });
+  return { status: r.status, body: await r.json() };
+};
+
+test('health + demo tenant seeded with branding', async () => {
+  assert.equal((await call('/api/health')).body.ok, true);
+  const t = await call('/api/tenant');
+  assert.equal(t.body.id, 'demo');
+  assert.equal(t.body.providerKind, 'mock');
+  assert.ok(t.body.brand.primaryColor);
+});
+
+test('prompt stack composes platform > tenant > role in order', async () => {
+  const p = await call('/api/prompt?role=intake');
+  const names = p.body.layers.map(l => l.name);
+  assert.deepEqual(names, ['platform-core', 'tenant-persona', 'role:intake']);
+});
+
+test('chat turn returns mock reply and persists messages', async () => {
+  const s = await call('/api/sessions', { method: 'POST', body: JSON.stringify({}) });
+  assert.equal(s.status, 201); sessionId = s.body.id;
+  const out = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'hello ironbeat' }) });
+  assert.equal(out.status, 200);
+  assert.match(out.body.message.content, /mock/);
+  const detail = await call(`/api/sessions/${sessionId}`);
+  assert.equal(detail.body.messages.length, 2);
+});
+
+test('side chat is a child session in the same model', async () => {
+  const side = await call('/api/sessions', { method: 'POST', body: JSON.stringify({ parentId: sessionId }) });
+  assert.equal(side.body.parentId, sessionId);
+});
+
+test('irreversible tool creates approval; decision is recorded', async () => {
+  const r = await call(`/api/sessions/${sessionId}/tools`, { method: 'POST', body: JSON.stringify({ toolName: 'message.send', summary: 'send invoice' }) });
+  assert.equal(r.body.status, 'approval_required');
+  const id = r.body.approval.id;
+  const decided = await call(`/api/approvals/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approved', by: 'owner' }) });
+  assert.equal(decided.body.status, 'approved');
+  assert.equal(decided.body.decidedBy, 'owner');
+});
+
+test('role without scope is denied and audited path returns denied', async () => {
+  const s = await call('/api/sessions', { method: 'POST', body: JSON.stringify({ role: 'intake' }) });
+  const r = await call(`/api/sessions/${s.body.id}/tools`, { method: 'POST', body: JSON.stringify({ toolName: 'purchase.create' }) });
+  assert.equal(r.body.status, 'denied');
+});
+
+test('employee chats are private: another user sees metadata only, never content', async () => {
+  const asOther = await call(`/api/sessions/${sessionId}?user=someone-else`);
+  assert.equal(asOther.body.privacy, 'employee-private');
+  assert.equal(asOther.body.messages.length, 0);
+  const asSelf = await call(`/api/sessions/${sessionId}?user=demo-user`);
+  assert.equal(asSelf.body.messages.length, 2);
+});
+
+test('sandbox reports disabled pending Robert-confirm isolation tech', async () => {
+  const s = await call('/api/sandbox');
+  assert.equal(s.body.available, false);
+  assert.match(s.body.reason, /Robert-confirm/);
+});
+
+test('tasks + memory round-trip', async () => {
+  const task = await call('/api/tasks', { method: 'POST', body: JSON.stringify({ title: 'follow up leads', schedule: { everyMinutes: 60 } }) });
+  assert.equal(task.status, 201); assert.ok(task.body.nextRunAt);
+  await call('/api/memory', { method: 'POST', body: JSON.stringify({ key: 'pilot', value: 'excel-legacy' }) });
+  const facts = await call('/api/memory');
+  assert.ok(facts.body.some(f => f.key === 'pilot'));
+});

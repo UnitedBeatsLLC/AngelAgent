@@ -1,0 +1,122 @@
+// L1/L2 memory + persistence. L1 = in-process session cache; L2 = JSON file store on disk.
+// Scoped per tenant (and per role for facts). Exportable by design (see ARCHITECTURE.md #5).
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+const emptyDb = () => ({
+  tenants: {}, sessions: {}, messages: {}, tasks: {},
+  approvals: {}, facts: {}, audit: [],
+});
+
+export class Store {
+  constructor(file) {
+    this.file = file;
+    this.db = emptyDb();
+    if (file && existsSync(file)) {
+      try { this.db = { ...emptyDb(), ...JSON.parse(readFileSync(file, 'utf8')) }; }
+      catch { this.db = emptyDb(); }
+    }
+  }
+  save() {
+    if (!this.file) return;
+    mkdirSync(dirname(this.file), { recursive: true });
+    writeFileSync(this.file, JSON.stringify(this.db, null, 2));
+  }
+  id() { return randomUUID(); }
+  now() { return new Date().toISOString(); }
+
+  // ---- audit (append-only) ----
+  audit(tenantId, actor, action, detail = {}) {
+    this.db.audit.push({ id: this.id(), ts: this.now(), tenantId, actor, action, detail });
+    this.save();
+  }
+
+  // ---- tenants ----
+  putTenant(t) { this.db.tenants[t.id] = t; this.save(); return t; }
+  getTenant(id) { return this.db.tenants[id] || null; }
+  listTenants() { return Object.values(this.db.tenants); }
+
+  // ---- sessions & side chats (one session model across clients) ----
+  createSession({ tenantId, userId, role = 'owner', parentId = null, title = '' }) {
+    const s = {
+      id: this.id(), tenantId, userId, role, parentId,
+      title: title || (parentId ? 'Side chat' : 'New chat'),
+      createdAt: this.now(), updatedAt: this.now(),
+    };
+    this.db.sessions[s.id] = s; this.db.messages[s.id] = [];
+    this.save(); return s;
+  }
+  getSession(id) { return this.db.sessions[id] || null; }
+  listSessions(tenantId, userId) {
+    return Object.values(this.db.sessions)
+      .filter(s => s.tenantId === tenantId && (!userId || s.userId === userId))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  addMessage(sessionId, msg) {
+    const m = { id: this.id(), sessionId, ts: this.now(), ...msg };
+    (this.db.messages[sessionId] ||= []).push(m);
+    const s = this.db.sessions[sessionId]; if (s) s.updatedAt = this.now();
+    this.save(); return m;
+  }
+  listMessages(sessionId) { return this.db.messages[sessionId] || []; }
+
+  // ---- tasks + scheduled tasks / heartbeat ----
+  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user' }) {
+    const t = {
+      id: this.id(), tenantId, sessionId, title, schedule,
+      status: 'todo', createdBy, createdAt: this.now(), updatedAt: this.now(),
+      nextRunAt: schedule ? nextRun(schedule) : null, lastRunAt: null,
+    };
+    this.db.tasks[t.id] = t; this.save(); return t;
+  }
+  getTask(id) { return this.db.tasks[id] || null; }
+  listTasks(tenantId) {
+    return Object.values(this.db.tasks).filter(t => t.tenantId === tenantId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  updateTask(id, patch) {
+    const t = this.db.tasks[id]; if (!t) return null;
+    Object.assign(t, patch, { updatedAt: this.now() }); this.save(); return t;
+  }
+
+  // ---- approval gates (send/purchase/delete class) ----
+  createApproval({ tenantId, sessionId, kind, summary, payload = {} }) {
+    const a = {
+      id: this.id(), tenantId, sessionId, kind, summary, payload,
+      status: 'pending', createdAt: this.now(), decidedAt: null, decidedBy: null,
+    };
+    this.db.approvals[a.id] = a; this.save(); return a;
+  }
+  getApproval(id) { return this.db.approvals[id] || null; }
+  listApprovals(tenantId, status = null) {
+    return Object.values(this.db.approvals)
+      .filter(a => a.tenantId === tenantId && (!status || a.status === status))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  decideApproval(id, decision, by) {
+    const a = this.db.approvals[id]; if (!a) return null;
+    a.status = decision; a.decidedAt = this.now(); a.decidedBy = by;
+    this.save(); return a;
+  }
+
+  // ---- L2 facts (shared memory, tenant+role scoped) ----
+  putFact({ tenantId, role = '*', key, value }) {
+    const f = {
+      id: this.id(), tenantId, role, key, value, updatedAt: this.now(),
+    };
+    this.db.facts[`${tenantId}:${role}:${key}`] = f; this.save(); return f;
+  }
+  getFacts(tenantId, role = '*') {
+    return Object.values(this.db.facts)
+      .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
+  }
+}
+
+// Minimal schedule support: { everyMinutes: n } or { at: ISO }.
+export function nextRun(schedule, from = new Date()) {
+  if (!schedule) return null;
+  if (schedule.everyMinutes) return new Date(from.getTime() + schedule.everyMinutes * 60000).toISOString();
+  if (schedule.at) return schedule.at;
+  return null;
+}

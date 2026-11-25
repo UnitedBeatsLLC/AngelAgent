@@ -8,9 +8,9 @@
 2. **P1 Agent runtime:** tasks + scheduled tasks + heartbeat, tool gateway with approval gates, L1/L2 memory.
 3. **P2 Sandbox VM:** per-user isolated VM with browser, quotas, intervention controls, audit log.
 4. **P3 Web frontend:** chats/side chats, task board, approval cards — functional parity pass vs muse.ai.
-5. **P4 Whitelabel:** brand/domain/persona per tenant, staff RBAC, tenant admin console.
-6. **P5 Phone apps:** iOS/Android chat + voice + push approvals, shared sessions with web.
-7. **P6 Pilot:** first whitelabel tenant live (candidate: a United Beats internal brand or Excel Legacy — Robert-confirm).
+5. **P4 Whitelabel:** brand/domain/persona per tenant, staff RBAC, tenant admin console. Privacy model (employee-private by default — `docs/BRANDED_APP_DISCUSSION.md`) and the first-run twin-persona suggestion (never a silent default, never owner-reported) must be written down before this phase hardens; both gate here, not in P0/P1.
+6. **P5 Phone apps:** PWA first (installable, Web Push; the install is an in-person delivery moment) + optional Capacitor/TWA wrapper **only under the client's own store account** — Apple Guideline 4.3 rejects vendor-submitted white-label templates (`docs/BRANDED_APP_DISCUSSION.md` layer 1). Shared sessions with web.
+7. **P6 Pilot:** first IronBeat whitelabel tenant live (candidate: a United Beats internal brand — Robert-confirm). Not "tenant zero": that term belongs to aicrm's Excel Legacy pilot, a different pilot.
 
 ## Success test for "competent clone"
 

@@ -1,0 +1,60 @@
+// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
+// tool gating through approvals. One session model across web/phone clients.
+import { composePrompt } from './prompts.js';
+import { toolAllowed } from './tools.js';
+
+export class AgentRuntime {
+  constructor(store, gateway, sandbox) {
+    this.store = store; this.gateway = gateway; this.sandbox = sandbox;
+  }
+
+  async chat({ tenant, session, userText }) {
+    this.store.addMessage(session.id, { role: 'user', content: userText });
+    const history = this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content }));
+    const prompt = composePrompt({ tenant, role: session.role });
+    const out = await this.gateway.complete(tenant, { system: prompt.text, messages: history });
+    const msg = this.store.addMessage(session.id, {
+      role: 'assistant', content: out.text,
+      meta: { provider: tenant.provider?.kind || 'mock', fallback: Boolean(out.fallback), promptVersion: prompt.version },
+    });
+    this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage: out.usage });
+    return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
+  }
+
+  // Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.
+  requestTool({ tenant, session, toolName, summary, payload = {} }) {
+    const check = toolAllowed(tenant, session.role, toolName);
+    if (!check.allowed) {
+      this.store.audit(tenant.id, session.userId, 'tool.denied', { toolName, reason: check.reason });
+      return { status: 'denied', reason: check.reason };
+    }
+    if (check.requiresApproval) {
+      const approval = this.store.createApproval({
+        tenantId: tenant.id, sessionId: session.id,
+        kind: check.approvalKind, summary: summary || `${toolName} requested by ${session.role}`, payload: { toolName, ...payload },
+      });
+      this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName, approvalId: approval.id });
+      return { status: 'approval_required', approval };
+    }
+    this.store.audit(tenant.id, session.userId, 'tool.allowed', { toolName });
+    return { status: 'allowed', toolName };
+  }
+
+  decideApproval({ tenant, approvalId, decision, by }) {
+    const a = this.store.decideApproval(approvalId, decision, by);
+    if (a) this.store.audit(tenant.id, by, `approval.${decision}`, { approvalId, kind: a.kind });
+    return a;
+  }
+
+  // Heartbeat: run due scheduled tasks (creates a coordinator note; real agent runs hook here in P1+).
+  heartbeat(tenantId) {
+    const due = this.store.listTasks(tenantId)
+      .filter(t => t.schedule && t.nextRunAt && t.nextRunAt <= new Date().toISOString() && t.status !== 'done');
+    for (const t of due) {
+      this.store.updateTask(t.id, { lastRunAt: new Date().toISOString(), status: 'in-progress' });
+      this.store.audit(tenantId, 'heartbeat', 'task.due', { taskId: t.id, title: t.title });
+    }
+    return due.map(t => t.id);
+  }
+}

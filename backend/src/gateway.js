@@ -1,0 +1,83 @@
+// Model gateway (ARCHITECTURE.md #8): provider adapters, routing/fallback, metering.
+// Model-agnostic by design: tenants bring their own key (BYOK) or use platform routing.
+// No third-party model name is ever surfaced as the product (tenant-facing copy rule).
+
+export class MockProvider {
+  constructor() { this.kind = 'mock'; }
+  async complete({ system, messages }) {
+    const last = [...messages].reverse().find(m => m.role === 'user');
+    const text = `[mock] IronBeat agent reply to: "${(last?.content || '').slice(0, 140)}" ` +
+      `(system prompt ${system ? system.length : 0} chars, ${messages.length} messages). ` +
+      'Configure an openai-compatible provider with a tenant key for live replies.';
+    return { text, usage: { inputTokens: estimate(system) + estimate(messages.map(m => m.content).join(' ')), outputTokens: estimate(text) } };
+  }
+}
+
+export class OpenAICompatibleProvider {
+  // Works with any OpenAI-compatible endpoint (hosted APIs and local servers alike).
+  constructor({ baseUrl, apiKey, model }) {
+    this.kind = 'openai-compatible';
+    this.baseUrl = (baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+    this.apiKey = apiKey || '';
+    this.model = model || 'gpt-4o-mini';
+  }
+  async complete({ system, messages }) {
+    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
+      body: JSON.stringify({
+        model: this.model,
+        messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
+      }),
+    });
+    if (!res.ok) throw new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const data = await res.json();
+    return {
+      text: data.choices?.[0]?.message?.content || '',
+      usage: {
+        inputTokens: data.usage?.prompt_tokens ?? estimate(messages.map(m => m.content).join(' ')),
+        outputTokens: data.usage?.completion_tokens ?? 0,
+      },
+    };
+  }
+}
+
+export function providerForTenant(tenant, env = process.env) {
+  const p = tenant?.provider || { kind: 'mock' };
+  if (p.kind === 'openai-compatible') {
+    return new OpenAICompatibleProvider({
+      baseUrl: p.baseUrl || env.IRONBEAT_PROVIDER_BASE_URL,
+      apiKey: p.apiKey || env.IRONBEAT_PROVIDER_API_KEY || '',
+      model: p.model || env.IRONBEAT_PROVIDER_MODEL,
+    });
+  }
+  return new MockProvider();
+}
+
+// Gateway with ordered fallback + per-tenant metering records.
+export class Gateway {
+  constructor(store) { this.store = store; this.meter = []; }
+  async complete(tenant, { system, messages }) {
+    const primary = providerForTenant(tenant);
+    try {
+      const out = await primary.complete({ system, messages });
+      this.record(tenant.id, primary.kind, out.usage, true);
+      return out;
+    } catch (err) {
+      this.record(tenant.id, primary.kind, null, false, String(err.message || err));
+      if (primary.kind !== 'mock') {
+        const fallback = new MockProvider();
+        const out = await fallback.complete({ system, messages });
+        this.record(tenant.id, 'mock', out.usage, true, 'fallback');
+        return { ...out, fallback: true };
+      }
+      throw err;
+    }
+  }
+  record(tenantId, provider, usage, ok, note = '') {
+    this.meter.push({ ts: new Date().toISOString(), tenantId, provider, usage, ok, note });
+    this.store?.audit(tenantId, 'gateway', ok ? 'model.complete' : 'model.error', { provider, usage, note });
+  }
+}
+
+const estimate = s => Math.ceil(String(s || '').length / 4);

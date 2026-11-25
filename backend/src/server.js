@@ -1,0 +1,121 @@
+// IronBeat backend HTTP server (zero-dependency, Node >= 22).
+// Serves the PWA frontend and the REST API. Data file: IRONBEAT_DB (default backend/data/ironbeat.json).
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Store } from './store.js';
+import { seedDemoTenant, validateTenant } from './tenant.js';
+import { composePrompt } from './prompts.js';
+import { Gateway } from './gateway.js';
+import { AgentRuntime } from './agent.js';
+import { SandboxManager } from './sandbox.js';
+import { TOOL_REGISTRY } from './tools.js';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // ironbeat/
+const FRONTEND = join(ROOT, 'frontend');
+const store = new Store(process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data', 'ironbeat.json'));
+const gateway = new Gateway(store);
+const sandbox = new SandboxManager();
+const runtime = new AgentRuntime(store, gateway, sandbox);
+seedDemoTenant(store);
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const body = async req => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : {}; };
+const tenantOf = req => store.getTenant(new URL(req.url, 'http://x').searchParams.get('tenant') || 'demo');
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  try {
+    if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: '0.1.0' });
+    if (p === '/api/tenant' && req.method === 'GET') {
+      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
+      const { provider, ...safe } = t; return json(res, 200, { ...safe, providerKind: provider?.kind || 'mock' });
+    }
+    if (p === '/api/tenants' && req.method === 'POST') {
+      const t = await body(req); const errs = validateTenant(t);
+      if (errs.length) return json(res, 400, { error: errs.join('; ') });
+      return json(res, 201, store.putTenant({ createdAt: new Date().toISOString(), ...t }));
+    }
+    if (p === '/api/prompt' && req.method === 'GET') {
+      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
+      return json(res, 200, composePrompt({ tenant: t, role: url.searchParams.get('role') || 'owner' }));
+    }
+    if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
+    if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
+    if (p === '/api/sessions' && req.method === 'GET') {
+      const t = tenantOf(req); return json(res, 200, store.listSessions(t.id, url.searchParams.get('user') || 'demo-user'));
+    }
+    if (p === '/api/sessions' && req.method === 'POST') {
+      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
+      if (!t) return json(res, 404, { error: 'tenant not found' });
+      return json(res, 201, store.createSession({ tenantId: t.id, userId: b.userId || 'demo-user', role: b.role || 'owner', parentId: b.parentId || null, title: b.title || '' }));
+    }
+    const sessMatch = p.match(/^\/api\/sessions\/([\w-]+)$/);
+    if (sessMatch && req.method === 'GET') {
+      const s = store.getSession(sessMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      // Employee-chat privacy (Bobbi spec, BRANDED_APP_DISCUSSION.md): employee-private by
+      // default. The owner sees approvals + aggregates, never another employee's chat content.
+      const asUser = url.searchParams.get('user');
+      if (asUser && asUser !== s.userId) {
+        return json(res, 200, { session: s, messages: [], privacy: 'employee-private', note: 'Chat content is visible only to its employee; owner surface is approvals + aggregates.' });
+      }
+      return json(res, 200, { session: s, messages: store.listMessages(s.id) });
+    }
+    const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
+    if (chatMatch && req.method === 'POST') {
+      const s = store.getSession(chatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      if (!b.text) return json(res, 400, { error: 'text required' });
+      return json(res, 200, await runtime.chat({ tenant: t, session: s, userText: b.text }));
+    }
+    const toolMatch = p.match(/^\/api\/sessions\/([\w-]+)\/tools$/);
+    if (toolMatch && req.method === 'POST') {
+      const s = store.getSession(toolMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      return json(res, 200, runtime.requestTool({ tenant: t, session: s, toolName: b.toolName, summary: b.summary, payload: b.payload || {} }));
+    }
+    if (p === '/api/tasks' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listTasks(t.id)); }
+    if (p === '/api/tasks' && req.method === 'POST') {
+      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
+      return json(res, 201, store.createTask({ tenantId: t.id, sessionId: b.sessionId || null, title: b.title, schedule: b.schedule || null }));
+    }
+    const taskMatch = p.match(/^\/api\/tasks\/([\w-]+)$/);
+    if (taskMatch && req.method === 'PATCH') {
+      const b = await body(req); const t = store.updateTask(taskMatch[1], b);
+      return t ? json(res, 200, t) : json(res, 404, { error: 'task not found' });
+    }
+    if (p === '/api/approvals' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listApprovals(t.id, url.searchParams.get('status'))); }
+    const apprMatch = p.match(/^\/api\/approvals\/([\w-]+)\/decide$/);
+    if (apprMatch && req.method === 'POST') {
+      const b = await body(req); const t = tenantOf(req);
+      const a = runtime.decideApproval({ tenant: t, approvalId: apprMatch[1], decision: b.decision === 'approved' ? 'approved' : 'denied', by: b.by || 'owner' });
+      return a ? json(res, 200, a) : json(res, 404, { error: 'approval not found' });
+    }
+    if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*')); }
+    if (p === '/api/memory' && req.method === 'POST') {
+      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
+      return json(res, 201, store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }));
+    }
+    if (p === '/api/heartbeat' && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, { dueTaskIds: runtime.heartbeat(t.id) }); }
+    if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));
+
+    // static PWA frontend
+    const rel = p === '/' ? 'index.html' : p.replace(/^\//, '');
+    const file = normalize(join(FRONTEND, rel));
+    if (!file.startsWith(FRONTEND) || !existsSync(file)) return json(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
+    return res.end(await readFile(file));
+  } catch (err) {
+    return json(res, 500, { error: String(err?.message || err) });
+  }
+});
+
+const port = Number(process.env.PORT || 4173);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  server.listen(port, () => console.log(`IronBeat backend on http://localhost:${port} (tenant: demo, provider: mock)`));
+}
+export { server, store, runtime };
