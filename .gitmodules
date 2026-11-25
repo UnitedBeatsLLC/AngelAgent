@@ -1,0 +1,3 @@
+[submodule "HyperNexus"]
+	path = HyperNexus
+	url = https://github.com/HyperNexusLLC/HyperNexus.git

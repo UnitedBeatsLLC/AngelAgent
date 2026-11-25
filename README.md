@@ -41,3 +41,8 @@ IronBeat is an agentic platform that strives to initially be a competent clone o
 1. Read [PLAN.md](PLAN.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 2. Work [TODO.md](TODO.md) top-down; log progress in [HANDOFF.md](HANDOFF.md).
 3. Versioning in [VERSION.md](VERSION.md).
+
+## Submodules
+
+- `HyperNexus/` — HyperNexusLLC/HyperNexus, the governance/control-plane engine IronBeat is built on. Clone with `git clone --recurse-submodules` or `git submodule update --init HyperNexus` (heavy repo; init only when needed). IronBeat is itself a submodule of ShiftBeat (UnitedBeatsLLC/shiftbeat), which is a submodule of UnitedBeatsLLC/unitedbeats.
+
