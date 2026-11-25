@@ -47,6 +47,25 @@ async function refreshApprovals() {
     refreshApprovals();
   });
 }
+// System view: every backend capability surface in one place (health, sandbox, prompt, tools, meter).
+async function loadSystem() {
+  const el = $('#systemStatus');
+  try {
+    const [health, sandbox, prompt, tools, meter] = await Promise.all([
+      api('/api/health'), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
+    ]);
+    const rows = [
+      ['Service', `${health.service} v${health.version} - ok: ${health.ok}`],
+      ['Sandbox VM', sandbox.available ? 'available' : `disabled (${esc(sandbox.tech || 'undecided')}) - ${esc(sandbox.reason || '')}`],
+      ['Sandbox contract', (sandbox.contract || []).join(', ')],
+      ['Prompt stack', `v${prompt.version}: ` + prompt.layers.map(l => esc(l.name)).join(' -> ')],
+      ['Tools', tools.tools.map(t => `${esc(t.name)}${t.approvalClass ? ' [approval: ' + esc(t.approvalClass) + ']' : ''}`).join(', ')],
+      ['Model meter (recent)', meter.length ? meter.slice(-5).map(m => `${esc(m.provider)} ok=${m.ok}`).join('; ') : 'no calls yet'],
+    ];
+    el.innerHTML = '<ul>' + rows.map(r => `<li><strong>${r[0]}:</strong> ${r[1]}</li>`).join('') + '</ul>';
+  } catch (e) { el.textContent = 'System status unavailable: ' + e.message; }
+}
+
 async function loadTasks() {
   const list = await api('/api/tasks');
   $('#tasks').innerHTML = list.map(t => `<li>[${esc(t.status)}] ${esc(t.title)}${t.nextRunAt ? ' - next ' + esc(t.nextRunAt) : ''}</li>`).join('') || '<li>No tasks.</li>';
@@ -78,6 +97,7 @@ document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + b.dataset.view));
   if (b.dataset.view === 'tasks') loadTasks();
   if (b.dataset.view === 'approvals') refreshApprovals();
+  if (b.dataset.view === 'system') loadSystem();
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

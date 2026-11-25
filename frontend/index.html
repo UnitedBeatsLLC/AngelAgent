@@ -15,6 +15,7 @@
     <button data-view="chat" class="nav active">Chat</button>
     <button data-view="tasks" class="nav">Tasks</button>
     <button data-view="approvals" class="nav">Approvals <span id="apprBadge"></span></button>
+    <button data-view="system" class="nav" title="Backend stack status: sandbox VM, prompt layers, tools, model metering">System</button>
   </nav>
 </header>
 <main>
@@ -40,6 +41,10 @@
   </section>
   <section id="view-approvals" class="view hidden">
     <ul id="approvals"></ul>
+  </section>
+  <section id="view-system" class="view hidden">
+    <h2 title="Read-only status from the IronBeat backend API">Backend stack</h2>
+    <div id="systemStatus">Loading...</div>
   </section>
 </main>
 <script src="app.js"></script>

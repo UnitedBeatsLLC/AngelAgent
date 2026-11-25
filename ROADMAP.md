@@ -1,0 +1,46 @@
+# IronBeat — Roadmap
+
+Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`.
+
+## Now (v0.3.x) — Spec-locked backend
+
+- [x] Scope locked: this repo = backend agentic stack; web/PWA/apps/aicrm are API clients (docs/SPEC.md)
+- [x] Stack locked: TormentNexus kernel + Node tenant API; full VM per user; LiteLLM/Bifrost + Postgres/pgvector
+- [x] Reference architecture recorded (Muse VM first-hand exploration, docs/SPEC.md)
+
+## Next — B1 Runtime wiring
+
+- Init `HyperNexus/` submodule (heavy, on demand), stand TormentNexus kernel beside Node API
+- Streaming chat (SSE) + real tool-calling loop with approval intents, checkpointed turns
+- Eager background compaction; objective workers; subagent transcripts
+- Harnesses via HyperNexus (39 verified): muse-code, claude-code, codex, and **grok** (Grok Build is Apache-2.0 open source since 2026-07-16 — the harness, not Grok Bot; see below)
+
+## B2 Inference + memory
+
+- LiteLLM routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel)
+- Per-user in-VM Postgres (pgvector + tsvector hybrid, local embeddings/reranker); central Postgres only for tenant/audit/meter aggregates
+
+## B3 Full-VM manager
+
+- Cloud Hypervisor candidate; identityless pre-boot pool, LUKS2 persistent volume graft, replace-don't-reboot rollouts
+- Runtime cell inside VM, Sentinel-style egress proxy (per-host allowlist, HITL, eBPF floor), leased browser VM (a11y-tree driving)
+
+## B4 Config + connectors
+
+- Tenant workspace config files (AGENTS/SOUL/IDENTITY/USER/MEMORY/HEARTBEAT/TOOLS-style, whitelabel-renamed), fail-closed role-scoped skills/tools manifest
+- MCP connectors at gateway, privsep-CLI built-ins, authd-style surrogate credentials (model never sees raw secrets)
+
+## B5 Scheduler + proactive
+
+- cron.d-style schedules, heartbeat/objective workers, milestone-only reporting, Web Push to clients
+
+## Clients (consume backend API only)
+
+- Web PWA (`frontend/`): chat/side chats, tasks, approvals, system/status (sandbox, prompt layers, tools, meter)
+- Phone (`apps/`): same PWA; native wrappers only under client's own store account (Apple 4.3)
+- aicrm: owner console — approvals, aggregates, audit, vault. Never employee chat content
+
+## Reference notes
+
+- Grok Bot (xAI hosted agent product, in Cursor cloud computers) is **not** open source. Grok Build (terminal coding harness) is Apache-2.0 at `xai-org/grok-build` (2026-07-16, one-way sync, no external contributions) — usable as a routed harness, not as this platform's base.
+- Muse internals reference: `docs/SPEC.md` External references (Vellum post + first-hand VM exploration).
