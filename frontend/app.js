@@ -180,8 +180,8 @@ $('#taskForm').onsubmit = async e => {
   $('#taskTitle').value = ''; $('#taskEvery').value = ''; loadTasks();
 };
 $('#heartbeatBtn').onclick = async () => {
-  const out = await api('/api/heartbeat', { method: 'POST', body: '{}' });
-  $('#heartbeatOut').textContent = `due run: ${out.dueTaskIds.length}`;
+  const out = await api('/api/scheduler/run', { method: 'POST', body: '{}' });
+  $('#heartbeatOut').textContent = `scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
   loadTasks();
 };
 $('#factForm').onsubmit = async e => {
@@ -189,6 +189,38 @@ $('#factForm').onsubmit = async e => {
   await api('/api/memory', { method: 'POST', body: JSON.stringify({ key: $('#factKey').value, value: $('#factValue').value, role: $('#factRole').value || '*' }) });
   $('#factKey').value = ''; $('#factValue').value = ''; loadMemory();
 };
+// Config view: workspace files (edit/save), scoped manifest preview, connectors.
+let wsCurrentFile = null;
+async function loadConfig() {
+  const files = await api('/api/workspace/files');
+  $('#wsFiles').innerHTML = files.map(f => `<li><button type="button" data-ws="${esc(f)}">${esc(f)}</button></li>`).join('');
+  document.querySelectorAll('[data-ws]').forEach(btn => btn.onclick = async () => {
+    wsCurrentFile = btn.dataset.ws;
+    const data = await api('/api/workspace/file/' + encodeURIComponent(wsCurrentFile));
+    $('#wsEditor').value = data.content;
+    $('#wsStatus').textContent = wsCurrentFile;
+  });
+  const conns = await api('/api/connectors');
+  $('#connectors').innerHTML = conns.map(c => `<li><strong>${esc(c.name)}</strong> ${esc(c.url)} ${c.credentialsRef ? '[' + esc(c.credentialsRef) + ']' : ''} ${c.lastProbe ? 'probe ok=' + c.lastProbe.ok : ''} <button type="button" data-probe="${esc(c.name)}">Test</button></li>`).join('') || '<li>No connectors.</li>';
+  document.querySelectorAll('[data-probe]').forEach(btn => btn.onclick = async () => {
+    await api(`/api/connectors/${btn.dataset.probe}/test`, { method: 'POST', body: '{}' });
+    loadConfig();
+  });
+}
+$('#wsSave').onclick = async () => {
+  if (!wsCurrentFile) return;
+  await api('/api/workspace/file/' + encodeURIComponent(wsCurrentFile), { method: 'PUT', body: JSON.stringify({ content: $('#wsEditor').value }) });
+  $('#wsStatus').textContent = `saved ${wsCurrentFile}`;
+};
+$('#connForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/api/connectors', { method: 'POST', body: JSON.stringify({ name: $('#connName').value, url: $('#connUrl').value, credentialsRef: $('#connRef').value || undefined }) });
+    $('#connName').value = ''; $('#connUrl').value = ''; $('#connRef').value = '';
+    loadConfig();
+  } catch (err) { alert(err.message); }
+};
+
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + b.dataset.view));
@@ -196,6 +228,7 @@ document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'approvals') refreshApprovals();
   if (b.dataset.view === 'memory') loadMemory();
   if (b.dataset.view === 'system') loadSystem();
+  if (b.dataset.view === 'config') loadConfig();
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

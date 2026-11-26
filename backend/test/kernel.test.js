@@ -301,6 +301,78 @@ test('litellm deploy config routes ironbeat-kernel to the kernel', async () => {
   assert.match(yaml, /127\.0\.0\.1:7778/);
 });
 
+process.env.IRONBEAT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'ironbeat-kconfig-')), 'config');
+
+test('workspace config: defaults seeded, file round-trip, traversal rejected', async () => {
+  const { WorkspaceConfig } = await import('../src/workspace.js');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const ws = new WorkspaceConfig(join(mkdtempSync(join(tmpdir(), 'ironbeat-ws-')), 'cfg'));
+  const files = ws.listFiles('acme');
+  assert.ok(files.includes('AGENTS.md') && files.includes('config/skills-manifest.json') && files.includes('cron.d/.gitkeep') === false);
+  ws.writeFile('acme', 'IDENTITY.md', '# Identity\n\nAcme Assistant');
+  assert.match(ws.readFile('acme', 'IDENTITY.md'), /Acme Assistant/);
+  assert.throws(() => ws.readFile('acme', '../escape.md'), /escapes/);
+  assert.match(ws.promptFiles('acme')['IDENTITY.md'], /Acme/);
+});
+
+test('workspace manifest is fail-closed for unknown scopes', async () => {
+  const { visibleForScope } = await import('../src/workspace.js');
+  const m = { skills: [{ name: 'a', scopes: ['owner'] }, { name: 'b', scopes: ['intake'] }], tools: [] };
+  assert.deepEqual(visibleForScope(m, 'skills', 'owner'), ['a']);
+  assert.deepEqual(visibleForScope(m, 'skills', 'nobody'), []);
+  assert.deepEqual(visibleForScope(null, 'skills', 'owner'), []);
+});
+
+test('connector registry rejects secrets, accepts vault refs, probes', async () => {
+  const { validateConnector, normalizeConnector, probeConnector } = await import('../src/connectors.js');
+  assert.ok(validateConnector({ name: 'crm', url: 'http://127.0.0.1:9', apiKey: 'sk-live' }).some(e => /secret field/.test(e)));
+  assert.ok(validateConnector({ name: 'crm', url: 'http://127.0.0.1:9', token: 'abc' }).some(e => /secret field/.test(e)));
+  assert.ok(validateConnector({ name: 'crm', url: 'http://127.0.0.1:9', nested: { session_cookie: 'x' } }).some(e => /secret field/.test(e)));
+  assert.ok(validateConnector({ name: 'crm', url: 'not-a-url' }).length > 0);
+  assert.deepEqual(validateConnector({ name: 'crm', url: 'http://localhost:1', credentialsRef: 'vault:crm-prod' }), []);
+  const c = normalizeConnector('demo', { name: 'crm', url: 'http://127.0.0.1:1' });
+  const probe = await probeConnector(c, async () => ({ status: 200 }));
+  assert.equal(probe.ok, true);
+});
+
+test('scheduler: recurring tasks reschedule, one-offs complete, objectives counted', async () => {
+  const { server, store } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  const post = (p, body) => fetch(b + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const rec = store.createTask({ tenantId: 'demo', title: 'recurring', schedule: { everyMinutes: 30 } });
+    store.updateTask(rec.id, { nextRunAt: '2000-01-01T00:00:00.000Z' });
+    const once = store.createTask({ tenantId: 'demo', title: 'once', schedule: { at: '2000-01-01T00:00:00.000Z' } });
+    const out = await (await post('/api/scheduler/run', {})).json();
+    assert.ok(out.dueTaskIds.includes(rec.id) && out.dueTaskIds.includes(once.id));
+    assert.equal(store.getTask(rec.id).status, 'todo');
+    assert.ok(store.getTask(rec.id).nextRunAt > new Date().toISOString());
+    assert.equal(store.getTask(once.id).status, 'done');
+    const again = await (await post('/api/scheduler/run', {})).json();
+    assert.ok(!again.dueTaskIds.includes(rec.id));
+  } finally { server.close(); }
+});
+
+test('connectors API: register, list, probe, delete', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const bad = await fetch(b + '/api/connectors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'x1', url: 'http://127.0.0.1:7778/health', password: 'hunter2' }) });
+    assert.equal(bad.status, 400);
+    const good = await fetch(b + '/api/connectors', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'kernel-health', url: 'http://127.0.0.1:7778/health', credentialsRef: 'vault:kernel' }) });
+    assert.equal(good.status, 201);
+    const list = await (await fetch(b + '/api/connectors')).json();
+    assert.ok(list.some(c => c.name === 'kernel-health' && c.credentialsRef === 'vault:kernel'));
+    const probed = await (await fetch(b + '/api/connectors/kernel-health/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
+    assert.equal(typeof probed.lastProbe.ok, 'boolean');
+    assert.ok(probed.lastProbe.at);
+  } finally { server.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

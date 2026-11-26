@@ -27,7 +27,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 - Cloud Hypervisor candidate; identityless pre-boot pool, LUKS2 persistent volume graft, replace-don't-reboot rollouts
 - Runtime cell inside VM, Sentinel-style egress proxy (per-host allowlist, HITL, eBPF floor), leased browser VM (a11y-tree driving)
 
-## B4 Config + connectors
+## B4 Config + connectors (done v0.8.0, see SPEC)
 
 - Tenant workspace config files (AGENTS/SOUL/IDENTITY/USER/MEMORY/HEARTBEAT/TOOLS-style, whitelabel-renamed), fail-closed role-scoped skills/tools manifest
 - MCP connectors at gateway, privsep-CLI built-ins, authd-style surrogate credentials (model never sees raw secrets)

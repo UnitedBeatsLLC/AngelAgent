@@ -7,6 +7,8 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { SqliteStore } from './sqlite-store.js';
+import { WorkspaceConfig, visibleForScope } from './workspace.js';
+import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
 import { Gateway } from './gateway.js';
@@ -26,6 +28,7 @@ const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
+const workspace = new WorkspaceConfig();
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -56,7 +59,52 @@ const server = createServer(async (req, res) => {
     }
     if (p === '/api/prompt' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
-      return json(res, 200, composePrompt({ tenant: t, role: url.searchParams.get('role') || 'owner' }));
+      let workspaceFiles = {};
+      try { workspaceFiles = workspace.promptFiles(t.id); } catch { /* config IO must not break prompts */ }
+      return json(res, 200, composePrompt({ tenant: t, role: url.searchParams.get('role') || 'owner', workspaceFiles }));
+    }
+    if (p === '/api/workspace/files' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, workspace.listFiles(t.id)); }
+    const wsFileMatch = p.match(/^\/api\/workspace\/file\/(.+)$/);
+    if (wsFileMatch && req.method === 'GET') {
+      const t = tenantOf(req);
+      try { const content = workspace.readFile(t.id, decodeURIComponent(wsFileMatch[1])); return content === null ? json(res, 404, { error: 'file not found' }) : json(res, 200, { name: decodeURIComponent(wsFileMatch[1]), content }); }
+      catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
+    }
+    if (wsFileMatch && req.method === 'PUT') {
+      const t = tenantOf(req); const b = await body(req);
+      try { return json(res, 200, workspace.writeFile(t.id, decodeURIComponent(wsFileMatch[1]), b.content || '')); }
+      catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
+    }
+    if (p === '/api/workspace/manifest' && req.method === 'GET') {
+      const t = tenantOf(req); const m = workspace.readManifest(t.id);
+      const scope = url.searchParams.get('scope');
+      return json(res, 200, scope ? { scope, skills: visibleForScope(m, 'skills', scope), tools: visibleForScope(m, 'tools', scope) } : m);
+    }
+    if (p === '/api/workspace/manifest' && req.method === 'PUT') {
+      const t = tenantOf(req); const b = await body(req);
+      try { return json(res, 200, workspace.writeManifest(t.id, b)); } catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
+    }
+    if (p === '/api/connectors' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listConnectors(t.id)); }
+    if (p === '/api/connectors' && req.method === 'POST') {
+      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+      const errors = validateConnector(b);
+      if (errors.length) return json(res, 400, { error: errors.join('; ') });
+      const c = store.putConnector(normalizeConnector(t.id, b));
+      store.audit(t.id, 'api', 'connector.registered', { name: c.name, kind: c.kind });
+      return json(res, 201, c);
+    }
+    const connMatch = p.match(/^\/api\/connectors\/([\w-]+)(\/test)?$/);
+    if (connMatch && req.method === 'DELETE' && !connMatch[2]) {
+      const t = tenantOf(req);
+      return store.deleteConnector(t.id, connMatch[1]) ? json(res, 200, { deleted: connMatch[1] }) : json(res, 404, { error: 'connector not found' });
+    }
+    if (connMatch && req.method === 'POST' && connMatch[2]) {
+      const t = tenantOf(req); const c = store.getConnector(t.id, connMatch[1]);
+      if (!c) return json(res, 404, { error: 'connector not found' });
+      const probe = await probeConnector(c);
+      const updated = store.putConnector({ ...c, lastProbe: probe });
+      store.audit(t.id, 'api', 'connector.probed', { name: c.name, ok: probe.ok });
+      return json(res, 200, updated);
     }
     if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
     if (p === '/api/kernel') return json(res, 200, await kernel.health());
@@ -211,7 +259,7 @@ const server = createServer(async (req, res) => {
       const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
       return json(res, 201, store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }));
     }
-    if (p === '/api/heartbeat' && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, { dueTaskIds: runtime.heartbeat(t.id) }); }
+    if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
     if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));
 
     // static PWA frontend
@@ -226,6 +274,15 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 4173);
+// Optional scheduler loop (B5): IRONBEAT_SCHEDULER_MS>0 runs a heartbeat
+// tick for every tenant on that interval. Off by default (tests, dev).
+const schedulerMs = Number(process.env.IRONBEAT_SCHEDULER_MS || 0);
+if (schedulerMs > 0) {
+  const timer = setInterval(() => {
+    for (const t of store.listTenants()) runtime.heartbeat(t.id).catch(err => console.error('scheduler tick failed', err.message));
+  }, schedulerMs);
+  timer.unref();
+}
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   server.listen(port, () => console.log(`IronBeat backend on http://localhost:${port} (tenant: demo, provider: mock)`));
 }

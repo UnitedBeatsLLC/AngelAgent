@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-')), 'db.json');
+process.env.IRONBEAT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'ironbeat-config-')), 'config');
 const { server } = await import('../src/server.js');
 
 let base, sessionId;
@@ -27,10 +28,13 @@ test('health + demo tenant seeded with branding', async () => {
   assert.ok(t.body.brand.primaryColor);
 });
 
-test('prompt stack composes platform > tenant > role in order', async () => {
+test('prompt stack composes platform > tenant > workspace > role in order', async () => {
   const p = await call('/api/prompt?role=intake');
   const names = p.body.layers.map(l => l.name);
-  assert.deepEqual(names, ['platform-core', 'tenant-persona', 'role:intake']);
+  assert.deepEqual(names.slice(0, 2), ['platform-core', 'tenant-persona']);
+  assert.ok(names.includes('workspace:IDENTITY.md'));
+  assert.ok(names.includes('workspace:SOUL.md'));
+  assert.equal(names.at(-1), 'role:intake');
 });
 
 test('chat turn returns mock reply and persists messages', async () => {

@@ -17,6 +17,7 @@
     <button data-view="approvals" class="nav">Approvals <span id="apprBadge"></span></button>
     <button data-view="memory" class="nav" title="Shared L2 memory facts for this tenant and role (backend /api/memory)">Memory</button>
     <button data-view="system" class="nav" title="Backend stack status: sandbox VM, prompt layers, tools, model metering">System</button>
+    <button data-view="config" class="nav" title="Workspace config files, scoped skills manifest, and connector registry">Config</button>
   </nav>
 </header>
 <main>
@@ -56,6 +57,20 @@
   </section>
   <section id="view-approvals" class="view hidden">
     <ul id="approvals"></ul>
+  </section>
+  <section id="view-config" class="view hidden">
+    <h2 title="Per-tenant workspace config files (backend /api/workspace)">Workspace config</h2>
+    <ul id="wsFiles"></ul>
+    <textarea id="wsEditor" rows="10" cols="70" placeholder="Select a file above to edit it"></textarea>
+    <div><button id="wsSave" type="button">Save file</button> <span id="wsStatus"></span></div>
+    <h3 title="Connectors carry a vault reference name only - never secret values">Connectors</h3>
+    <form id="connForm">
+      <input id="connName" placeholder="name" required>
+      <input id="connUrl" placeholder="https://connector.example" required size="30">
+      <input id="connRef" placeholder="credentialsRef (vault name)" size="22">
+      <button>Add connector</button>
+    </form>
+    <ul id="connectors"></ul>
   </section>
   <section id="view-system" class="view hidden">
     <h2 title="Read-only status from the IronBeat backend API">Backend stack</h2>

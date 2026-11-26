@@ -6,7 +6,8 @@
 - [x] B1 (part 3): streaming tool loop, compaction, objective workers (v0.6.0, live-verified)
 - [x] B2 (step): SQLite store option + LiteLLM provider kind (v0.6.0)
 - [x] Subagent transcripts, vector memory search, sandbox workspace dev driver, LiteLLM sidecar live (v0.7.0)
-- [ ] B2-B5 rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host), config-file workspace surface, MCP connector registry hardening, scheduler (docs/SPEC.md)
+- [x] B4 config-file workspace surface + fail-closed manifest + connector registry hardening; B5 scheduler hardening (v0.8.0)
+- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host), eager-compaction timing, auth via HyperNexus gateway (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

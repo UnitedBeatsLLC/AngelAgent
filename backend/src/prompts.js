@@ -5,11 +5,17 @@ import { PLATFORM_CORE_PROMPT } from './tenant.js';
 
 export const PROMPT_VERSION = '1.0.0';
 
-export function composePrompt({ tenant, role = 'owner', sessionOverlay = '' }) {
+const WORKSPACE_LAYER_ORDER = ['IDENTITY.md', 'SOUL.md', 'AGENTS.md', 'USER.md', 'PROACTIVE_PREFERENCES.md'];
+
+export function composePrompt({ tenant, role = 'owner', sessionOverlay = '', workspaceFiles = {} }) {
   const roleCfg = tenant?.roles?.[role] || {};
+  const workspaceLayers = WORKSPACE_LAYER_ORDER
+    .filter(name => workspaceFiles?.[name])
+    .map(name => ({ name: `workspace:${name}`, version: PROMPT_VERSION, text: workspaceFiles[name] }));
   const layers = [
     { name: 'platform-core', version: PROMPT_VERSION, text: PLATFORM_CORE_PROMPT },
     { name: 'tenant-persona', version: PROMPT_VERSION, text: tenant?.persona || '' },
+    ...workspaceLayers,
     { name: `role:${role}`, version: PROMPT_VERSION, text: roleCfg.persona || '' },
     ...(sessionOverlay ? [{ name: 'session', version: PROMPT_VERSION, text: sessionOverlay }] : []),
   ].filter(l => l.text);

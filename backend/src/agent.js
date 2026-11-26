@@ -1,9 +1,10 @@
-// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
+﻿// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from './prompts.js';
 import { toolAllowed, classifyKernelTool } from './tools.js';
 import { KernelClient } from './kernel.js';
 import { nextRun } from './store.js';
+import { WorkspaceConfig } from './workspace.js';
 
 // Context guard: providers bill (and eventually reject) unbounded history.
 // Keep the most recent turns; eager compaction (kernel-side, SPEC B1) replaces
@@ -38,16 +39,23 @@ export async function compactHistory(messages, summarizer, { thresholdChars = CO
 const MAX_TOOL_ITERATIONS = 6;
 
 export class AgentRuntime {
-  constructor(store, gateway, sandbox, kernel = null) {
+  constructor(store, gateway, sandbox, kernel = null, workspace = null) {
     this.store = store; this.gateway = gateway; this.sandbox = sandbox;
     this.kernel = kernel || new KernelClient();
+    this.workspace = workspace || new WorkspaceConfig();
+  }
+
+  promptFor(tenant, role) {
+    let workspaceFiles = {};
+    try { workspaceFiles = this.workspace.promptFiles(tenant.id); } catch { /* prompt must never fail on config IO */ }
+    return composePrompt({ tenant, role, workspaceFiles });
   }
 
   async chat({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
     const history = trimHistory(this.store.listMessages(session.id)
       .map(m => ({ role: m.role, content: m.content })));
-    const prompt = composePrompt({ tenant, role: session.role });
+    const prompt = this.promptFor(tenant, session.role);
     const out = await this.gateway.complete(tenant, { system: prompt.text, messages: history });
     const msg = this.store.addMessage(session.id, {
       role: 'assistant', content: out.text,
@@ -63,7 +71,7 @@ export class AgentRuntime {
     this.store.addMessage(session.id, { role: 'user', content: userText });
     const history = trimHistory(this.store.listMessages(session.id)
       .map(m => ({ role: m.role, content: m.content })));
-    const prompt = composePrompt({ tenant, role: session.role });
+    const prompt = this.promptFor(tenant, session.role);
     let text = '';
     let usage = { inputTokens: 0, outputTokens: 0 };
     let fallback = false;
@@ -176,7 +184,7 @@ export class AgentRuntime {
 
   async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
     const kernel = this.kernelFor(tenant);
-    const prompt = composePrompt({ tenant, role: session.role });
+    const prompt = this.promptFor(tenant, session.role);
     let messages = checkpoint.messages;
     let iteration = checkpoint.iteration || 0;
     while (iteration < MAX_TOOL_ITERATIONS) {
@@ -284,14 +292,27 @@ export class AgentRuntime {
     return a;
   }
 
-  // Heartbeat: run due scheduled tasks (creates a coordinator note; real agent runs hook here in P1+).
-  heartbeat(tenantId) {
+  // Scheduler / heartbeat (B5 hardening): claim due work (single-process
+  // store makes the claim atomic), cap each tick, reschedule recurring
+  // tasks, complete one-offs, then run due objective workers.
+  async heartbeat(tenantId) {
+    const now = new Date().toISOString();
+    const MAX_PER_TICK = 20;
     const due = this.store.listTasks(tenantId)
-      .filter(t => t.schedule && t.nextRunAt && t.nextRunAt <= new Date().toISOString() && t.status !== 'done');
+      .filter(t => !t.objectivePrompt && t.schedule && t.nextRunAt && t.nextRunAt <= now && t.status !== 'done')
+      .slice(0, MAX_PER_TICK);
     for (const t of due) {
-      this.store.updateTask(t.id, { lastRunAt: new Date().toISOString(), status: 'in-progress' });
-      this.store.audit(tenantId, 'heartbeat', 'task.due', { taskId: t.id, title: t.title });
+      const recurring = Boolean(t.schedule.everyMinutes);
+      this.store.updateTask(t.id, {
+        lastRunAt: now,
+        status: recurring ? 'todo' : 'done',
+        nextRunAt: recurring ? nextRun(t.schedule) : null,
+      });
+      this.store.audit(tenantId, 'heartbeat', 'task.due', { taskId: t.id, title: t.title, recurring });
     }
-    return due.map(t => t.id);
+    const tenant = this.store.getTenant(tenantId);
+    const objectives = tenant ? await this.runObjectives(tenant) : [];
+    return { dueTaskIds: due.map(t => t.id), objectiveRuns: objectives.length, objectives };
   }
 }
+

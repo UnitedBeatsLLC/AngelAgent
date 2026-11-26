@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
-  approvals: {}, facts: {}, audit: [], checkpoints: {},
+  approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
 });
 
 export class Store {
@@ -125,6 +125,18 @@ export class Store {
     return Object.values(this.db.checkpoints)
       .filter(c => c.sessionId === sessionId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  // ---- connector registry (B4): MCP/external connectors per tenant ----
+  // Hardening: credentials are referenced by vault name only (credentialsRef);
+  // secret values never enter this store (enforced in validateConnector).
+  putConnector(c) { this.db.connectors[`${c.tenantId}:${c.name}`] = c; this.save(); return c; }
+  getConnector(tenantId, name) { return this.db.connectors[`${tenantId}:${name}`] || null; }
+  listConnectors(tenantId) { return Object.values(this.db.connectors).filter(c => c.tenantId === tenantId); }
+  deleteConnector(tenantId, name) {
+    const key = `${tenantId}:${name}`;
+    if (!this.db.connectors[key]) return false;
+    delete this.db.connectors[key]; this.save(); return true;
   }
 
   // ---- L2 facts (shared memory, tenant+role scoped) ----
