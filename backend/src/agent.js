@@ -1,7 +1,8 @@
 // Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from './prompts.js';
-import { toolAllowed } from './tools.js';
+import { toolAllowed, classifyKernelTool } from './tools.js';
+import { KernelClient } from './kernel.js';
 
 // Context guard: providers bill (and eventually reject) unbounded history.
 // Keep the most recent turns; eager compaction (kernel-side, SPEC B1) replaces
@@ -15,9 +16,12 @@ export function trimHistory(messages) {
   return out;
 }
 
+const MAX_TOOL_ITERATIONS = 6;
+
 export class AgentRuntime {
-  constructor(store, gateway, sandbox) {
+  constructor(store, gateway, sandbox, kernel = null) {
     this.store = store; this.gateway = gateway; this.sandbox = sandbox;
+    this.kernel = kernel || new KernelClient();
   }
 
   async chat({ tenant, session, userText }) {
@@ -54,6 +58,96 @@ export class AgentRuntime {
     });
     this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage, streamed: true });
     yield { type: 'done', message: msg, usage, fallback };
+  }
+
+  // B1 part 2: real tool-calling loop against the TormentNexus kernel.
+  // Model proposes tool_use -> safe/read-only tools execute via kernel MCP,
+  // effectful or unknown tools pause on an approval intent; the whole turn
+  // is checkpointed after every step so a paused turn can resume exactly
+  // where it stopped (including across restarts, via the JSON store).
+  kernelFor(tenant) {
+    return tenant.provider?.kind === 'kernel'
+      ? new KernelClient({ baseUrl: tenant.provider.baseUrl, model: tenant.provider.model })
+      : this.kernel;
+  }
+
+  async chatWithTools({ tenant, session, userText }) {
+    this.store.addMessage(session.id, { role: 'user', content: userText });
+    const history = trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content })));
+    const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
+    const tools = await this.kernelFor(tenant).listTools().catch(() => []);
+    return this.runToolLoop({ tenant, session, checkpoint, tools });
+  }
+
+  async runToolLoop({ tenant, session, checkpoint, tools }) {
+    const kernel = this.kernelFor(tenant);
+    const prompt = composePrompt({ tenant, role: session.role });
+    let messages = checkpoint.messages;
+    let iteration = checkpoint.iteration || 0;
+    while (iteration < MAX_TOOL_ITERATIONS) {
+      iteration += 1;
+      const turn = await kernel.completeTurn({ system: prompt.text, messages, tools });
+      this.gateway.record(tenant.id, 'kernel', turn.usage, true);
+      messages = [...messages, { role: 'assistant', content: turn.content }];
+      this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
+      if (!turn.toolCalls.length) {
+        const msg = this.store.addMessage(session.id, {
+          role: 'assistant', content: turn.text,
+          meta: { provider: 'kernel', promptVersion: prompt.version, toolLoop: true, iterations: iteration },
+        });
+        this.store.updateCheckpoint(checkpoint.id, { status: 'done', finalMessageId: msg.id, messages });
+        this.store.audit(tenant.id, session.userId, 'chat.tool_loop.done', { sessionId: session.id, checkpointId: checkpoint.id, iterations: iteration });
+        return { status: 'completed', message: msg, usage: turn.usage, checkpointId: checkpoint.id };
+      }
+      // Handle tool calls one at a time so an approval pause never loses prior results.
+      let paused = null;
+      for (const call of turn.toolCalls) {
+        const cls = classifyKernelTool(call.name);
+        // Tenants without explicit role config run with the demo default: owner = all tools.
+        const roleTools = tenant.roles?.[session.role]?.tools;
+        const roleAllowed = !roleTools || roleTools.includes('*') || roleTools.includes(call.name);
+        if (cls.requiresApproval) {
+          const approval = this.store.createApproval({
+            tenantId: tenant.id, sessionId: session.id, kind: cls.approvalKind,
+            summary: `${call.name} requested by ${session.role} (agent tool loop)`,
+            payload: { toolName: call.name, input: call.input, toolCallId: call.id, checkpointId: checkpoint.id, kernelTool: true },
+          });
+          this.store.updateCheckpoint(checkpoint.id, { status: 'awaiting_approval', pending: { approvalId: approval.id, toolCall: call }, messages, iteration });
+          this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName: call.name, approvalId: approval.id, checkpointId: checkpoint.id });
+          paused = { status: 'approval_required', approval, checkpointId: checkpoint.id };
+          break;
+        }
+        const resultText = !roleAllowed
+          ? `Error: role ${session.role} is not allowed to use tool ${call.name}`
+          : await kernel.callTool(call.name, call.input).catch(err => `Error: ${String(err?.message || err)}`);
+        this.store.audit(tenant.id, session.userId, roleAllowed ? 'tool.executed' : 'tool.denied', { toolName: call.name, checkpointId: checkpoint.id });
+        messages = [...messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
+        this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
+      }
+      if (paused) return paused;
+    }
+    this.store.updateCheckpoint(checkpoint.id, { status: 'error', messages, iteration });
+    return { status: 'max_iterations', checkpointId: checkpoint.id };
+  }
+
+  // Resume a checkpoint paused on an approval. Approved: execute the tool via
+  // the kernel and keep looping. Denied: feed the denial back as the tool
+  // result so the model can adapt instead of hanging.
+  async resumeAfterApproval({ tenant, session, approval }) {
+    const checkpoint = this.store.getCheckpoint(approval.payload?.checkpointId);
+    if (!checkpoint || checkpoint.status !== 'awaiting_approval') return null;
+    const call = checkpoint.pending?.toolCall;
+    if (!call) return null;
+    const kernel = this.kernelFor(tenant);
+    const resultText = approval.status === 'approved'
+      ? await kernel.callTool(call.name, call.input).catch(err => `Error: ${String(err?.message || err)}`)
+      : 'Error: a human denied this tool call. Do not retry it; adapt your plan or ask the user.';
+    this.store.audit(tenant.id, approval.decidedBy || 'owner', approval.status === 'approved' ? 'tool.executed' : 'tool.denied', { toolName: call.name, checkpointId: checkpoint.id, approvalId: approval.id });
+    const messages = [...checkpoint.messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
+    this.store.updateCheckpoint(checkpoint.id, { status: 'running', pending: null, messages });
+    const tools = await kernel.listTools().catch(() => []);
+    return this.runToolLoop({ tenant, session, checkpoint: this.store.getCheckpoint(checkpoint.id), tools });
   }
 
   // Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.

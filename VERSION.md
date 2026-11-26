@@ -1,5 +1,7 @@
 # Version
 
+**0.5.0** — 2026-11-25. B1 part 2: real kernel MCP tool-calling loop through approval intents with checkpointed turns. Safe/read-only tools execute via kernel `/api/mcp/tools/call`; effectful/unknown tools pause on an approval; deciding resumes the exact checkpoint (approved executes, denied becomes the tool result). New: `POST /api/sessions/{id}/chat/tools`, `GET .../checkpoints`, `GET /api/kernel/tools`, PWA Agent-tools mode. Live proof: model picked `bash`, paused, approval resumed, kernel ran `echo ping`, model confirmed. Tests: 19.
+
 **0.4.0** — 2026-11-25. Improvement pass: single version source (VERSION.md -> /api/health), security headers + 1 MB body cap + invalid-JSON 400 + chat text cap, atomic store writes with corrupt-file preservation, OpenAI-compatible SSE streaming, context-history trimming, side-chat button + scheduled-task input (this lane), merged with the W lane's 0.3.2 coverage below. Tests: 17.
 
 **0.3.2** — 2026-11-25 (W lane). Frontend coverage pass (PWA): streaming chat wired to SSE `/chat/stream` (delta rendering, fallback to `/chat`), new Memory view for L2 facts (`/api/memory` GET/POST), task Done/Reopen via PATCH, Run heartbeat button. SSE verified live (delta+done frames).

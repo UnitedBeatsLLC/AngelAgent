@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
-  approvals: {}, facts: {}, audit: [],
+  approvals: {}, facts: {}, audit: [], checkpoints: {},
 });
 
 export class Store {
@@ -105,6 +105,26 @@ export class Store {
     const a = this.db.approvals[id]; if (!a) return null;
     a.status = decision; a.decidedAt = this.now(); a.decidedBy = by;
     this.save(); return a;
+  }
+
+  // ---- agent-loop checkpoints (SPEC B1 part 2: turns survive approval pauses) ----
+  createCheckpoint({ tenantId, sessionId, messages }) {
+    const c = {
+      id: this.id(), tenantId, sessionId, status: 'running', iteration: 0,
+      messages, pending: null, finalMessageId: null,
+      createdAt: this.now(), updatedAt: this.now(),
+    };
+    this.db.checkpoints[c.id] = c; this.save(); return c;
+  }
+  getCheckpoint(id) { return this.db.checkpoints[id] || null; }
+  updateCheckpoint(id, patch) {
+    const c = this.db.checkpoints[id]; if (!c) return null;
+    Object.assign(c, patch, { updatedAt: this.now() }); this.save(); return c;
+  }
+  listCheckpoints(sessionId) {
+    return Object.values(this.db.checkpoints)
+      .filter(c => c.sessionId === sessionId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   // ---- L2 facts (shared memory, tenant+role scoped) ----

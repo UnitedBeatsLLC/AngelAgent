@@ -56,6 +56,10 @@ const server = createServer(async (req, res) => {
     }
     if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
     if (p === '/api/kernel') return json(res, 200, await kernel.health());
+    if (p === '/api/kernel/tools') {
+      try { return json(res, 200, { tools: await kernel.listTools(64) }); }
+      catch (err) { return json(res, 502, { error: String(err?.message || err), tools: [] }); }
+    }
     if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
     if (p === '/api/sessions' && req.method === 'GET') {
       const t = tenantOf(req); return json(res, 200, store.listSessions(t.id, url.searchParams.get('user') || 'demo-user'));
@@ -89,6 +93,19 @@ const server = createServer(async (req, res) => {
       } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
       return res.end();
     }
+    const toolsChatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/tools$/);
+    if (toolsChatMatch && req.method === 'POST') {
+      const s = store.getSession(toolsChatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      if (!b.text) return json(res, 400, { error: 'text required' });
+      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
+      return json(res, 200, await runtime.chatWithTools({ tenant: t, session: s, userText: b.text }));
+    }
+    const ckptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/checkpoints$/);
+    if (ckptMatch && req.method === 'GET') {
+      const s = store.getSession(ckptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      return json(res, 200, store.listCheckpoints(s.id).map(c => ({ id: c.id, status: c.status, iteration: c.iteration, pending: c.pending?.toolCall?.name || null, updatedAt: c.updatedAt })));
+    }
     const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
     if (chatMatch && req.method === 'POST') {
       const s = store.getSession(chatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
@@ -118,7 +135,14 @@ const server = createServer(async (req, res) => {
     if (apprMatch && req.method === 'POST') {
       const b = await body(req); const t = tenantOf(req);
       const a = runtime.decideApproval({ tenant: t, approvalId: apprMatch[1], decision: b.decision === 'approved' ? 'approved' : 'denied', by: b.by || 'owner' });
-      return a ? json(res, 200, a) : json(res, 404, { error: 'approval not found' });
+      if (!a) return json(res, 404, { error: 'approval not found' });
+      // Tool-loop approvals resume their checkpointed turn on decision.
+      if (a.payload?.kernelTool && a.payload?.checkpointId) {
+        const s = store.getSession(a.sessionId);
+        const resumed = s ? await runtime.resumeAfterApproval({ tenant: store.getTenant(a.tenantId) || t, session: s, approval: a }) : null;
+        return json(res, 200, { approval: a, resumed });
+      }
+      return json(res, 200, a);
     }
     if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*')); }
     if (p === '/api/memory' && req.method === 'POST') {

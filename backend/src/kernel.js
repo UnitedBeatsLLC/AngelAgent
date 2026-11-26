@@ -28,13 +28,66 @@ export class KernelClient {
     }
   }
 
-  payload({ system, messages, stream = false }) {
+  payload({ system, messages, stream = false, tools = null }) {
     return {
       model: this.model,
       max_tokens: 4096,
       ...(system ? { system } : {}),
-      messages: messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') })),
+      // Messages may carry Anthropic content blocks (tool_use / tool_result);
+      // plain string content passes through as-is.
+      messages: messages.map(m => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: Array.isArray(m.content) ? m.content : String(m.content || ''),
+      })),
+      ...(tools?.length ? { tools } : {}),
       ...(stream ? { stream: true } : {}),
+    };
+  }
+
+  // MCP tool inventory from the kernel, shaped for Anthropic tool use.
+  async listTools(limit = 32) {
+    const res = await fetch(`${this.baseUrl}/api/mcp/tools`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`kernel tools ${res.status}`);
+    const data = await res.json();
+    const tools = (data.data || []).filter(t => t.name && (t.inputSchema || t.input_schema));
+    return tools.slice(0, limit).map(t => ({
+      name: t.name,
+      description: String(t.description || '').slice(0, 300),
+      input_schema: t.inputSchema || t.input_schema,
+    }));
+  }
+
+  // Execute one MCP tool through the kernel. Returns joined text content.
+  async callTool(name, args = {}) {
+    const res = await fetch(`${this.baseUrl}/api/mcp/tools/call`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, arguments: args }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`kernel tool ${name} ${res.status}`);
+    const data = await res.json();
+    const blocks = data.data?.content || data.content || [];
+    return blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') || JSON.stringify(data.data ?? data).slice(0, 4000);
+  }
+
+  // One model turn that may request tools. Returns text + parsed tool calls.
+  async completeTurn({ system, messages, tools = null }) {
+    const res = await fetch(`${this.baseUrl}/v1/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(this.payload({ system, messages, tools })),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`kernel ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const data = await res.json();
+    const content = data.content || [];
+    return {
+      text: content.filter(b => b.type === 'text').map(b => b.text).join(''),
+      toolCalls: content.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, input: b.input || {} })),
+      content,
+      stopReason: data.stop_reason || null,
+      usage: { inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 },
     };
   }
 

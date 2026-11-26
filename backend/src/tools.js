@@ -12,6 +12,24 @@ export const TOOL_REGISTRY = [
   { name: 'record.delete', scope: 'data', approvalClass: 'delete', description: 'Delete a tenant record' },
 ];
 
+// Kernel MCP tools (SPEC B1 part 2): read-only tools run directly; anything
+// effectful or unknown fails closed into an approval intent.
+const SAFE_KERNEL_TOOLS = new Set([
+  'echo', 'ls', 'read', 'read_file', 'grep', 'search', 'find', 'repomap',
+  'codebase_search', 'codebase_outline', 'repograph_search', 'repograph_definitions',
+  'repograph_find_references', 'memory_fts_search', 'memory_stats', 'search_memory',
+  'get_system_stats', 'list_processes', 'harness_doctor', 'observability_summary',
+  'skills_summary', 'mcp_list_tools', 'mcp_list_servers', 'mcp_status', 'billing_status',
+  'system_status', 'hello_world', 'memory_scratchpad_get', 'repograph_stats',
+]);
+
+export function classifyKernelTool(name) {
+  if (SAFE_KERNEL_TOOLS.has(name)) return { requiresApproval: false, approvalKind: null };
+  if (/(delete|remove|purge|kill|destroy)/i.test(name)) return { requiresApproval: true, approvalKind: 'delete' };
+  if (/(purchase|pay|checkout|billing|invoice|card)/i.test(name)) return { requiresApproval: true, approvalKind: 'purchase' };
+  return { requiresApproval: true, approvalKind: 'send' };
+}
+
 const BY_NAME = Object.fromEntries(TOOL_REGISTRY.map(t => [t.name, t]));
 export const getTool = name => BY_NAME[name] || null;
 

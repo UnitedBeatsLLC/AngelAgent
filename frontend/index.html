@@ -31,6 +31,7 @@
       <textarea id="input" rows="2" placeholder="Message your IronBeat agent..." aria-label="Message"></textarea>
       <button type="submit">Send</button>
     </form>
+    <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval (Approvals tab)"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
     <div id="demoTools">
       <span>Demo tool attempts:</span>
       <button data-tool="message.send">Attempt external send (needs approval)</button>

@@ -130,6 +130,13 @@ $('#composer').onsubmit = async e => {
   const text = $('#input').value.trim(); if (!text) return;
   if (!currentSession) await newChat();
   $('#input').value = '';
+  if ($('#toolMode')?.checked) {
+    const out = await api(`/api/sessions/${currentSession}/chat/tools`, { method: 'POST', body: JSON.stringify({ text }) });
+    if (out.status === 'approval_required') alert(`Approval requested for ${out.approval.payload.toolName} - see Approvals tab. The turn resumes when decided.`);
+    await selectSession(currentSession);
+    refreshApprovals();
+    return;
+  }
   await streamChat(text);
 };
 document.querySelectorAll('#demoTools [data-tool]').forEach(b => b.onclick = async () => {

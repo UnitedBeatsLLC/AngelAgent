@@ -11,8 +11,8 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 ## Next — B1 Runtime wiring
 
 - [x] `HyperNexus/` submodule initialized @83a5582; kernel provider (`provider.kind: 'kernel'`, :7778 `/v1/messages`) + streaming chat (SSE) + `/api/kernel` health — live-verified 2026-11-25, 13/13 tests
-- [ ] Real tool-calling loop with approval intents, checkpointed turns
-- Eager background compaction; objective workers; subagent transcripts
+- [x] Real tool-calling loop with approval intents + checkpointed turns (v0.5.0: `chat/tools`, `classifyKernelTool` fail-closed, resume on approval decision; live bash->approval->`echo ping` proof)
+- [ ] Streaming inside the tool loop; eager background compaction; objective workers; subagent transcripts
 - Harnesses via HyperNexus (39 verified): muse-code, claude-code, codex, and **grok** (Grok Build is Apache-2.0 open source since 2026-07-16 — the harness, not Grok Bot; see below)
 
 ## B2 Inference + memory
