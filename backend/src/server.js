@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { SqliteStore } from './sqlite-store.js';
 import { WorkspaceConfig, visibleForScope } from './workspace.js';
+import { DEFAULT_FLOW_RULES } from './tenant.js';
+import { authStatus, requireGatewayAuth } from './auth.js';
 import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
@@ -48,6 +50,23 @@ const server = createServer(async (req, res) => {
   const p = url.pathname;
   try {
     if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: VERSION });
+    if (p === '/api/auth/status') return json(res, 200, authStatus());
+    if (p.startsWith('/api/') && !requireGatewayAuth(req)) return json(res, 401, { error: 'gateway authentication required' });
+    if (p === '/api/flow-rules' && req.method === 'GET') {
+      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
+      return json(res, 200, { rules: t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES, employeeVisible: true });
+    }
+    if (p === '/api/flow-rules' && req.method === 'PUT') {
+      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+      if (!t) return json(res, 404, { error: 'tenant not found' });
+      // A topic's rule may only change after the change is shown to employees.
+      if (b.notifyEmployees !== true) return json(res, 400, { error: 'flow rule changes must be shown to employees first (notifyEmployees=true)' });
+      if (!Array.isArray(b.rules) || !b.rules.length) return json(res, 400, { error: 'rules required' });
+      const previous = t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES;
+      const updated = store.putTenant({ ...t, flowRules: b.rules });
+      store.audit(t.id, b.by || 'owner', 'flow_rules.updated', { topics: b.rules.map(r => r.topic), previousTopics: previous.map(r => r.topic), shownToEmployees: true });
+      return json(res, 200, { rules: updated.flowRules, employeeVisible: true });
+    }
     if (p === '/api/tenant' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
       const { provider, ...safe } = t; return json(res, 200, { ...safe, providerKind: provider?.kind || 'mock' });

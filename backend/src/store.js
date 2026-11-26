@@ -55,6 +55,10 @@ export class Store {
     this.save(); return s;
   }
   getSession(id) { return this.db.sessions[id] || null; }
+  updateSession(id, patch) {
+    const s = this.db.sessions[id]; if (!s) return null;
+    Object.assign(s, patch, { updatedAt: this.now() }); this.save(); return s;
+  }
   listSessions(tenantId, userId) {
     return Object.values(this.db.sessions)
       .filter(s => s.tenantId === tenantId && (!userId || s.userId === userId))

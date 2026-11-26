@@ -6,10 +6,21 @@ export const PLATFORM_CORE_PROMPT = [
   'Log what you do. Escalate exceptions to the coordinator. Never present a third-party model name as the product.',
 ].join(' ');
 
+// Per-topic information-flow rules (Robert-confirmed 2026-11-24): visible in
+// the app, agreed with employees, and a rule may only change after the change
+// has been shown to the employees it affects.
+export const DEFAULT_FLOW_RULES = [
+  { topic: 'private-chats', visibility: 'employee-only', description: 'Employee chats are protected: only the employee sees their content.' },
+  { topic: 'approvals', visibility: 'owner-visible', description: 'Approval requests and decisions (send/purchase/delete class) are visible to the owner, with the deciding name attached.' },
+  { topic: 'shared-work', visibility: 'tenant-visible', description: 'Work outputs an employee shares into a team space are visible to that team.' },
+  { topic: 'usage-totals', visibility: 'owner-aggregate', description: 'Owner sees usage totals and rollups with no chat content attached.' },
+];
+
 export function defaultTenant(overrides = {}) {
   return {
     id: 'demo',
     name: 'Demo Business',
+    flowRules: structuredClone(DEFAULT_FLOW_RULES),
     brand: { displayName: 'Demo Business', primaryColor: '#6d28d9', logoText: 'D' },
     domain: null,
     persona: 'You are the friendly operations assistant for Demo Business.',

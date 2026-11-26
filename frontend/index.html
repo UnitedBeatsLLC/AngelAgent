@@ -63,6 +63,10 @@
     <ul id="wsFiles"></ul>
     <textarea id="wsEditor" rows="10" cols="70" placeholder="Select a file above to edit it"></textarea>
     <div><button id="wsSave" type="button">Save file</button> <span id="wsStatus"></span></div>
+    <h3 title="Per-topic information-flow rules: employees can see exactly what is protected and what is visible">Information-flow rules (employee-visible)</h3>
+    <ul id="flowRules"></ul>
+    <h3 title="When the HyperNexus gateway enforces auth, paste its token here (stored only in this browser)">Gateway token</h3>
+    <input id="gwToken" placeholder="gateway token (optional)" size="30"> <button id="gwSave" type="button">Save token</button>
     <h3 title="Connectors carry a vault reference name only - never secret values">Connectors</h3>
     <form id="connForm">
       <input id="connName" placeholder="name" required>

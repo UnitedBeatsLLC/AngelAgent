@@ -373,6 +373,58 @@ test('connectors API: register, list, probe, delete', async () => {
   } finally { server.close(); }
 });
 
+test('eager background compaction caches a summary reused by later turns', async () => {
+  const { server, store, runtime } = await import('../src/server.js');
+  const tenant = store.getTenant('demo');
+  const s = store.createSession({ tenantId: 'demo', userId: 'compact-user' });
+  for (let i = 0; i < 15; i++) store.addMessage(s.id, { role: i % 2 ? 'assistant' : 'user', content: 'long history '.repeat(400) + i });
+  const session = store.getSession(s.id);
+  runtime.scheduleBackgroundCompaction(tenant, session);
+  await runtime.awaitBackgroundCompaction(s.id);
+  const updated = store.getSession(s.id);
+  assert.ok(updated.compaction?.summary?.length > 0);
+  assert.ok(updated.compaction.coveredCount >= 5);
+  const reused = runtime.withCachedCompaction(updated, store.listMessages(s.id).map(m => ({ role: m.role, content: m.content })));
+  assert.match(reused[0].content, /compacted summary/);
+});
+
+test('flow rules: defaults visible, changes require employees to be shown first', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const got = await (await fetch(b + '/api/flow-rules')).json();
+    assert.ok(got.rules.some(r => r.topic === 'private-chats' && r.visibility === 'employee-only'));
+    assert.equal(got.employeeVisible, true);
+    const rejected = await fetch(b + '/api/flow-rules', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rules: [{ topic: 'x', visibility: 'y', description: 'z' }] }) });
+    assert.equal(rejected.status, 400);
+    const ok = await fetch(b + '/api/flow-rules', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ notifyEmployees: true, rules: [{ topic: 'private-chats', visibility: 'employee-only', description: 'Still private.' }] }) });
+    assert.equal(ok.status, 200);
+    const after = await (await fetch(b + '/api/flow-rules')).json();
+    assert.equal(after.rules.length, 1);
+  } finally { server.close(); }
+});
+
+test('gateway auth: open by default, token required when configured', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    assert.equal((await fetch(b + '/api/tenant')).status, 200);
+    process.env.IRONBEAT_AUTH_TOKEN = 'test-gateway-secret';
+    try {
+      assert.equal((await fetch(b + '/api/tenant')).status, 401);
+      assert.equal((await fetch(b + '/api/health')).status, 200);
+      const ok = await fetch(b + '/api/tenant', { headers: { authorization: 'Bearer test-gateway-secret' } });
+      assert.equal(ok.status, 200);
+      const ok2 = await fetch(b + '/api/tenant', { headers: { 'x-ironbeat-gateway-token': 'test-gateway-secret' } });
+      assert.equal(ok2.status, 200);
+      const status = await (await fetch(b + '/api/auth/status')).json();
+      assert.equal(status.required, true);
+    } finally { delete process.env.IRONBEAT_AUTH_TOKEN; }
+  } finally { server.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

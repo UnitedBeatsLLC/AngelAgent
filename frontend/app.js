@@ -4,7 +4,8 @@ let currentSession = null;
 
 const $ = s => document.querySelector(s);
 async function api(path, opts = {}) {
-  const r = await fetch(API + path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const token = localStorage.getItem('ironbeat-gateway-token') || '';
+  const r = await fetch(API + path, { headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }, ...opts });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
   return r.json();
 }
@@ -200,6 +201,9 @@ async function loadConfig() {
     $('#wsEditor').value = data.content;
     $('#wsStatus').textContent = wsCurrentFile;
   });
+  const flow = await api('/api/flow-rules');
+  $('#flowRules').innerHTML = flow.rules.map(r => `<li><strong>${esc(r.topic)}</strong> [${esc(r.visibility)}] - ${esc(r.description)}</li>`).join('');
+  $('#gwToken').value = localStorage.getItem('ironbeat-gateway-token') || '';
   const conns = await api('/api/connectors');
   $('#connectors').innerHTML = conns.map(c => `<li><strong>${esc(c.name)}</strong> ${esc(c.url)} ${c.credentialsRef ? '[' + esc(c.credentialsRef) + ']' : ''} ${c.lastProbe ? 'probe ok=' + c.lastProbe.ok : ''} <button type="button" data-probe="${esc(c.name)}">Test</button></li>`).join('') || '<li>No connectors.</li>';
   document.querySelectorAll('[data-probe]').forEach(btn => btn.onclick = async () => {
@@ -207,6 +211,11 @@ async function loadConfig() {
     loadConfig();
   });
 }
+$('#gwSave').onclick = () => {
+  const v = $('#gwToken').value.trim();
+  if (v) localStorage.setItem('ironbeat-gateway-token', v); else localStorage.removeItem('ironbeat-gateway-token');
+  alert(v ? 'Gateway token saved for this browser.' : 'Gateway token cleared.');
+};
 $('#wsSave').onclick = async () => {
   if (!wsCurrentFile) return;
   await api('/api/workspace/file/' + encodeURIComponent(wsCurrentFile), { method: 'PUT', body: JSON.stringify({ content: $('#wsEditor').value }) });

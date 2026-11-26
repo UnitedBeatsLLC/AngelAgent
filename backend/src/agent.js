@@ -22,6 +22,10 @@ export function trimHistory(messages) {
 // older turns with one summary message so long sessions stay inside context
 // (and budget) instead of being silently truncated by trimHistory alone.
 export const COMPACTION_THRESHOLD_CHARS = 50_000;
+// Eager background compaction kicks in earlier than the hard threshold so the
+// summary is usually already computed before a turn needs it (Muse reference:
+// eager background compaction with ready-before-the-window-fills timing).
+export const EAGER_COMPACTION_THRESHOLD_CHARS = 35_000;
 export async function compactHistory(messages, summarizer, { thresholdChars = COMPACTION_THRESHOLD_CHARS, keepLast = 10 } = {}) {
   const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
   if (chars <= thresholdChars || messages.length <= keepLast + 1) return messages;
@@ -62,6 +66,7 @@ export class AgentRuntime {
       meta: { provider: tenant.provider?.kind || 'mock', fallback: Boolean(out.fallback), promptVersion: prompt.version },
     });
     this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage: out.usage });
+    this.scheduleBackgroundCompaction(tenant, session);
     return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
   }
 
@@ -92,6 +97,44 @@ export class AgentRuntime {
   // effectful or unknown tools pause on an approval intent; the whole turn
   // is checkpointed after every step so a paused turn can resume exactly
   // where it stopped (including across restarts, via the JSON store).
+  // If a background compaction already summarized a prefix of this session,
+  // reuse it verbatim instead of paying for a fresh summary at turn start.
+  withCachedCompaction(session, messages) {
+    const c = session?.compaction;
+    if (!c?.summary || !c.coveredCount || messages.length <= c.coveredCount) return messages;
+    const rest = messages.slice(c.coveredCount);
+    return [{ role: 'user', content: `[compacted summary of ${c.coveredCount} earlier messages]\n${c.summary}` }, ...rest];
+  }
+
+  scheduleBackgroundCompaction(tenant, session) {
+    this._compactions ||= new Map();
+    if (this._compactions.has(session.id)) return;
+    const messages = this.store.listMessages(session.id);
+    const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
+    if (chars <= EAGER_COMPACTION_THRESHOLD_CHARS || messages.length <= 11) return;
+    const coveredCount = messages.length - 10;
+    if (session.compaction?.coveredCount >= coveredCount) return;
+    const job = (async () => {
+      try {
+        const older = messages.slice(0, coveredCount);
+        const transcript = older.map(m => `${m.role}: ${String(m.content || '')}`).join('\n').slice(0, 60_000);
+        const out = await this.gateway.complete(tenant, {
+          system: 'Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.',
+          messages: [{ role: 'user', content: transcript }],
+        });
+        this.store.updateSession(session.id, { compaction: { summary: String(out.text).slice(0, 8000), coveredCount, at: new Date().toISOString() } });
+        this.store.audit(tenant.id, 'compaction', 'compaction.eager', { sessionId: session.id, coveredCount });
+      } catch { /* background compaction is best-effort; hard path still covers the turn */ }
+      finally { this._compactions.delete(session.id); }
+    })();
+    this._compactions.set(session.id, job);
+  }
+
+  async awaitBackgroundCompaction(sessionId) {
+    const job = this._compactions?.get(sessionId);
+    if (job) await job;
+  }
+
   async compactedHistory(tenant, messages) {
     return compactHistory(messages, async older => {
       const transcript = older.map(m => `${m.role}: ${String(m.content || '')}`).join('\n').slice(0, 60_000);
@@ -162,11 +205,12 @@ export class AgentRuntime {
 
   async chatWithTools({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = await this.compactedHistory(tenant, trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content }))));
+    const history = await this.compactedHistory(tenant, this.withCachedCompaction(session, trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content })))));
     const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
     const tools = await this.kernelFor(tenant).listTools().catch(() => []);
     const gen = this.runToolLoop({ tenant, session, checkpoint, tools });
+
     let step;
     while (!(step = await gen.next()).done) { /* events discarded in non-streaming mode */ }
     return step.value;
@@ -175,8 +219,8 @@ export class AgentRuntime {
   // Streaming variant: yields delta / tool / approval_required / done events.
   async *chatWithToolsStream({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = await this.compactedHistory(tenant, trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content }))));
+    const history = await this.compactedHistory(tenant, this.withCachedCompaction(session, trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content })))));
     const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
     const tools = await this.kernelFor(tenant).listTools().catch(() => []);
     yield* this.runToolLoop({ tenant, session, checkpoint, tools, stream: true });
@@ -209,6 +253,7 @@ export class AgentRuntime {
         this.store.updateCheckpoint(checkpoint.id, { status: 'done', finalMessageId: msg.id, messages });
         this.store.audit(tenant.id, session.userId, 'chat.tool_loop.done', { sessionId: session.id, checkpointId: checkpoint.id, iterations: iteration });
         const result = { status: 'completed', message: msg, usage: turn.usage, checkpointId: checkpoint.id };
+        this.scheduleBackgroundCompaction(tenant, session);
         if (stream) yield { type: 'done', ...result };
         return result;
       }
@@ -315,4 +360,6 @@ export class AgentRuntime {
     return { dueTaskIds: due.map(t => t.id), objectiveRuns: objectives.length, objectives };
   }
 }
+
+
 
