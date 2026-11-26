@@ -3,6 +3,7 @@
 import { composePrompt } from './prompts.js';
 import { toolAllowed, classifyKernelTool } from './tools.js';
 import { KernelClient } from './kernel.js';
+import { nextRun } from './store.js';
 
 // Context guard: providers bill (and eventually reject) unbounded history.
 // Keep the most recent turns; eager compaction (kernel-side, SPEC B1) replaces
@@ -14,6 +15,24 @@ export function trimHistory(messages) {
   let chars = out.reduce((n, m) => n + String(m.content || '').length, 0);
   while (out.length > 1 && chars > MAX_HISTORY_CHARS) chars -= String(out.shift().content || '').length;
   return out;
+}
+
+// Compaction (SPEC B1 part 3): once history passes the threshold, replace the
+// older turns with one summary message so long sessions stay inside context
+// (and budget) instead of being silently truncated by trimHistory alone.
+export const COMPACTION_THRESHOLD_CHARS = 50_000;
+export async function compactHistory(messages, summarizer, { thresholdChars = COMPACTION_THRESHOLD_CHARS, keepLast = 10 } = {}) {
+  const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
+  if (chars <= thresholdChars || messages.length <= keepLast + 1) return messages;
+  const older = messages.slice(0, -keepLast);
+  const recent = messages.slice(-keepLast);
+  let summary;
+  try {
+    summary = await summarizer(older);
+  } catch {
+    summary = older.map(m => `${m.role}: ${String(m.content || '').slice(0, 160)}`).join('\n');
+  }
+  return [{ role: 'user', content: `[compacted summary of ${older.length} earlier messages]\n${String(summary).slice(0, 8000)}` }, ...recent];
 }
 
 const MAX_TOOL_ITERATIONS = 6;
@@ -65,6 +84,41 @@ export class AgentRuntime {
   // effectful or unknown tools pause on an approval intent; the whole turn
   // is checkpointed after every step so a paused turn can resume exactly
   // where it stopped (including across restarts, via the JSON store).
+  async compactedHistory(tenant, messages) {
+    return compactHistory(messages, async older => {
+      const transcript = older.map(m => `${m.role}: ${String(m.content || '')}`).join('\n').slice(0, 60_000);
+      const out = await this.gateway.complete(tenant, {
+        system: 'Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.',
+        messages: [{ role: 'user', content: transcript }],
+      });
+      return out.text;
+    });
+  }
+
+  // Objective workers (SPEC B1 part 3): scheduled goals that wake up, run a
+  // chat turn in their own session, record the result, and reschedule.
+  async runObjectives(tenant) {
+    const now = new Date().toISOString();
+    const due = this.store.listTasks(tenant.id)
+      .filter(t => t.objectivePrompt && t.schedule && t.nextRunAt && t.nextRunAt <= now && t.status !== 'done');
+    const ran = [];
+    for (const task of due) {
+      let session = task.sessionId ? this.store.getSession(task.sessionId) : null;
+      if (!session) {
+        session = this.store.createSession({ tenantId: tenant.id, userId: 'objective-worker', role: 'coordinator', title: `Objective: ${task.title}` });
+      }
+      const out = await this.chat({ tenant, session, userText: task.objectivePrompt });
+      this.store.updateTask(task.id, {
+        sessionId: session.id, status: 'in-progress',
+        lastRunAt: now, lastResult: String(out.message.content || '').slice(0, 2000),
+        nextRunAt: nextRun(task.schedule),
+      });
+      this.store.audit(tenant.id, 'objective-worker', 'objective.ran', { taskId: task.id, sessionId: session.id });
+      ran.push({ taskId: task.id, sessionId: session.id, messageId: out.message.id });
+    }
+    return ran;
+  }
+
   kernelFor(tenant) {
     return tenant.provider?.kind === 'kernel'
       ? new KernelClient({ baseUrl: tenant.provider.baseUrl, model: tenant.provider.model })
@@ -73,21 +127,42 @@ export class AgentRuntime {
 
   async chatWithTools({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content })));
+    const history = await this.compactedHistory(tenant, trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content }))));
     const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
     const tools = await this.kernelFor(tenant).listTools().catch(() => []);
-    return this.runToolLoop({ tenant, session, checkpoint, tools });
+    const gen = this.runToolLoop({ tenant, session, checkpoint, tools });
+    let step;
+    while (!(step = await gen.next()).done) { /* events discarded in non-streaming mode */ }
+    return step.value;
   }
 
-  async runToolLoop({ tenant, session, checkpoint, tools }) {
+  // Streaming variant: yields delta / tool / approval_required / done events.
+  async *chatWithToolsStream({ tenant, session, userText }) {
+    this.store.addMessage(session.id, { role: 'user', content: userText });
+    const history = await this.compactedHistory(tenant, trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content }))));
+    const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
+    const tools = await this.kernelFor(tenant).listTools().catch(() => []);
+    yield* this.runToolLoop({ tenant, session, checkpoint, tools, stream: true });
+  }
+
+  async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
     const kernel = this.kernelFor(tenant);
     const prompt = composePrompt({ tenant, role: session.role });
     let messages = checkpoint.messages;
     let iteration = checkpoint.iteration || 0;
     while (iteration < MAX_TOOL_ITERATIONS) {
       iteration += 1;
-      const turn = await kernel.completeTurn({ system: prompt.text, messages, tools });
+      let turn;
+      if (stream) {
+        for await (const evt of kernel.streamTurn({ system: prompt.text, messages, tools })) {
+          if (evt.type === 'delta') yield { type: 'delta', text: evt.text };
+          if (evt.type === 'turn') turn = evt;
+        }
+      } else {
+        turn = await kernel.completeTurn({ system: prompt.text, messages, tools });
+      }
       this.gateway.record(tenant.id, 'kernel', turn.usage, true);
       messages = [...messages, { role: 'assistant', content: turn.content }];
       this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
@@ -98,7 +173,9 @@ export class AgentRuntime {
         });
         this.store.updateCheckpoint(checkpoint.id, { status: 'done', finalMessageId: msg.id, messages });
         this.store.audit(tenant.id, session.userId, 'chat.tool_loop.done', { sessionId: session.id, checkpointId: checkpoint.id, iterations: iteration });
-        return { status: 'completed', message: msg, usage: turn.usage, checkpointId: checkpoint.id };
+        const result = { status: 'completed', message: msg, usage: turn.usage, checkpointId: checkpoint.id };
+        if (stream) yield { type: 'done', ...result };
+        return result;
       }
       // Handle tool calls one at a time so an approval pause never loses prior results.
       let paused = null;
@@ -116,11 +193,13 @@ export class AgentRuntime {
           this.store.updateCheckpoint(checkpoint.id, { status: 'awaiting_approval', pending: { approvalId: approval.id, toolCall: call }, messages, iteration });
           this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName: call.name, approvalId: approval.id, checkpointId: checkpoint.id });
           paused = { status: 'approval_required', approval, checkpointId: checkpoint.id };
+          if (stream) yield { type: 'approval_required', approval, checkpointId: checkpoint.id };
           break;
         }
         const resultText = !roleAllowed
           ? `Error: role ${session.role} is not allowed to use tool ${call.name}`
           : await kernel.callTool(call.name, call.input).catch(err => `Error: ${String(err?.message || err)}`);
+        if (stream) yield { type: 'tool', name: call.name, status: roleAllowed ? 'executed' : 'denied' };
         this.store.audit(tenant.id, session.userId, roleAllowed ? 'tool.executed' : 'tool.denied', { toolName: call.name, checkpointId: checkpoint.id });
         messages = [...messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
         this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
@@ -147,7 +226,10 @@ export class AgentRuntime {
     const messages = [...checkpoint.messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
     this.store.updateCheckpoint(checkpoint.id, { status: 'running', pending: null, messages });
     const tools = await kernel.listTools().catch(() => []);
-    return this.runToolLoop({ tenant, session, checkpoint: this.store.getCheckpoint(checkpoint.id), tools });
+    const gen = this.runToolLoop({ tenant, session, checkpoint: this.store.getCheckpoint(checkpoint.id), tools });
+    let step;
+    while (!(step = await gen.next()).done) { /* discard events */ }
+    return step.value;
   }
 
   // Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.

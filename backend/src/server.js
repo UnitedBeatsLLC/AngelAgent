@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
+import { SqliteStore } from './sqlite-store.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
 import { Gateway } from './gateway.js';
@@ -17,7 +18,10 @@ import { TOOL_REGISTRY } from './tools.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // ironbeat/
 const FRONTEND = join(ROOT, 'frontend');
-const store = new Store(process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data', 'ironbeat.json'));
+const DB_PATH = process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data', 'ironbeat.json');
+const store = process.env.IRONBEAT_STORE === 'sqlite'
+  ? new SqliteStore(DB_PATH.replace(/\.json$/, '') + '.sqlite')
+  : new Store(DB_PATH);
 const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
@@ -101,6 +105,27 @@ const server = createServer(async (req, res) => {
       if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
       return json(res, 200, await runtime.chatWithTools({ tenant: t, session: s, userText: b.text }));
     }
+    const toolsStreamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/tools\/stream$/);
+    if (toolsStreamMatch && req.method === 'POST') {
+      const s = store.getSession(toolsStreamMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      if (!b.text) return json(res, 400, { error: 'text required' });
+      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+      const send = evt => res.write(`data: ${JSON.stringify(evt)}\n\n`);
+      try {
+        for await (const evt of runtime.chatWithToolsStream({ tenant: t, session: s, userText: b.text })) send(evt);
+      } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
+      return res.end();
+    }
+    if (p === '/api/objectives' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listTasks(t.id).filter(x => x.objectivePrompt)); }
+    if (p === '/api/objectives' && req.method === 'POST') {
+      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+      if (!t) return json(res, 404, { error: 'tenant not found' });
+      if (!b.title || !b.prompt) return json(res, 400, { error: 'title and prompt required' });
+      return json(res, 201, store.createTask({ tenantId: t.id, title: b.title, objectivePrompt: b.prompt, schedule: b.schedule || { everyMinutes: 60 } }));
+    }
+    if (p === '/api/objectives/run' && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, { ran: await runtime.runObjectives(t) }); }
     const ckptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/checkpoints$/);
     if (ckptMatch && req.method === 'GET') {
       const s = store.getSession(ckptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });

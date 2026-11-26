@@ -111,6 +111,75 @@ export class KernelClient {
     };
   }
 
+  // Streaming turn that may request tools (SPEC B1 part 3). Yields text
+  // deltas as they arrive, then one final { type:'turn', text, toolCalls,
+  // content, usage } with content blocks reassembled from the SSE stream
+  // (tool_use input arrives as partial JSON deltas).
+  async *streamTurn({ system, messages, tools = null }) {
+    const res = await fetch(`${this.baseUrl}/v1/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(this.payload({ system, messages, tools, stream: true })),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok || !res.body) throw new Error(`kernel ${res.status}: stream unavailable`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const blocks = new Map(); // index -> { type, text? , id?, name?, json }
+    let usage = { inputTokens: 0, outputTokens: 0 };
+    const handle = (evt) => {
+      if (evt.type === 'message_start' && evt.message?.usage) usage.inputTokens = evt.message.usage.input_tokens ?? usage.inputTokens;
+      if (evt.type === 'message_delta' && evt.usage) usage.outputTokens = evt.usage.output_tokens ?? usage.outputTokens;
+      if (evt.type === 'content_block_start') {
+        const b = evt.content_block || {};
+        blocks.set(evt.index, b.type === 'tool_use'
+          ? { type: 'tool_use', id: b.id, name: b.name, json: '' }
+          : { type: 'text', text: '' });
+      }
+      if (evt.type === 'content_block_delta') {
+        const blk = blocks.get(evt.index);
+        if (!blk) return null;
+        if (evt.delta?.type === 'text_delta' && evt.delta.text) {
+          blk.text = (blk.text || '') + evt.delta.text;
+          return { type: 'delta', text: evt.delta.text };
+        }
+        if (evt.delta?.type === 'input_json_delta') blk.json += evt.delta.partial_json || '';
+      }
+      return null;
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() || '';
+      for (const frame of frames) {
+        for (const line of frame.split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          let evt;
+          try { evt = JSON.parse(line.slice(5).trim()); } catch { continue; }
+          const out = handle(evt);
+          if (out) yield out;
+        }
+      }
+    }
+    const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => {
+      if (b.type === 'tool_use') {
+        let input = {};
+        try { input = b.json ? JSON.parse(b.json) : {}; } catch { input = {}; }
+        return { type: 'tool_use', id: b.id, name: b.name, input };
+      }
+      return { type: 'text', text: b.text || '' };
+    });
+    yield {
+      type: 'turn',
+      text: content.filter(b => b.type === 'text').map(b => b.text).join(''),
+      toolCalls: content.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, input: b.input })),
+      content, usage,
+    };
+  }
+
   // Streaming completion: yields { type: 'delta', text } then a final
   // { type: 'done', usage }. Parses Anthropic-style SSE (content_block_delta).
   async *streamComplete({ system, messages }) {

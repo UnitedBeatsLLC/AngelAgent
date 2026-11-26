@@ -87,6 +87,17 @@ export function providerForTenant(tenant, env = process.env) {
   if (p.kind === 'kernel') {
     return new KernelClient({ baseUrl: p.baseUrl || env.IRONBEAT_KERNEL_URL, model: p.model || env.IRONBEAT_KERNEL_MODEL });
   }
+  if (p.kind === 'litellm') {
+    // LiteLLM proxy (SPEC B2): OpenAI-compatible front for every provider,
+    // with its own routing/fallback/metering. Default local proxy :4000.
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: p.baseUrl || env.LITELLM_BASE_URL || 'http://127.0.0.1:4000/v1',
+      apiKey: p.apiKey || env.LITELLM_API_KEY || '',
+      model: p.model || env.LITELLM_MODEL,
+    });
+    provider.kind = 'litellm';
+    return provider;
+  }
   if (p.kind === 'openai-compatible') {
     return new OpenAICompatibleProvider({
       baseUrl: p.baseUrl || env.IRONBEAT_PROVIDER_BASE_URL,

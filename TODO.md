@@ -3,8 +3,9 @@
 - [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, LiteLLM/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
 - [x] B1 (part 1): HyperNexus submodule initialized; kernel provider + SSE chat/stream + /api/kernel, live-verified vs kernel :7778 (13/13 tests)
 - [x] B1 (part 2): kernel MCP tool-calling loop through approval intents with checkpointed turns + resume on decision (live-verified: bash -> approval -> echo ping)
-- [ ] B1 (part 3): eager compaction, objective workers, streaming inside the tool loop
-- [ ] B2-B5: inference/memory store, full-VM manager, config+MCP connectors, scheduler (docs/SPEC.md)
+- [x] B1 (part 3): streaming tool loop, compaction, objective workers (v0.6.0, live-verified)
+- [x] B2 (step): SQLite store option + LiteLLM provider kind (v0.6.0)
+- [ ] B2-B5 rest: per-VM Postgres/pgvector memory, LiteLLM sidecar deploy, full-VM manager, config+connectors, scheduler hardening (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

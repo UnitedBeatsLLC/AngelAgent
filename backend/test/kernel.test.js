@@ -26,6 +26,22 @@ const stub = createServer((req, res) => {
     }
     if (req.url === '/v1/messages') {
       const b = raw ? JSON.parse(raw) : {};
+      if (b.tools?.length && b.stream) {
+        const hasResult = (b.messages || []).some(m => Array.isArray(m.content) && m.content.some(x => x.type === 'tool_result'));
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\n');
+        if (hasResult) {
+          res.write('data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n');
+          res.write('data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"final streamed"}}\n\n');
+        } else {
+          res.write('data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n');
+          res.write('data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Working "}}\n\n');
+          res.write('data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call-echo","name":"echo","input":{}}}\n\n');
+          res.write('data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"message\\":\\"ping\\"}"}}\n\n');
+        }
+        res.write('data: {"type":"message_delta","usage":{"output_tokens":2}}\n\n');
+        return res.end('data: {"type":"message_stop"}\n\n');
+      }
       if (b.tools?.length) {
         const hasResult = (b.messages || []).some(m => Array.isArray(m.content) && m.content.some(x => x.type === 'tool_result'));
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -146,6 +162,83 @@ test('tool loop: effectful tool pauses on approval, approval resumes and complet
     ckpts = await (await fetch(`${base3}/api/sessions/${s.id}/checkpoints`)).json();
     assert.equal(ckpts[0].status, 'done');
   } finally { server.close(); }
+});
+
+test('streamTurn reassembles text and tool_use blocks from SSE', async () => {
+  const k = new KernelClient({ baseUrl: stubUrl, model: 'test-model' });
+  const events = [];
+  for await (const e of k.streamTurn({ system: '', messages: [{ role: 'user', content: 'echo please' }], tools: [{ name: 'echo', description: 'x', input_schema: { type: 'object' } }] })) events.push(e);
+  assert.equal(events.filter(e => e.type === 'delta').map(e => e.text).join(''), 'Working ');
+  const turn = events.at(-1);
+  assert.equal(turn.type, 'turn');
+  assert.deepEqual(turn.toolCalls, [{ id: 'call-echo', name: 'echo', input: { message: 'ping' } }]);
+});
+
+test('tools/stream endpoint streams delta, tool, and done events', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const base4 = `http://localhost:${server.address().port}`;
+  try {
+    const s = await (await fetch(base4 + '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tenantId: 'kt-safe' }) })).json();
+    const res = await fetch(`${base4}/api/sessions/${s.id}/chat/tools/stream`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'echo via stream' }) });
+    const raw = await res.text();
+    const events = raw.split('\n\n').filter(Boolean).map(f => JSON.parse(f.replace(/^data: /, '')));
+    assert.ok(events.some(e => e.type === 'delta'));
+    assert.ok(events.some(e => e.type === 'tool' && e.name === 'echo' && e.status === 'executed'));
+    assert.equal(events.at(-1).type, 'done');
+    assert.equal(events.at(-1).status, 'completed');
+  } finally { server.close(); }
+});
+
+test('compactHistory summarizes older turns past the threshold', async () => {
+  const { compactHistory } = await import('../src/agent.js');
+  const msgs = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(100) + i }));
+  const out = await compactHistory(msgs, async older => `summary of ${older.length}`, { thresholdChars: 1000, keepLast: 4 });
+  assert.equal(out.length, 5);
+  assert.match(out[0].content, /compacted summary of 16/);
+  const untouched = await compactHistory(msgs.slice(0, 3), async () => 'nope', { thresholdChars: 1000 });
+  assert.equal(untouched.length, 3);
+});
+
+test('objective worker runs a due objective and reschedules it', async () => {
+  const { server, store } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const base5 = `http://localhost:${server.address().port}`;
+  try {
+    const created = await (await fetch(base5 + '/api/objectives', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'daily check', prompt: 'Check in and summarize.', schedule: { at: '2000-01-01T00:00:00.000Z' } }) })).json();
+    assert.ok(created.nextRunAt);
+    const ran = await (await fetch(base5 + '/api/objectives/run?tenant=demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
+    assert.equal(ran.ran.length, 1);
+    assert.equal(ran.ran[0].taskId, created.id);
+    const task = store.getTask(created.id);
+    assert.ok(task.lastResult.length > 0);
+    assert.ok(task.sessionId);
+  } finally { server.close(); }
+});
+
+test('sqlite store round-trips tenants, sessions, and facts', async () => {
+  const { SqliteStore } = await import('../src/sqlite-store.js');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const file = join(mkdtempSync(join(tmpdir(), 'ironbeat-sqlite-')), 'db.sqlite');
+  const a = new SqliteStore(file);
+  a.putTenant({ id: 't1', brand: { displayName: 'T1' } });
+  const s = a.createSession({ tenantId: 't1', userId: 'u1' });
+  a.putFact({ tenantId: 't1', key: 'k', value: 'v' });
+  a.close();
+  const b = new SqliteStore(file);
+  assert.equal(b.getTenant('t1').brand.displayName, 'T1');
+  assert.equal(b.getSession(s.id).userId, 'u1');
+  assert.ok(b.getFacts('t1').some(f => f.key === 'k'));
+  b.close();
+});
+
+test('litellm provider kind maps to the OpenAI-compatible adapter', async () => {
+  const { providerForTenant } = await import('../src/gateway.js');
+  const p = providerForTenant({ provider: { kind: 'litellm', model: 'any-model' } }, {});
+  assert.equal(p.kind, 'litellm');
+  assert.match(p.baseUrl, /127\.0\.0\.1:4000/);
 });
 
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).

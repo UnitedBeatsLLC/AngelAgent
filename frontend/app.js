@@ -131,8 +131,36 @@ $('#composer').onsubmit = async e => {
   if (!currentSession) await newChat();
   $('#input').value = '';
   if ($('#toolMode')?.checked) {
-    const out = await api(`/api/sessions/${currentSession}/chat/tools`, { method: 'POST', body: JSON.stringify({ text }) });
-    if (out.status === 'approval_required') alert(`Approval requested for ${out.approval.payload.toolName} - see Approvals tab. The turn resumes when decided.`);
+    // Streaming tool loop: render text deltas + tool activity as they happen.
+    const box = $('#messages');
+    const userDiv = document.createElement('div');
+    userDiv.className = 'msg user'; userDiv.textContent = text; box.appendChild(userDiv);
+    const live = document.createElement('div');
+    live.className = 'msg assistant'; live.textContent = ''; box.appendChild(live);
+    try {
+      const r = await fetch(`/api/sessions/${currentSession}/chat/tools/stream`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+      if (!r.ok || !r.body) throw new Error('tool stream unavailable');
+      const reader = r.body.getReader(), decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n'); buffer = frames.pop() || '';
+        for (const frame of frames) {
+          const line = frame.split('\n').find(l => l.startsWith('data:'));
+          if (!line) continue;
+          const evt = JSON.parse(line.slice(5));
+          if (evt.type === 'delta') { live.textContent += evt.text; box.scrollTop = 1e9; }
+          if (evt.type === 'tool') live.textContent += `\n[tool ${evt.name}: ${evt.status}]`;
+          if (evt.type === 'approval_required') alert(`Approval requested for ${evt.approval.payload.toolName} - see Approvals tab. The turn resumes when decided.`);
+          if (evt.type === 'error') throw new Error(evt.error);
+        }
+      }
+    } catch (err) {
+      const out = await api(`/api/sessions/${currentSession}/chat/tools`, { method: 'POST', body: JSON.stringify({ text }) });
+      if (out.status === 'approval_required') alert(`Approval requested for ${out.approval.payload.toolName} - see Approvals tab.`);
+    }
     await selectSession(currentSession);
     refreshApprovals();
     return;

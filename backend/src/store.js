@@ -69,9 +69,9 @@ export class Store {
   listMessages(sessionId) { return this.db.messages[sessionId] || []; }
 
   // ---- tasks + scheduled tasks / heartbeat ----
-  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user' }) {
+  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user', objectivePrompt = null }) {
     const t = {
-      id: this.id(), tenantId, sessionId, title, schedule,
+      id: this.id(), tenantId, sessionId, title, schedule, objectivePrompt, lastResult: null,
       status: 'todo', createdBy, createdAt: this.now(), updatedAt: this.now(),
       nextRunAt: schedule ? nextRun(schedule) : null, lastRunAt: null,
     };
