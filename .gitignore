@@ -23,3 +23,5 @@ Thumbs.db
 backend/data/
 node_modules/
 
+.hypernexus/
+
