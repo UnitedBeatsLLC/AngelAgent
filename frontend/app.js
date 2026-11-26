@@ -84,6 +84,7 @@ async function loadMemory() {
 }
 
 $('#newChat').onclick = () => newChat();
+$('#sideChat').onclick = () => newChat(currentSession);
 // Streaming chat (SSE /chat/stream): renders deltas as they arrive; falls back
 // to the plain /chat endpoint if the stream fails before the first delta.
 async function streamChat(text) {
@@ -139,8 +140,9 @@ document.querySelectorAll('#demoTools [data-tool]').forEach(b => b.onclick = asy
 });
 $('#taskForm').onsubmit = async e => {
   e.preventDefault();
-  await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title: $('#taskTitle').value }) });
-  $('#taskTitle').value = ''; loadTasks();
+  const mins = Number($('#taskEvery').value);
+  await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title: $('#taskTitle').value, ...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}) }) });
+  $('#taskTitle').value = ''; $('#taskEvery').value = ''; loadTasks();
 };
 $('#heartbeatBtn').onclick = async () => {
   const out = await api('/api/heartbeat', { method: 'POST', body: '{}' });

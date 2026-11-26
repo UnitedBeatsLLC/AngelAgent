@@ -22,6 +22,7 @@
 <main>
   <aside id="sessionsPane">
     <button id="newChat">+ New chat</button>
+    <button id="sideChat" title="Branch a side chat off the current session">+ Side chat</button>
     <ul id="sessions"></ul>
   </aside>
   <section id="view-chat" class="view">
@@ -37,7 +38,7 @@
     </div>
   </section>
   <section id="view-tasks" class="view hidden">
-    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><button>Add task</button>
+    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><input id="taskEvery" type="number" min="1" placeholder="Repeat every (min)" title="Optional: repeat this task every N minutes (heartbeat runs it when due)"><button>Add task</button>
       <button type="button" id="heartbeatBtn" title="Run due scheduled tasks now (backend /api/heartbeat)">Run heartbeat</button>
       <span id="heartbeatOut"></span></form>
     <ul id="tasks"></ul>

@@ -1,6 +1,6 @@
 // L1/L2 memory + persistence. L1 = in-process session cache; L2 = JSON file store on disk.
 // Scoped per tenant (and per role for facts). Exportable by design (see ARCHITECTURE.md #5).
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, copyFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -15,13 +15,20 @@ export class Store {
     this.db = emptyDb();
     if (file && existsSync(file)) {
       try { this.db = { ...emptyDb(), ...JSON.parse(readFileSync(file, 'utf8')) }; }
-      catch { this.db = emptyDb(); }
+      catch {
+        // Preserve the corrupt file for forensics instead of silently wiping it.
+        try { copyFileSync(file, `${file}.corrupt-${Date.now()}`); } catch { /* best effort */ }
+        this.db = emptyDb();
+      }
     }
   }
   save() {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(this.file, JSON.stringify(this.db, null, 2));
+    // Atomic replace: a crash mid-write must not truncate the only copy.
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.db, null, 2));
+    renameSync(tmp, this.file);
   }
   id() { return randomUUID(); }
   now() { return new Date().toISOString(); }

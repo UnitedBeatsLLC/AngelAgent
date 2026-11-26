@@ -3,6 +3,18 @@
 import { composePrompt } from './prompts.js';
 import { toolAllowed } from './tools.js';
 
+// Context guard: providers bill (and eventually reject) unbounded history.
+// Keep the most recent turns; eager compaction (kernel-side, SPEC B1) replaces
+// this blunt trim when the kernel loop owns the conversation.
+const MAX_HISTORY_MESSAGES = 40;
+const MAX_HISTORY_CHARS = 120_000;
+export function trimHistory(messages) {
+  let out = messages.slice(-MAX_HISTORY_MESSAGES);
+  let chars = out.reduce((n, m) => n + String(m.content || '').length, 0);
+  while (out.length > 1 && chars > MAX_HISTORY_CHARS) chars -= String(out.shift().content || '').length;
+  return out;
+}
+
 export class AgentRuntime {
   constructor(store, gateway, sandbox) {
     this.store = store; this.gateway = gateway; this.sandbox = sandbox;
@@ -10,8 +22,8 @@ export class AgentRuntime {
 
   async chat({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content }));
+    const history = trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content })));
     const prompt = composePrompt({ tenant, role: session.role });
     const out = await this.gateway.complete(tenant, { system: prompt.text, messages: history });
     const msg = this.store.addMessage(session.id, {
@@ -26,8 +38,8 @@ export class AgentRuntime {
   // them, persists the assembled assistant message at the end (SPEC B1).
   async *chatStream({ tenant, session, userText }) {
     this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content }));
+    const history = trimHistory(this.store.listMessages(session.id)
+      .map(m => ({ role: m.role, content: m.content })));
     const prompt = composePrompt({ tenant, role: session.role });
     let text = '';
     let usage = { inputTokens: 0, outputTokens: 0 };

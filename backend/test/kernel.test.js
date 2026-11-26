@@ -49,6 +49,35 @@ test('kernel streaming yields deltas and final usage', async () => {
   assert.deepEqual(events.at(-1), { type: 'done', usage: { inputTokens: 5, outputTokens: 2 } });
 });
 
+test('openai-compatible provider streams SSE deltas', async () => {
+  const { OpenAICompatibleProvider } = await import('../src/gateway.js');
+  const stubOai = createServer((req, res) => {
+    let raw = ''; req.on('data', c => raw += c);
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n');
+      res.write('data: {"choices":[{"delta":{"content":"openai"}}]}\n\n');
+      res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise(r => stubOai.listen(0, r));
+  try {
+    const p = new OpenAICompatibleProvider({ baseUrl: `http://localhost:${stubOai.address().port}/v1`, apiKey: 'k', model: 'm' });
+    const events = [];
+    for await (const e of p.streamComplete({ system: '', messages: [{ role: 'user', content: 'hi' }] })) events.push(e);
+    assert.equal(events.filter(e => e.type === 'delta').map(e => e.text).join(''), 'Hello openai');
+    assert.equal(events.at(-1).type, 'done');
+  } finally { stubOai.close(); }
+});
+
+test('trimHistory caps count and chars, keeping the newest', async () => {
+  const { trimHistory } = await import('../src/agent.js');
+  const many = Array.from({ length: 100 }, (_, i) => ({ role: 'user', content: 'm' + i }));
+  const out = trimHistory(many);
+  assert.equal(out.length, 40);
+  assert.equal(out.at(-1).content, 'm99');
+});
+
 test('kernel health reports unavailable instead of throwing', async () => {
   const k = new KernelClient({ baseUrl: 'http://127.0.0.1:1', model: 'x' });
   assert.equal((await k.health()).ok, false);

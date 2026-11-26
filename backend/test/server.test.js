@@ -78,6 +78,21 @@ test('sandbox reports disabled, tech locked to full VM (docs/SPEC.md)', async ()
   assert.match(s.body.reason, /not yet implemented/);
 });
 
+test('health version comes from VERSION.md and responses carry security headers', async () => {
+  const r = await fetch(base + '/api/health');
+  assert.match(r.headers.get('x-content-type-options'), /nosniff/);
+  const { VERSION } = await import('../src/version.js');
+  assert.equal((await r.json()).version, VERSION);
+  assert.notEqual(VERSION, '0.1.0');
+});
+
+test('invalid JSON body is a 400, oversized chat text is a 413', async () => {
+  const bad = await fetch(base + '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' });
+  assert.equal(bad.status, 400);
+  const long = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'x'.repeat(32_001) }) });
+  assert.equal(long.status, 413);
+});
+
 test('tasks + memory round-trip', async () => {
   const task = await call('/api/tasks', { method: 'POST', body: JSON.stringify({ title: 'follow up leads', schedule: { everyMinutes: 60 } }) });
   assert.equal(task.status, 201); assert.ok(task.body.nextRunAt);

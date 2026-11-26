@@ -42,6 +42,44 @@ export class OpenAICompatibleProvider {
       },
     };
   }
+
+  // OpenAI-style SSE streaming (chat/completions with stream:true).
+  async *streamComplete({ system, messages }) {
+    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
+      body: JSON.stringify({
+        model: this.model,
+        stream: true,
+        messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
+      }),
+    });
+    if (!res.ok || !res.body) throw new Error(`provider ${res.status}: stream unavailable`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let usage = { inputTokens: estimate(messages.map(m => m.content).join(' ')), outputTokens: 0 };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() || '';
+      for (const frame of frames) {
+        for (const line of frame.split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          let evt;
+          try { evt = JSON.parse(payload); } catch { continue; }
+          const text = evt.choices?.[0]?.delta?.content || '';
+          if (text) { usage.outputTokens += estimate(text); yield { type: 'delta', text }; }
+          if (evt.usage) usage = { inputTokens: evt.usage.prompt_tokens ?? usage.inputTokens, outputTokens: evt.usage.completion_tokens ?? usage.outputTokens };
+        }
+      }
+    }
+    yield { type: 'done', usage };
+  }
 }
 
 export function providerForTenant(tenant, env = process.env) {

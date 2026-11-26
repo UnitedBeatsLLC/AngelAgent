@@ -12,6 +12,7 @@ import { Gateway } from './gateway.js';
 import { AgentRuntime } from './agent.js';
 import { SandboxManager } from './sandbox.js';
 import { KernelClient } from './kernel.js';
+import { VERSION } from './version.js';
 import { TOOL_REGISTRY } from './tools.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // ironbeat/
@@ -24,15 +25,22 @@ const kernel = new KernelClient();
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
-const body = async req => { let s = ''; for await (const c of req) s += c; return s ? JSON.parse(s) : {}; };
+const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
+const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify(obj)); };
+const MAX_BODY = 1_000_000; // 1 MB request cap: chat payloads never need more
+const body = async req => {
+  let s = '';
+  for await (const c of req) { s += c; if (s.length > MAX_BODY) { const e = new Error('request body too large'); e.status = 413; throw e; } }
+  if (!s) return {};
+  try { return JSON.parse(s); } catch { const e = new Error('invalid JSON body'); e.status = 400; throw e; }
+};
 const tenantOf = req => store.getTenant(new URL(req.url, 'http://x').searchParams.get('tenant') || 'demo');
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
-    if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: '0.1.0' });
+    if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: VERSION });
     if (p === '/api/tenant' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
       const { provider, ...safe } = t; return json(res, 200, { ...safe, providerKind: provider?.kind || 'mock' });
@@ -73,6 +81,7 @@ const server = createServer(async (req, res) => {
       const s = store.getSession(streamMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
       const t = store.getTenant(s.tenantId); const b = await body(req);
       if (!b.text) return json(res, 400, { error: 'text required' });
+      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       const send = evt => res.write(`data: ${JSON.stringify(evt)}\n\n`);
       try {
@@ -85,6 +94,7 @@ const server = createServer(async (req, res) => {
       const s = store.getSession(chatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
       const t = store.getTenant(s.tenantId); const b = await body(req);
       if (!b.text) return json(res, 400, { error: 'text required' });
+      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
       return json(res, 200, await runtime.chat({ tenant: t, session: s, userText: b.text }));
     }
     const toolMatch = p.match(/^\/api\/sessions\/([\w-]+)\/tools$/);
@@ -122,10 +132,10 @@ const server = createServer(async (req, res) => {
     const rel = p === '/' ? 'index.html' : p.replace(/^\//, '');
     const file = normalize(join(FRONTEND, rel));
     if (!file.startsWith(FRONTEND) || !existsSync(file)) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', ...SECURITY_HEADERS });
     return res.end(await readFile(file));
   } catch (err) {
-    return json(res, 500, { error: String(err?.message || err) });
+    return json(res, err.status || 500, { error: String(err?.message || err) });
   }
 });
 
