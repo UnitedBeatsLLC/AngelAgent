@@ -69,18 +69,67 @@ async function loadSystem() {
 
 async function loadTasks() {
   const list = await api('/api/tasks');
-  $('#tasks').innerHTML = list.map(t => `<li>[${esc(t.status)}] ${esc(t.title)}${t.nextRunAt ? ' - next ' + esc(t.nextRunAt) : ''}</li>`).join('') || '<li>No tasks.</li>';
+  $('#tasks').innerHTML = list.map(t => `<li>[${esc(t.status)}] ${esc(t.title)}${t.nextRunAt ? ' - next ' + esc(t.nextRunAt) : ''}
+    ${t.status !== 'done' ? `<button data-task-done="${t.id}">Done</button>` : `<button data-task-reopen="${t.id}">Reopen</button>`}</li>`).join('') || '<li>No tasks.</li>';
+  document.querySelectorAll('[data-task-done],[data-task-reopen]').forEach(b => b.onclick = async () => {
+    const done = b.hasAttribute('data-task-done');
+    await api(`/api/tasks/${done ? b.dataset.taskDone : b.dataset.taskReopen}`, { method: 'PATCH', body: JSON.stringify({ status: done ? 'done' : 'todo' }) });
+    loadTasks();
+  });
+}
+
+async function loadMemory() {
+  const list = await api('/api/memory');
+  $('#facts').innerHTML = list.map(f => `<li><strong>${esc(f.key)}</strong> [${esc(f.role)}]: ${esc(f.value)}</li>`).join('') || '<li>No facts yet.</li>';
 }
 
 $('#newChat').onclick = () => newChat();
+// Streaming chat (SSE /chat/stream): renders deltas as they arrive; falls back
+// to the plain /chat endpoint if the stream fails before the first delta.
+async function streamChat(text) {
+  const box = $('#messages');
+  const userDiv = document.createElement('div');
+  userDiv.className = 'msg user'; userDiv.textContent = text; box.appendChild(userDiv);
+  const div = document.createElement('div');
+  div.className = 'msg assistant'; div.textContent = '...'; box.appendChild(div);
+  box.scrollTop = 1e9;
+  let gotDelta = false;
+  try {
+    const r = await fetch(`/api/sessions/${currentSession}/chat/stream`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    if (!r.ok || !r.body) throw new Error('stream ' + r.status);
+    const reader = r.body.getReader(), decoder = new TextDecoder();
+    let buf = '', assembled = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const frame = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        const line = frame.split('\n').find(l => l.startsWith('data:'));
+        if (!line) continue;
+        const evt = JSON.parse(line.slice(5));
+        if (evt.type === 'delta') { gotDelta = true; assembled += evt.text; div.textContent = assembled; }
+        if (evt.type === 'error') throw new Error(evt.error);
+      }
+    }
+    if (!gotDelta) throw new Error('empty stream');
+  } catch (err) {
+    if (gotDelta) { div.textContent += `\n[stream interrupted: ${err.message}]`; return; }
+    div.remove(); userDiv.remove();
+    const out = await api(`/api/sessions/${currentSession}/chat`, { method: 'POST', body: JSON.stringify({ text }) });
+    if (out.fallback) console.warn('provider fallback used');
+  }
+  await selectSession(currentSession);
+}
 $('#composer').onsubmit = async e => {
   e.preventDefault();
   const text = $('#input').value.trim(); if (!text) return;
   if (!currentSession) await newChat();
   $('#input').value = '';
-  const out = await api(`/api/sessions/${currentSession}/chat`, { method: 'POST', body: JSON.stringify({ text }) });
-  await selectSession(currentSession);
-  if (out.fallback) console.warn('provider fallback used');
+  await streamChat(text);
 };
 document.querySelectorAll('#demoTools [data-tool]').forEach(b => b.onclick = async () => {
   if (!currentSession) await newChat();
@@ -93,11 +142,22 @@ $('#taskForm').onsubmit = async e => {
   await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title: $('#taskTitle').value }) });
   $('#taskTitle').value = ''; loadTasks();
 };
+$('#heartbeatBtn').onclick = async () => {
+  const out = await api('/api/heartbeat', { method: 'POST', body: '{}' });
+  $('#heartbeatOut').textContent = `due run: ${out.dueTaskIds.length}`;
+  loadTasks();
+};
+$('#factForm').onsubmit = async e => {
+  e.preventDefault();
+  await api('/api/memory', { method: 'POST', body: JSON.stringify({ key: $('#factKey').value, value: $('#factValue').value, role: $('#factRole').value || '*' }) });
+  $('#factKey').value = ''; $('#factValue').value = ''; loadMemory();
+};
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + b.dataset.view));
   if (b.dataset.view === 'tasks') loadTasks();
   if (b.dataset.view === 'approvals') refreshApprovals();
+  if (b.dataset.view === 'memory') loadMemory();
   if (b.dataset.view === 'system') loadSystem();
 });
 

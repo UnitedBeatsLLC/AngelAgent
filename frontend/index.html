@@ -15,6 +15,7 @@
     <button data-view="chat" class="nav active">Chat</button>
     <button data-view="tasks" class="nav">Tasks</button>
     <button data-view="approvals" class="nav">Approvals <span id="apprBadge"></span></button>
+    <button data-view="memory" class="nav" title="Shared L2 memory facts for this tenant and role (backend /api/memory)">Memory</button>
     <button data-view="system" class="nav" title="Backend stack status: sandbox VM, prompt layers, tools, model metering">System</button>
   </nav>
 </header>
@@ -36,8 +37,20 @@
     </div>
   </section>
   <section id="view-tasks" class="view hidden">
-    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><button>Add task</button></form>
+    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><button>Add task</button>
+      <button type="button" id="heartbeatBtn" title="Run due scheduled tasks now (backend /api/heartbeat)">Run heartbeat</button>
+      <span id="heartbeatOut"></span></form>
     <ul id="tasks"></ul>
+  </section>
+  <section id="view-memory" class="view hidden">
+    <h2 title="L2 facts are shared memory scoped per tenant and role">Shared memory (L2)</h2>
+    <form id="factForm">
+      <input id="factKey" placeholder="key" required>
+      <input id="factValue" placeholder="value" required>
+      <input id="factRole" placeholder="role (default *)" size="12">
+      <button>Add fact</button>
+    </form>
+    <ul id="facts"></ul>
   </section>
   <section id="view-approvals" class="view hidden">
     <ul id="approvals"></ul>
