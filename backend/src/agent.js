@@ -95,6 +95,33 @@ export class AgentRuntime {
     });
   }
 
+  // Subagents (SPEC B1 rest): a child session (parentId) with its own
+  // transcript. The parent session gets only the subagent's final summary,
+  // mirroring the Muse hatch layout (agents/agent-<uuid>/sessions/*.jsonl).
+  async spawnSubagent({ tenant, session, task, useTools = false }) {
+    const child = this.store.createSession({
+      tenantId: tenant.id, userId: session.userId, role: session.role,
+      parentId: session.id, title: `Subagent: ${String(task).slice(0, 60)}`,
+    });
+    this.store.audit(tenant.id, session.userId, 'subagent.spawned', { sessionId: session.id, subagentId: child.id });
+    const out = useTools
+      ? await this.chatWithTools({ tenant, session: child, userText: task })
+      : await this.chat({ tenant, session: child, userText: task });
+    const summary = out.message?.content || out.content || '';
+    this.store.addMessage(session.id, {
+      role: 'assistant', content: `[subagent ${child.id} completed]\n${String(summary).slice(0, 4000)}`,
+      meta: { subagentId: child.id, subagentStatus: out.status || 'completed' },
+    });
+    this.store.audit(tenant.id, session.userId, 'subagent.done', { sessionId: session.id, subagentId: child.id, status: out.status || 'completed' });
+    return { subagent: child, status: out.status || 'completed', summary: String(summary), approval: out.approval || null, checkpointId: out.checkpointId || null };
+  }
+
+  transcript(sessionId) {
+    return this.store.listMessages(sessionId)
+      .map(m => JSON.stringify({ ts: m.ts, role: m.role, content: m.content, meta: m.meta || null }))
+      .join('\n');
+  }
+
   // Objective workers (SPEC B1 part 3): scheduled goals that wake up, run a
   // chat turn in their own session, record the result, and reschedule.
   async runObjectives(tenant) {

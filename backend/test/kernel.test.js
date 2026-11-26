@@ -241,6 +241,66 @@ test('litellm provider kind maps to the OpenAI-compatible adapter', async () => 
   assert.match(p.baseUrl, /127\.0\.0\.1:4000/);
 });
 
+test('subagent spawn runs in a child session with its own transcript', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  const post = (p, body) => fetch(b + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const parent = await (await post('/api/sessions', {})).json();
+    const out = await (await post(`/api/sessions/${parent.id}/subagents`, { task: 'Summarize the onboarding doc.' })).json();
+    assert.ok(out.subagent.parentId === parent.id);
+    assert.match(out.summary, /mock/);
+    const children = await (await fetch(`${b}/api/sessions/${parent.id}/subagents`)).json();
+    assert.equal(children.length, 1);
+    const transcript = await (await fetch(`${b}/api/sessions/${out.subagent.id}/transcript`)).text();
+    const lines = transcript.trim().split('\n').map(l => JSON.parse(l));
+    assert.equal(lines[0].role, 'user');
+    assert.ok(lines.some(l => l.role === 'assistant'));
+  } finally { server.close(); }
+});
+
+test('memory search ranks hybrid keyword+vector matches', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  const post = (p, body) => fetch(b + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    await post('/api/memory', { key: 'supplier', value: 'Acme plumbing supplier pricing and delivery' });
+    await post('/api/memory', { key: 'dessert', value: 'Chocolate cake recipe for the cafe menu' });
+    const hits = await (await fetch(`${b}/api/memory/search?q=plumbing supplier pricing`)).json();
+    assert.ok(hits.length >= 1);
+    assert.equal(hits[0].key, 'supplier');
+    assert.ok(hits[0].score > 0);
+    assert.equal(hits[0].embedding, undefined);
+  } finally { server.close(); }
+});
+
+test('sandbox workspace driver executes, snapshots, rolls back, pauses', async () => {
+  const { SandboxManager } = await import('../src/sandbox.js');
+  const sb = new SandboxManager('workspace');
+  const s = await sb.create('test-user');
+  assert.equal(s.status, 'running');
+  const one = await sb.exec(s.id, [process.execPath, '-e', 'require("fs").writeFileSync("a.txt","hello"); console.log(1+1)']);
+  assert.match(one.stdout, /2/);
+  const snap = await sb.snapshot(s.id);
+  await sb.exec(s.id, [process.execPath, '-e', 'require("fs").writeFileSync("a.txt","changed")']);
+  await sb.rollback(s.id, snap.name);
+  const check = await sb.exec(s.id, [process.execPath, '-e', 'console.log(require("fs").readFileSync("a.txt","utf8"))']);
+  assert.match(check.stdout, /hello/);
+  await sb.pause(s.id);
+  await assert.rejects(() => sb.exec(s.id, [process.execPath, '-e', '1']), /paused/);
+  const off = new SandboxManager('none');
+  assert.equal(off.capabilities().available, false);
+});
+
+test('litellm deploy config routes ironbeat-kernel to the kernel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const yaml = readFileSync(new URL('../../deploy/litellm/config.yaml', import.meta.url), 'utf8');
+  assert.match(yaml, /model_name: ironbeat-kernel/);
+  assert.match(yaml, /127\.0\.0\.1:7778/);
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

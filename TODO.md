@@ -5,7 +5,8 @@
 - [x] B1 (part 2): kernel MCP tool-calling loop through approval intents with checkpointed turns + resume on decision (live-verified: bash -> approval -> echo ping)
 - [x] B1 (part 3): streaming tool loop, compaction, objective workers (v0.6.0, live-verified)
 - [x] B2 (step): SQLite store option + LiteLLM provider kind (v0.6.0)
-- [ ] B2-B5 rest: per-VM Postgres/pgvector memory, LiteLLM sidecar deploy, full-VM manager, config+connectors, scheduler hardening (docs/SPEC.md)
+- [x] Subagent transcripts, vector memory search, sandbox workspace dev driver, LiteLLM sidecar live (v0.7.0)
+- [ ] B2-B5 rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host), config-file workspace surface, MCP connector registry hardening, scheduler (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

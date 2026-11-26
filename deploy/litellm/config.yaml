@@ -1,0 +1,26 @@
+# LiteLLM sidecar for IronBeat (SPEC B2). One OpenAI-compatible front door
+# (:4000) in front of every provider; tenants use provider.kind 'litellm'
+# and never see a third-party model name as the product.
+# Start: deploy/litellm/start-litellm.ps1 (Windows) or
+#   litellm --config deploy/litellm/config.yaml --port 4000
+model_list:
+  - model_name: ironbeat-kernel
+    litellm_params:
+      model: anthropic/muse-spark-1.3-contributor
+      api_base: http://127.0.0.1:7778
+      api_key: os.environ/IRONBEAT_KERNEL_API_KEY
+  - model_name: ironbeat-fast
+    litellm_params:
+      model: anthropic/muse-wonder-1.0-contributor
+      api_base: http://127.0.0.1:7778
+      api_key: os.environ/IRONBEAT_KERNEL_API_KEY
+  # Local models (Ollama) plug in the same way when a host runs them:
+  # - model_name: ironbeat-local
+  #   litellm_params:
+  #     model: ollama/llama3.1
+  #     api_base: http://127.0.0.1:11434
+litellm_settings:
+  drop_params: true
+  request_timeout: 120
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

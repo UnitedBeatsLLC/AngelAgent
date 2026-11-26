@@ -131,13 +131,56 @@ export class Store {
   putFact({ tenantId, role = '*', key, value }) {
     const f = {
       id: this.id(), tenantId, role, key, value, updatedAt: this.now(),
+      embedding: embedText(`${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`),
     };
     this.db.facts[`${tenantId}:${role}:${key}`] = f; this.save(); return f;
+  }
+
+  // Hybrid memory search (SPEC B2): keyword overlap + cosine similarity over
+  // 384-dim embeddings (same dimensionality as the Muse reference MiniLM
+  // setup). The embedder here is a deterministic local hashing embedder so
+  // dev works offline; the pgvector deployment swaps in a real model behind
+  // this same interface (embedText) and SQL `<=>` distance.
+  searchFacts(tenantId, query, role = '*', limit = 10) {
+    const q = embedText(query);
+    const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+    return Object.values(this.db.facts)
+      .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*' || role === '*'))
+      .map(f => {
+        const text = `${f.key} ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}`.toLowerCase();
+        const keyword = [...terms].filter(t => text.includes(t)).length / Math.max(1, terms.size);
+        const vector = f.embedding?.length ? cosine(q, f.embedding) : 0;
+        return { ...f, embedding: undefined, score: Number((0.5 * keyword + 0.5 * Math.max(0, vector)).toFixed(4)) };
+      })
+      .filter(f => f.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   }
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)
       .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
   }
+}
+
+// Deterministic 384-dim hashing embedder (dev stand-in for a MiniLM-class
+// model; same output dimensionality and interface as the pgvector target).
+export function embedText(text) {
+  const dims = 384;
+  const vec = new Array(dims).fill(0);
+  for (const token of String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)) {
+    let h = 2166136261;
+    for (let i = 0; i < token.length; i++) { h ^= token.charCodeAt(i); h = Math.imul(h, 16777619); }
+    vec[Math.abs(h) % dims] += 1;
+    vec[Math.abs(h >> 8) % dims] += 0.5;
+  }
+  const norm = Math.hypot(...vec) || 1;
+  return vec.map(v => Number((v / norm).toFixed(6)));
+}
+
+export function cosine(a, b) {
+  let dot = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) dot += a[i] * b[i];
+  return dot; // inputs are unit-normalized at embed time
 }
 
 // Minimal schedule support: { everyMinutes: n } or { at: ISO }.

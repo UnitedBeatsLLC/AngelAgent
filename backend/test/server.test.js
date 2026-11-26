@@ -75,7 +75,8 @@ test('sandbox reports disabled, tech locked to full VM (docs/SPEC.md)', async ()
   const s = await call('/api/sandbox');
   assert.equal(s.body.available, false);
   assert.equal(s.body.tech, 'full-vm');
-  assert.match(s.body.reason, /not yet implemented/);
+  assert.equal(s.body.driver, 'none');
+  assert.match(s.body.reason, /disabled/);
 });
 
 test('health version comes from VERSION.md and responses carry security headers', async () => {

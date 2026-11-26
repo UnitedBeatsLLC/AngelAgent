@@ -65,6 +65,21 @@ const server = createServer(async (req, res) => {
       catch (err) { return json(res, 502, { error: String(err?.message || err), tools: [] }); }
     }
     if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
+    if (p === '/api/sandbox/sessions' && req.method === 'POST') {
+      const b = await body(req);
+      return json(res, 201, await sandbox.create(b.userId || 'demo-user'));
+    }
+    const sbMatch = p.match(/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|destroy)$/);
+    if (sbMatch && req.method === 'POST') {
+      const b = await body(req);
+      try {
+        if (sbMatch[2] === 'exec') return json(res, 200, await sandbox.exec(sbMatch[1], b.cmd, b.args || []));
+        if (sbMatch[2] === 'snapshot') return json(res, 200, await sandbox.snapshot(sbMatch[1]));
+        if (sbMatch[2] === 'rollback') return json(res, 200, await sandbox.rollback(sbMatch[1], b.snapshot));
+        if (sbMatch[2] === 'pause') return json(res, 200, await sandbox.pause(sbMatch[1]));
+        return json(res, 200, await sandbox.destroy(sbMatch[1]));
+      } catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
+    }
     if (p === '/api/sessions' && req.method === 'GET') {
       const t = tenantOf(req); return json(res, 200, store.listSessions(t.id, url.searchParams.get('user') || 'demo-user'));
     }
@@ -126,6 +141,23 @@ const server = createServer(async (req, res) => {
       return json(res, 201, store.createTask({ tenantId: t.id, title: b.title, objectivePrompt: b.prompt, schedule: b.schedule || { everyMinutes: 60 } }));
     }
     if (p === '/api/objectives/run' && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, { ran: await runtime.runObjectives(t) }); }
+    const subMatch = p.match(/^\/api\/sessions\/([\w-]+)\/subagents$/);
+    if (subMatch && req.method === 'GET') {
+      const s = store.getSession(subMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      return json(res, 200, store.listSessions(s.tenantId, s.userId).filter(x => x.parentId === s.id));
+    }
+    if (subMatch && req.method === 'POST') {
+      const s = store.getSession(subMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      const t = store.getTenant(s.tenantId); const b = await body(req);
+      if (!b.task) return json(res, 400, { error: 'task required' });
+      return json(res, 201, await runtime.spawnSubagent({ tenant: t, session: s, task: b.task, useTools: Boolean(b.tools) }));
+    }
+    const transcriptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/transcript$/);
+    if (transcriptMatch && req.method === 'GET') {
+      const s = store.getSession(transcriptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
+      res.writeHead(200, { 'content-type': 'text/plain', ...SECURITY_HEADERS });
+      return res.end(runtime.transcript(s.id));
+    }
     const ckptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/checkpoints$/);
     if (ckptMatch && req.method === 'GET') {
       const s = store.getSession(ckptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
@@ -169,7 +201,12 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, a);
     }
-    if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*')); }
+    if (p === '/api/memory/search' && req.method === 'GET') {
+      const t = tenantOf(req); const q = url.searchParams.get('q') || '';
+      if (!q) return json(res, 400, { error: 'q required' });
+      return json(res, 200, store.searchFacts(t.id, q, url.searchParams.get('role') || '*', Number(url.searchParams.get('limit') || 10)));
+    }
+    if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*').map(({ embedding, ...f }) => f)); }
     if (p === '/api/memory' && req.method === 'POST') {
       const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
       return json(res, 201, store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }));
