@@ -746,6 +746,22 @@ test('cloud hypervisor client drives the lifecycle API (stubbed)', async () => {
   } finally { stub.close(); }
 });
 
+test('guest agent client parses output and exit marker over TCP', async () => {
+  const net = await import('node:net');
+  const { GuestAgentClient } = await import('../src/guest-agent.js');
+  const stub = net.createServer(sock => {
+    sock.once('data', () => { sock.write('hello guest\n__AGENT_DONE__:0\n'); sock.end(); });
+  });
+  await new Promise(r => stub.listen(0, r));
+  try {
+    const out = await new GuestAgentClient({ port: stub.address().port }).exec('echo hello guest');
+    assert.equal(out.code, 0);
+    assert.match(out.stdout, /hello guest/);
+    const cfg = (await import('../src/hypervisor.js')).vmConfig({ userId: 'u', kernelPath: '/k', vsockSocket: '/tmp/v.sock' });
+    assert.deepEqual(cfg.vsock, { cid: 3, socket: '/tmp/v.sock' });
+  } finally { stub.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

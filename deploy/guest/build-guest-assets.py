@@ -73,8 +73,31 @@ def newc_entry(name, data, mode):
     return out
 
 
-def build_initramfs(busybox_path):
-    files = [("init", INIT, 0o755), ("bin/busybox", open(busybox_path, "rb").read(), 0o755)]
+AGENT_INIT = b"""#!/bin/busybox sh
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /mnt
+mdev -s
+for d in /dev/vda /dev/vdb /dev/sda; do
+  if [ -b "$d" ]; then mount "$d" /mnt && break; fi
+done
+echo IRONBEAT_AGENT_READY
+uname -a
+/bin/guest-agent &
+while true; do sleep 3600; done
+"""
+
+
+def build_initramfs(busybox_path, agent=False):
+    init = AGENT_INIT if agent else INIT
+    files = [("init", init, 0o755), ("bin/busybox", open(busybox_path, "rb").read(), 0o755)]
+    if agent:
+        agent_path = os.path.join(BASE, "guest-agent")
+        if not os.path.exists(agent_path):
+            raise SystemExit("guest-agent binary missing: compile deploy/guest/guest-agent.c first (gcc -O2 -static)")
+        files.append(("bin/guest-agent", open(agent_path, "rb").read(), 0o755))
     archive = io.BytesIO()
     for directory in ["proc", "sys", "dev", "bin", "mnt"]:
         archive.write(newc_entry(directory, b"", stat.S_IFDIR | 0o755))
@@ -82,7 +105,7 @@ def build_initramfs(busybox_path):
         archive.write(newc_entry(name, data, stat.S_IFREG | mode))
     archive.write(newc_entry("TRAILER!!!", b"", 0))
     archive.write(b"\0" * ((512 - archive.tell() % 512) % 512))
-    out = os.path.join(BASE, "initramfs-persistent.cpio.gz")
+    out = os.path.join(BASE, "initramfs-agent.cpio.gz" if agent else "initramfs-persistent.cpio.gz")
     with open(out, "wb") as handle:
         handle.write(gzip.compress(archive.getvalue()))
     return out
@@ -121,6 +144,8 @@ def main():
     initramfs = build_initramfs(busybox)
     disk = build_disk()
     print(f"assets ready in {BASE}: kernel={kernel} initramfs={initramfs} disk={disk}")
+    if "--agent" in sys.argv:
+        print("agent initramfs:", build_initramfs(busybox, agent=True))
     if "--boot-twice" in sys.argv:
         ok = boot_once(hypervisor, kernel, initramfs, disk, 1)
         ok = boot_once(hypervisor, kernel, initramfs, disk, 2) and ok

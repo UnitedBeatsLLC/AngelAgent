@@ -18,6 +18,8 @@ $relayWsl = wsl -e wslpath -a ($relay -replace '/', '\')
 wsl -e bash -lc 'test -x ~/vmtest/cloud-hypervisor || { mkdir -p ~/vmtest && curl -sL -o ~/vmtest/cloud-hypervisor https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v50.0/cloud-hypervisor-static && chmod +x ~/vmtest/cloud-hypervisor; }; ~/vmtest/cloud-hypervisor --version'
 $installer = (Resolve-Path "$PSScriptRoot\guest\install-ch-services.sh").Path -replace '\\', '/'
 $installerWsl = wsl -e wslpath -a ($installer -replace '/', '\')
-wsl -e bash $installerWsl $relayWsl
+$vsockRelay = (Resolve-Path "$PSScriptRoot\vsock-relay.py").Path -replace '\\', '/'
+$vsockRelayWsl = wsl -e wslpath -a ($vsockRelay -replace '/', '\')
+wsl -e bash $installerWsl $relayWsl $vsockRelayWsl
 $health = Invoke-RestMethod http://127.0.0.1:8088/api/v1/vmm.ping -TimeoutSec 8
 Write-Host "Cloud Hypervisor $($health.version) reachable from Windows at http://127.0.0.1:8088"

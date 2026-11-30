@@ -1,5 +1,7 @@
 # Version
 
+**0.24.0** — 2026-11-30. IN-GUEST EXEC LIVE: a static C vsock guest agent (`deploy/guest/guest-agent.c`, port 1025) ships in an agent initramfs; Cloud Hypervisor's vsock device + a WSL TCP relay (`deploy/vsock-relay.py`, :8089) + Node `GuestAgentClient` let the Windows SandboxManager run shell commands inside the real VM — verified live (`INSIDE_VM 6.12.8+`, arithmetic in-guest), then destroy. Tests: 50.
+
 **0.23.1** — 2026-11-30. VM service persistence follow-up: real systemd user unit files replace transient units, and the MCP server now reads its version from VERSION.md instead of a stale hard-coded string. Note: WSL localhost forwarding can sleep between WSL invocations, so run `deploy/start-cloud-hypervisor.ps1` (or keep a WSL session open) before driving VMs from Windows.
 
 **0.23.0** — 2026-11-30. Windows-to-WSL VM bridge + persistent guest disk: a TCP relay exposes Cloud Hypervisor to the Windows backend (systemd user services + linger), IronBeat's SandboxManager created/booted/destroyed a real VM from Windows, the HTTP client now sends Content-Length for Cloud Hypervisor's parser, serial logs can be written to per-user files, and the packaged guest builder proves ext4 persistence across reboots (counter 3 → 4 in the latest run). Tests: 49.

@@ -54,7 +54,7 @@ function parseUrl(url) {
 
 // Build the vm.create payload for one IronBeat user VM: identityless boot
 // from the shared kernel/initramfs plus the user's persistent disk image.
-export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2, memoryMb = 2048, cmdline = 'console=ttyS0 reboot=t panic=1', serialPath = null }) {
+export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2, memoryMb = 2048, cmdline = 'console=ttyS0 reboot=t panic=1', serialPath = null, vsockSocket = null }) {
   return {
     cpus: { boot_vcpus: cpus, max_vcpus: cpus },
     memory: { size: memoryMb * 1024 * 1024, shared: false },
@@ -64,6 +64,7 @@ export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2
     // terminal access still belongs to the VM host tooling.
     serial: serialPath ? { mode: 'File', file: serialPath } : { mode: 'Tty' },
     console: { mode: 'Off' },
+    ...(vsockSocket ? { vsock: { cid: 3, socket: vsockSocket } } : {}),
     net: [],
   };
 }

@@ -17,7 +17,8 @@
 - [x] Cloud Hypervisor driver (lifecycle API) + WSL2 KVM path proven up to the boot gate (v0.21.0)
 - [x] Actual guest boot verified (WSL kvm group via root, PVH kernel + initramfs, API lifecycle) (v0.22.0)
 - [x] Windows backend drives WSL Cloud Hypervisor (TCP relay + systemd services); persistent guest disk proven across reboots (v0.23.0)
-- [ ] Rest: guest agent/sshd for in-guest exec, per-user disk provisioning/snapshots through the IronBeat API, per-VM Postgres placement inside the VM (docs/SPEC.md)
+- [x] Guest-agent in-guest exec over vsock from the Windows backend (v0.24.0)
+- [ ] Rest: per-user disk provisioning/snapshots through the IronBeat API, per-VM Postgres placement inside the VM, multi-VM concurrency (one VMM process per user) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

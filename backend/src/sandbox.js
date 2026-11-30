@@ -10,6 +10,7 @@
 // Snapshots copy the workspace tree; rollback restores it; pause blocks exec.
 import { execFile } from 'node:child_process';
 import { CloudHypervisorClient, vmConfig } from './hypervisor.js';
+import { GuestAgentClient } from './guest-agent.js';
 import { existsSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -52,6 +53,7 @@ export class SandboxManager {
         cpus: Number(process.env.CH_CPUS || 2),
         memoryMb: Number(process.env.CH_MEMORY_MB || 2048),
         serialPath: process.env.CH_SERIAL_TEMPLATE ? process.env.CH_SERIAL_TEMPLATE.replace('{userId}', userId) : null,
+        vsockSocket: process.env.CH_VSOCK_TEMPLATE ? process.env.CH_VSOCK_TEMPLATE.replace('{userId}', userId) : null,
       });
       await ch.createVm(config);
       await ch.boot();
@@ -70,7 +72,15 @@ export class SandboxManager {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
     if (session.paused) throw new Error('sandbox is paused');
-    if (session.hypervisor) throw new Error('in-guest exec requires a guest agent or sshd in the VM image (hypervisor lifecycle only); use the workspace driver for dev exec');
+    if (session.hypervisor) {
+      // In-guest exec goes through the guest agent (vsock relay). Without a
+      // configured relay the honest answer is that exec is unavailable.
+      if (!process.env.CH_GUEST_AGENT_PORT && !process.env.CH_GUEST_AGENT_HOST) {
+        throw new Error('in-guest exec requires the guest-agent relay (CH_GUEST_AGENT_PORT, see deploy/vsock-relay.py)');
+      }
+      const command = [...(Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean)), ...args].join(' ');
+      return new GuestAgentClient().exec(command);
+    }
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const command = Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean);
     const [bin, ...rest] = command;
