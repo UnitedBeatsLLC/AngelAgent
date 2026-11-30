@@ -1,5 +1,7 @@
 # Version
 
+**0.13.0** — 2026-11-26. aicrm owner-console surface (`/api/aggregates`, `/api/audit` — counts/usage/actions only, never chat content), tenant creation in Config, channel-history browsing in Messages, System-view owner aggregates. Fixed a frontend `api()` header-merge bug (custom headers could drop auth/content-type). Tests: 40.
+
 **0.12.0** — 2026-11-26. UI coverage pass: every backend surface now has a PWA control — objectives (create/list/run), memory search (scored hybrid hits), kernel MCP tools in System view, subagent spawn + transcript link, flow-rule JSON editing (with shown-to-employees gate), scoped manifest preview. Plus DEPLOY.md (real run/provider/component instructions). Tests still 39/39 (frontend verified live-served).
 
 **0.11.0** — 2026-11-26. Web Push notifications: zero-dependency RFC 8291 payload encryption + VAPID (RFC 8292) in `backend/src/push.js`, subscription registry, approval requests push to subscribed clients automatically, service-worker push/click handlers, System-view enable/test controls. Proven by a decrypt-round-trip test (real EC keys, AES-GCM) and live API smoke. Tests: 39. Scheduled by the hourly autonomous loop (cron b44e9285).

@@ -67,6 +67,8 @@ async function loadSystem() {
       ['Model meter (recent)', meter.length ? meter.slice(-5).map(m => `${esc(m.provider)} ok=${m.ok}`).join('; ') : 'no calls yet'],
     ];
     el.innerHTML = '<ul>' + rows.map(r => `<li><strong>${r[0]}:</strong> ${r[1]}</li>`).join('') + '</ul>';
+    const agg = await api('/api/aggregates');
+    $('#aggregates').innerHTML = `<ul><li>Sessions: ${agg.sessions} (${agg.sideChats} side chats)</li><li>Approvals: ${agg.approvals.pending} pending / ${agg.approvals.approved} approved / ${agg.approvals.denied} denied</li><li>Tasks: ${agg.tasks.total} (${agg.tasks.objectives} objectives)</li><li>Usage: ${agg.usage.calls} calls, ${agg.usage.inputTokens} in / ${agg.usage.outputTokens} out tokens, ${agg.usage.errors} errors</li><li>Agents registered: ${agg.agents} - push subscriptions: ${agg.pushSubscriptions}</li></ul>`;
   } catch (e) { el.textContent = 'System status unavailable: ' + e.message; }
 }
 
@@ -223,6 +225,14 @@ $('#factForm').onsubmit = async e => {
   await api('/api/memory', { method: 'POST', body: JSON.stringify({ key: $('#factKey').value, value: $('#factValue').value, role: $('#factRole').value || '*' }) });
   $('#factKey').value = ''; $('#factValue').value = ''; loadMemory();
 };
+$('#tenantForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const t = await api('/api/tenants', { method: 'POST', body: JSON.stringify({ id: $('#tenantId').value, brand: { displayName: $('#tenantBrand').value, primaryColor: $('#tenantColor').value || '#6d28d9', logoText: ($('#tenantBrand').value || 'I').slice(0, 1) }, provider: { kind: $('#tenantProvider').value } }) });
+    $('#tenantOut').textContent = `created ${t.id} - open ?tenant=${t.id}`;
+  } catch (err) { $('#tenantOut').textContent = err.message; }
+};
+
 // Config view: workspace files (edit/save), scoped manifest preview, connectors.
 let wsCurrentFile = null;
 async function loadConfig() {
@@ -297,7 +307,13 @@ async function loadMessages() {
   const agents = await api('/api/agents');
   $('#agentList').innerHTML = agents.map(a => `<li><strong>${esc(a.id)}</strong> [${esc(a.role)}/${esc(a.platform)}${a.machine ? '@' + esc(a.machine) : ''}]${a.stale ? ' (stale)' : ''}</li>`).join('') || '<li>No agents registered.</li>';
   const channels = await api('/api/channels');
-  $('#channelList').innerHTML = channels.map(c => `<li><strong>${esc(c.name)}</strong> (${esc(c.id)}) members: ${c.members.map(esc).join(', ')}</li>`).join('') || '<li>No channels yet.</li>';
+  $('#channelList').innerHTML = channels.map(c => `<li><button type="button" data-channel="${esc(c.id)}"><strong>${esc(c.name)}</strong></button> (${esc(c.id)}) members: ${c.members.map(esc).join(', ')}</li>`).join('') || '<li>No channels yet.</li>';
+  document.querySelectorAll('[data-channel]').forEach(btn => btn.onclick = async () => {
+    const me2 = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+    const history = await api('/api/channels/' + btn.dataset.channel + '/messages', { headers: me2 ? { 'x-agent-id': me2.agent.id } : {} });
+    $('#msgInbox').innerHTML = history.map(m => `<li><strong>${esc(m.sender)}</strong>: ${esc(m.body)}</li>`).join('') || '<li>No messages in this channel yet.</li>';
+    $('#msgChannel').value = btn.dataset.channel;
+  });
   if (me) {
     const inbox = await api('/api/messages/inbox?observe=true', { headers: { 'x-agent-id': me.agent.id } });
     $('#msgInbox').innerHTML = inbox.slice(-12).map(m => `<li><strong>${esc(m.sender)}</strong> -> ${esc(m.channelId || m.to)}: ${esc(m.body)}</li>`).join('');

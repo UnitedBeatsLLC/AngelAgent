@@ -519,6 +519,21 @@ test('web push: encrypted payload decrypts (RFC 8291) and VAPID auth is well-for
   } finally { stubPush.close(); }
 });
 
+test('aicrm surface: aggregates count work, audit carries actions (no chat content)', async () => {
+  const { server, store } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const agg = await (await fetch(b + '/api/aggregates')).json();
+    assert.equal(agg.tenantId, 'demo');
+    assert.ok(agg.sessions >= 1);
+    assert.ok('pending' in agg.approvals && 'calls' in agg.usage);
+    const audit = await (await fetch(b + '/api/audit?limit=50')).json();
+    assert.ok(Array.isArray(audit));
+    assert.ok(audit.every(a => a.tenantId === 'demo' && a.action && !('content' in a)));
+  } finally { server.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

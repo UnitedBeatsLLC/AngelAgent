@@ -96,6 +96,14 @@
     <ul id="msgInbox"></ul>
   </section>
   <section id="view-config" class="view hidden">
+    <h2 title="Create a whitelabel tenant (brand + provider kind)">New tenant</h2>
+    <form id="tenantForm">
+      <input id="tenantId" placeholder="tenant id" required>
+      <input id="tenantBrand" placeholder="brand display name" required>
+      <input id="tenantColor" placeholder="#6d28d9" size="9">
+      <select id="tenantProvider"><option value="mock">mock</option><option value="kernel">kernel</option><option value="litellm">litellm</option><option value="openai-compatible">openai-compatible</option></select>
+      <button>Create tenant</button> <span id="tenantOut"></span>
+    </form>
     <h2 title="Per-tenant workspace config files (backend /api/workspace)">Workspace config</h2>
     <ul id="wsFiles"></ul>
     <textarea id="wsEditor" rows="10" cols="70" placeholder="Select a file above to edit it"></textarea>
@@ -126,6 +134,8 @@
   <section id="view-system" class="view hidden">
     <h2 title="Read-only status from the IronBeat backend API">Backend stack</h2>
     <div id="systemStatus">Loading...</div>
+    <h3 title="Owner-console aggregates (the aicrm consumer surface: counts and usage, never chat content)">Owner aggregates</h3>
+    <div id="aggregates">Loading...</div>
     <h3 title="Web Push: approval requests interrupt you even when the app is closed">Notifications</h3>
     <button id="pushBtn" type="button">Enable push notifications</button>
     <button id="pushTestBtn" type="button">Send test push</button>
