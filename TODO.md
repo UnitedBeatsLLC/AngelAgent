@@ -13,7 +13,8 @@
 - [x] Client push notifications: Web Push (VAPID + RFC 8291), approvals interrupt subscribers (v0.11.0)
 - [x] Multi-model council with reconciliation UI (v0.17.0)
 - [x] RS256/JWKS SSO verification (generic OIDC JWKS URL, v0.19.0)
-- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host) (docs/SPEC.md)
+- [x] Postgres vector memory deployed locally (REAL[] embeddings, pgvector-extension migration noted) (v0.20.0)
+- [ ] Rest: full-VM hypervisor driver (needs Linux/KVM host); per-VM placement of the Postgres store inside the VM (with B3) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

@@ -1,0 +1,69 @@
+// Postgres-backed vector memory (SPEC B2 production target).
+// Transport is the psql CLI (zero npm dependencies); the schema keeps
+// embeddings in a REAL[] column so this works on a stock Postgres 18
+// without the pgvector extension, and migrates to `vector(384)` + `<=>`
+// distance unchanged when pgvector is installed (same table/columns).
+// Enable with IRONBEAT_PSQL (path to psql) + IRONBEAT_PG_* connection env.
+import { execFile } from 'node:child_process';
+import { embedText, cosine } from './store.js';
+
+const quote = s => `'${String(s).replace(/'/g, "''")}'`;
+
+export class PgVectorStore {
+  constructor({ psql = process.env.IRONBEAT_PSQL || 'psql', host = process.env.IRONBEAT_PG_HOST || '127.0.0.1', port = Number(process.env.IRONBEAT_PG_PORT || 55433), user = process.env.IRONBEAT_PG_USER || 'ironbeat', db = process.env.IRONBEAT_PG_DB || 'ironbeat' } = {}) {
+    this.psql = psql;
+    this.args = ['-h', host, '-p', String(port), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-At'];
+  }
+
+  run(sql) {
+    return new Promise((resolve, reject) => {
+      // A .mjs psql path runs through node (used by tests with a stub psql).
+      const [cmd, prefix] = this.psql.endsWith('.mjs') ? [process.execPath, [this.psql]] : [this.psql, []];
+      execFile(cmd, [...prefix, ...this.args, '-c', sql], { timeout: 15000, windowsHide: true, maxBuffer: 4_000_000 }, (err, stdout, stderr) => {
+        if (err) return reject(new Error(`psql failed: ${String(stderr || err.message).slice(0, 300)}`));
+        resolve(String(stdout).trim());
+      });
+    });
+  }
+
+  async ensureSchema() {
+    await this.run(`CREATE TABLE IF NOT EXISTS ironbeat_facts (
+      tenant_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT '*', key TEXT NOT NULL, value TEXT NOT NULL,
+      embedding REAL[] NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (tenant_id, role, key))`);
+  }
+
+  async health() {
+    try { return { ok: (await this.run('SELECT 1')) === '1' }; }
+    catch (err) { return { ok: false, error: String(err?.message || err) }; }
+  }
+
+  async indexFact({ tenantId, role = '*', key, value }) {
+    const text = `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+    const emb = embedText(text);
+    const arr = `ARRAY[${emb.join(',')}]::real[]`;
+    await this.run(`INSERT INTO ironbeat_facts (tenant_id, role, key, value, embedding, updated_at)
+      VALUES (${quote(tenantId)}, ${quote(role)}, ${quote(key)}, ${quote(typeof value === 'string' ? value : JSON.stringify(value))}, ${arr}, now())
+      ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
+  }
+
+  // Hybrid search, same scoring contract as Store.searchFacts.
+  async search(tenantId, query, role = '*', limit = 10) {
+    const rowsJson = await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
+      SELECT tenant_id, role, key, value, embedding FROM ironbeat_facts WHERE tenant_id = ${quote(tenantId)}) t`);
+    const rows = JSON.parse(rowsJson || '[]');
+    const q = embedText(query);
+    const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+    return rows
+      .filter(f => f.role === role || f.role === '*' || role === '*')
+      .map(f => {
+        const text = `${f.key} ${f.value}`.toLowerCase();
+        const keyword = [...terms].filter(t => text.includes(t)).length / Math.max(1, terms.size);
+        const vector = cosine(q, f.embedding || []);
+        return { tenantId: f.tenant_id, role: f.role, key: f.key, value: f.value, score: Number((0.5 * keyword + 0.5 * Math.max(0, vector)).toFixed(4)) };
+      })
+      .filter(f => f.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+  }
+}

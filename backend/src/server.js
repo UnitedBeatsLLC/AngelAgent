@@ -13,6 +13,7 @@ import { authStatus, requireGatewayAuth, rateLimited } from './auth.js';
 import { MessagingService, generateIdentity } from './messaging.js';
 import { PushService } from './push.js';
 import { validateHierarchy, provisionHierarchy } from './provision.js';
+import { PgVectorStore } from './pgvector.js';
 import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
@@ -37,6 +38,9 @@ const workspace = new WorkspaceConfig();
 const messaging = new MessagingService(store);
 const push = new PushService(store);
 runtime.push = push;
+// Postgres vector memory (opt-in): IRONBEAT_PG=on (psql CLI transport).
+const pg = process.env.IRONBEAT_PG === 'on' ? new PgVectorStore() : null;
+if (pg) pg.ensureSchema().catch(err => console.error('pg schema init failed:', err.message));
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -393,15 +397,24 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, a);
     }
+    if (p === '/api/memory/backend' && req.method === 'GET') {
+      return json(res, 200, pg ? { backend: 'postgres', ...(await pg.health()) } : { backend: 'local-store', ok: true });
+    }
     if (p === '/api/memory/search' && req.method === 'GET') {
       const t = tenantOf(req); const q = url.searchParams.get('q') || '';
       if (!q) return json(res, 400, { error: 'q required' });
+      if (pg) {
+        try { return json(res, 200, await pg.search(t.id, q, url.searchParams.get('role') || '*', Number(url.searchParams.get('limit') || 10))); }
+        catch { /* fall through to the local index; the backend endpoint reports pg health honestly */ }
+      }
       return json(res, 200, store.searchFacts(t.id, q, url.searchParams.get('role') || '*', Number(url.searchParams.get('limit') || 10)));
     }
     if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*').map(({ embedding, ...f }) => f)); }
     if (p === '/api/memory' && req.method === 'POST') {
       const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
-      return json(res, 201, store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }));
+      const fact = store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value });
+      if (pg) await pg.indexFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }).catch(() => {});
+      return json(res, 201, fact);
     }
     if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
     if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));

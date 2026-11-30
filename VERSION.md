@@ -1,5 +1,7 @@
 # Version
 
+**0.20.0** — 2026-11-30. Postgres vector memory is LIVE: `PgVectorStore` (psql-CLI transport, `ironbeat_facts` with 384-dim `REAL[]` embeddings — pgvector `vector(384)` + `<=>` is a drop-in migration), opt-in via `IRONBEAT_PG=on`, `/api/memory/backend` reports health, facts index on write and search prefers Postgres with local fallback. Verified against a real local PostgreSQL 18 cluster (`deploy/start-postgres.ps1`). Tests: 48.
+
 **0.19.0** — 2026-11-30. SSO RS256/JWKS gateway auth: `IRONBEAT_SSO_JWKS_URL` verifies real OIDC RSA JWTs (kid-selected, cached) in addition to HS256 and shared-token modes; verified end-to-end with generated RSA keys. Tests: 47.
 
 **0.18.0** — 2026-11-30. Spaces: tenant/agent-published mini web apps (`POST/GET/DELETE /api/spaces`, served at `/spaces/{id}` with a sandbox CSP, 200k cap, audited), System-view publish/list/delete UI. Tests: 46.

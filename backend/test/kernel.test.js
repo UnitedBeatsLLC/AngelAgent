@@ -698,6 +698,33 @@ test('SSO RS256 via JWKS: real RSA keys verify, tampering rejected', async () =>
   } finally { delete process.env.IRONBEAT_SSO_JWKS_URL; server.close(); jwksServer.close(); }
 });
 
+test('pgvector store: schema, index, hybrid search via psql transport (stubbed)', async () => {
+  const { PgVectorStore } = await import('../src/pgvector.js');
+  const { embedText } = await import('../src/store.js');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'ironbeat-pgstub-'));
+  const stub = join(dir, 'psql-stub.mjs');
+  const rows = [{ tenant_id: 'demo', role: '*', key: 'supplier', value: 'Acme plumbing supplier pricing', embedding: embedText('supplier Acme plumbing supplier pricing') }];
+  writeFileSync(stub, `import fs from 'node:fs';
+const sql = process.argv[process.argv.indexOf('-c') + 1] || '';
+fs.appendFileSync(new URL('./calls.log', import.meta.url), sql + '\\n');
+if (sql.startsWith('SELECT 1')) console.log('1');
+else if (sql.includes('COALESCE')) console.log(${JSON.stringify(JSON.stringify(rows))});
+else console.log('');`);
+  const pg = new PgVectorStore({ psql: stub });
+  assert.deepEqual(await pg.health(), { ok: true });
+  await pg.ensureSchema();
+  await pg.indexFact({ tenantId: 'demo', key: 'supplier', value: 'Acme plumbing' });
+  const calls = (await import('node:fs')).readFileSync(join(dir, 'calls.log'), 'utf8');
+  assert.match(calls, /CREATE TABLE IF NOT EXISTS ironbeat_facts/);
+  assert.match(calls, /INSERT INTO ironbeat_facts/);
+  const hits = await pg.search('demo', 'plumbing supplier');
+  assert.equal(hits[0].key, 'supplier');
+  assert.ok(hits[0].score > 0);
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');
