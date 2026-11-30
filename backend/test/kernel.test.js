@@ -575,6 +575,41 @@ test('MCP stdio server answers initialize, tools/list, tools/call', async () => 
   assert.ok(parsed.find(m => m.id === 3)?.result?.content?.[0]?.text?.includes('sessions'));
 });
 
+test('hierarchy provisioning: validates invariants, maps roles, registers layered identities', async () => {
+  const { validateHierarchy } = await import('../src/provision.js');
+  const good = {
+    tenantId: 'acme', businessName: 'Acme',
+    layers: [
+      { id: 'owner', kind: 'owner', name: 'Owner', human: 'Alice', approvalRequiredFor: ['send'] },
+      { id: 'coordinator', kind: 'coordinator', name: 'Coordinator', coordinatorId: 'owner', approver: 'Alice', approvalRequiredFor: ['send'], tools: ['tasks'] },
+      { id: 'intake', kind: 'role-agent', name: 'Intake', coordinatorId: 'coordinator', approver: 'Bob', tools: ['aicrm.list_contacts'], approvalRequiredFor: ['send'] },
+      { id: 'temp', kind: 'contractor-lane', name: 'Temp', coordinatorId: 'coordinator', approver: 'Bob', expires: '2027-01-31', tools: ['tasks.assigned'] },
+    ],
+    flowRules: [{ topic: 'private-chats', visibility: 'employee-only', shownToEmployees: true }],
+  };
+  assert.deepEqual(validateHierarchy(good), []);
+  const noExpiry = structuredClone(good); delete noExpiry.layers[3].expires;
+  assert.ok(validateHierarchy(noExpiry).some(e => /expires/.test(e)));
+  const templateApprover = structuredClone(good); templateApprover.layers[1].approver = '{{MANAGER NAME}}';
+  assert.ok(validateHierarchy(templateApprover).some(e => /approver/.test(e)));
+  const { server, store } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const badRes = await fetch(b + '/api/tenants/provision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hierarchy: noExpiry }) });
+    assert.equal(badRes.status, 400);
+    const res = await fetch(b + '/api/tenants/provision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hierarchy: good }) });
+    assert.equal(res.status, 201);
+    const out = await res.json();
+    assert.equal(out.tenant.roles.intake.tools[0], 'aicrm.list_contacts');
+    assert.equal(out.tenant.flowRules[0].visibility, 'employee-only');
+    assert.equal(out.agents.length, 4);
+    const intake = store.getAgent('acme-intake');
+    assert.equal(intake.coordinatorId, 'acme-coordinator');
+    assert.equal(store.getAgent('acme-coordinator').coordinatorId, 'acme-owner');
+  } finally { server.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

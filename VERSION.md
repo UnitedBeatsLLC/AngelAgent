@@ -1,5 +1,7 @@
 # Version
 
+**0.15.0** — 2026-11-30. UnitedCore hierarchy provisioning (`POST /api/tenants/provision`: schema + invariant validation, layers -> roles/flow rules, one messaging identity per layer with coordinator chains). Fixes an MCP-server syntax break (comment inside the initialize object). Reply to UnitedCore's coordination asks delivered (bus + their coordination file). Tests: 43.
+
 **0.14.0** — 2026-11-30. Tenant data portability (`GET /api/export`, `POST /api/export/import`: secret-free bundles, dedupe merge) and IronBeat as an MCP server (`backend/mcp-server.js`, stdio: sessions/memory/approvals/aggregates/agents tools, read-only). Tests: 42.
 
 **0.13.0** — 2026-11-26. aicrm owner-console surface (`/api/aggregates`, `/api/audit` — counts/usage/actions only, never chat content), tenant creation in Config, channel-history browsing in Messages, System-view owner aggregates. Fixed a frontend `api()` header-merge bug (custom headers could drop auth/content-type). Tests: 40.

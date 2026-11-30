@@ -12,6 +12,7 @@ import { DEFAULT_FLOW_RULES } from './tenant.js';
 import { authStatus, requireGatewayAuth } from './auth.js';
 import { MessagingService, generateIdentity } from './messaging.js';
 import { PushService } from './push.js';
+import { validateHierarchy, provisionHierarchy } from './provision.js';
 import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
@@ -75,6 +76,15 @@ const server = createServer(async (req, res) => {
     if (p === '/api/tenant' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
       const { provider, ...safe } = t; return json(res, 200, { ...safe, providerKind: provider?.kind || 'mock' });
+    }
+    if (p === '/api/tenants/provision' && req.method === 'POST') {
+      const b = await body(req);
+      const hierarchy = b.hierarchy || b;
+      const errors = validateHierarchy(hierarchy);
+      if (errors.length) return json(res, 400, { error: errors.join('; ') });
+      const { tenant, agents } = provisionHierarchy(store, messaging, hierarchy, { generateIdentities: b.generateIdentities !== false });
+      const { provider, ...safe } = tenant;
+      return json(res, 201, { tenant: { ...safe, providerKind: provider.kind }, agents, warning: 'Agent private keys are returned once; store them with each agent/layer.' });
     }
     if (p === '/api/tenants' && req.method === 'POST') {
       const t = await body(req); const errs = validateTenant(t);

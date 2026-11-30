@@ -96,6 +96,9 @@
     <ul id="msgInbox"></ul>
   </section>
   <section id="view-config" class="view hidden">
+    <h2 title="Provision a tenant from a UnitedCore hierarchy JSON (roles, flow rules, per-layer messaging identities)">Provision from hierarchy</h2>
+    <textarea id="hierarchyJson" rows="7" cols="70" placeholder='{"tenantId":"acme","businessName":"Acme","layers":[...]}'></textarea>
+    <div><button id="provisionBtn" type="button">Provision tenant + identities</button> <span id="provisionOut"></span></div>
     <h2 title="Create a whitelabel tenant (brand + provider kind)">New tenant</h2>
     <form id="tenantForm">
       <input id="tenantId" placeholder="tenant id" required>

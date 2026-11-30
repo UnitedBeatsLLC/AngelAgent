@@ -244,6 +244,13 @@ $('#importFile').onchange = async e => {
     $('#exportOut').textContent = 'imported: ' + JSON.stringify(out.imported);
   } catch (err) { $('#exportOut').textContent = err.message; }
 };
+$('#provisionBtn').onclick = async () => {
+  try {
+    const hierarchy = JSON.parse($('#hierarchyJson').value);
+    const out = await api('/api/tenants/provision', { method: 'POST', body: JSON.stringify({ hierarchy }) });
+    $('#provisionOut').textContent = `provisioned ${out.tenant.id} with ${out.agents.length} layer identities (private keys returned once - check the network response to store them)`;
+  } catch (err) { $('#provisionOut').textContent = err.message; }
+};
 $('#tenantForm').onsubmit = async e => {
   e.preventDefault();
   try {

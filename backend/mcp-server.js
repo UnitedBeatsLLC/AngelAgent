@@ -49,7 +49,8 @@ rl.on('line', line => {
   try { msg = JSON.parse(line); } catch { return; }
   const { id, method, params } = msg;
   try {
-    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ironbeat', version: '0.14.0' } // keep in step with VERSION.md } });
+    // serverInfo.version: keep in step with VERSION.md
+    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ironbeat', version: '0.14.0' } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     if (method === 'tools/call') {
