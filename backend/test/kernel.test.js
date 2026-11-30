@@ -671,6 +671,33 @@ test('spaces: publish, serve with sandbox CSP, list without html, delete', async
   } finally { server.close(); }
 });
 
+test('SSO RS256 via JWKS: real RSA keys verify, tampering rejected', async () => {
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-rsa-1', alg: 'RS256', use: 'sig' };
+  const jwksServer = createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ keys: [jwk] })); });
+  await new Promise(r => jwksServer.listen(0, r));
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  process.env.IRONBEAT_SSO_JWKS_URL = `http://localhost:${jwksServer.address().port}/jwks.json`;
+  try {
+    const mint = claims => {
+      const h = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'RS256', kid: 'test-rsa-1' })).toString('base64url');
+      const c = Buffer.from(JSON.stringify(claims)).toString('base64url');
+      const sig = crypto.sign('SHA256', Buffer.from(`${h}.${c}`), privateKey).toString('base64url');
+      return `${h}.${c}.${sig}`;
+    };
+    const good = mint({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 600 });
+    assert.equal((await fetch(b + '/api/tenant')).status, 401);
+    assert.equal((await fetch(b + '/api/tenant', { headers: { authorization: `Bearer ${good}` } })).status, 200);
+    const tampered = good.slice(0, -4) + 'AAAA';
+    assert.equal((await fetch(b + '/api/tenant', { headers: { authorization: `Bearer ${tampered}` } })).status, 401);
+    const status = await (await fetch(b + '/api/auth/status')).json();
+    assert.equal(status.mode, 'sso-jwks-rs256');
+  } finally { delete process.env.IRONBEAT_SSO_JWKS_URL; server.close(); jwksServer.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

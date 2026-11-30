@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
     if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: VERSION });
     if (p === '/api/auth/status') return json(res, 200, authStatus());
     if (p.startsWith('/api/') && rateLimited(req)) return json(res, 429, { error: 'rate limit exceeded' });
-    if (p.startsWith('/api/') && !requireGatewayAuth(req)) return json(res, 401, { error: 'gateway authentication required' });
+    if (p.startsWith('/api/') && !(await requireGatewayAuth(req))) return json(res, 401, { error: 'gateway authentication required' });
     if (p === '/api/flow-rules' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
       return json(res, 200, { rules: t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES, employeeVisible: true });

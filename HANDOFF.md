@@ -91,3 +91,7 @@ Implemented the parity-matrix council gap: `AgentRuntime.council` resolves model
 
 Implemented the Muse-reference "spaces" surface: tenants/agents publish small web apps (`POST /api/spaces`, name + HTML capped at 200k, audited), served publicly at `/spaces/{id}` with `Content-Security-Policy: sandbox allow-scripts` plus the standard security headers; list returns metadata only (no HTML bodies); delete supported. PWA System view has publish/list/delete UI. On the locked full-VM architecture these will be served from the user's VM ingress instead; the API and isolation header carry over. Tests 46/46 incl. serve/CSP/delete-404.
 
+## 2026-11-30 - v0.19.0 RS256/JWKS SSO
+
+Completed the R2 follow-up: gateway auth now supports three modes (first configured wins) — RS256 via any OIDC JWKS URL (`IRONBEAT_SSO_JWKS_URL`, kid-selected, 10-min cache), HS256 shared-secret JWT, and the shared gateway token. `requireGatewayAuth` is async for JWKS fetching. Tested end-to-end with generated 2048-bit RSA keys and a stub JWKS server through the real HTTP gate (no token 401, valid 200, tampered 401, `/api/auth/status` reports `sso-jwks-rs256`). Kernel still publishes zero auth providers (rechecked), so a kernel-issued RS256 token plugs in unchanged when it exists. Tests 47/47.
+

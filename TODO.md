@@ -12,7 +12,8 @@
 - [ ] HyperNexus lanes: register in the IronBeat agent registry (public key + bus transportId) — proposal sent on bus, adoption pending their reply
 - [x] Client push notifications: Web Push (VAPID + RFC 8291), approvals interrupt subscribers (v0.11.0)
 - [x] Multi-model council with reconciliation UI (v0.17.0)
-- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host), RS256/JWKS when kernel publishes auth providers (docs/SPEC.md)
+- [x] RS256/JWKS SSO verification (generic OIDC JWKS URL, v0.19.0)
+- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

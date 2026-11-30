@@ -1,5 +1,7 @@
 # Version
 
+**0.19.0** — 2026-11-30. SSO RS256/JWKS gateway auth: `IRONBEAT_SSO_JWKS_URL` verifies real OIDC RSA JWTs (kid-selected, cached) in addition to HS256 and shared-token modes; verified end-to-end with generated RSA keys. Tests: 47.
+
 **0.18.0** — 2026-11-30. Spaces: tenant/agent-published mini web apps (`POST/GET/DELETE /api/spaces`, served at `/spaces/{id}` with a sandbox CSP, 200k cap, audited), System-view publish/list/delete UI. Tests: 46.
 
 **0.17.0** — 2026-11-30. Multi-model council: `POST /api/council` asks several kernel models in parallel and reconciles them into one synthesis (per-model answers + usage kept, audited, optional session persistence); PWA "Ask council on draft" renders each answer plus the synthesis. Live-verified with two real kernel models. Tests: 45.

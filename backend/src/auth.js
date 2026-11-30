@@ -10,7 +10,7 @@
 //   2. Gateway token: IRONBEAT_AUTH_TOKEN -> shared token from the gateway
 //      (Bearer or x-ironbeat-gateway-token), timing-safe compared.
 //   3. Unset: open dev mode (local only). Health stays public for liveness.
-import { timingSafeEqual, createHmac } from 'node:crypto';
+import { timingSafeEqual, createHmac, createPublicKey, verify as cryptoVerify } from 'node:crypto';
 
 function tokenMatches(provided, expected) {
   if (!provided || !expected) return false;
@@ -38,14 +38,65 @@ export function verifySsoJwt(token, secret, { issuer, audience, nowMs = Date.now
   return true;
 }
 
+// RS256 via JWKS (OIDC discovery-style): IRONBEAT_SSO_JWKS_URL points at the
+// IdP's JWKS document; keys are cached 10 minutes and selected by kid.
+let jwksCache = { url: null, keys: new Map(), fetchedAt: 0 };
+export async function fetchJwks(url, fetchImpl = fetch) {
+  if (jwksCache.url === url && Date.now() - jwksCache.fetchedAt < 600_000) return jwksCache.keys;
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`jwks ${res.status}`);
+  const doc = await res.json();
+  const keys = new Map();
+  for (const jwk of doc.keys || []) {
+    try { keys.set(jwk.kid || '', createPublicKey({ key: jwk, format: 'jwk' })); } catch { /* skip unusable keys */ }
+  }
+  jwksCache = { url, keys, fetchedAt: Date.now() };
+  return keys;
+}
+
+export function verifyRs256(token, publicKey, { issuer, audience, nowMs = Date.now() } = {}) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return false;
+  const [headerB64, claimsB64, sigB64] = parts;
+  let header, claims;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString());
+    claims = JSON.parse(Buffer.from(claimsB64, 'base64url').toString());
+  } catch { return false; }
+  if (header.alg !== 'RS256' || !publicKey) return false;
+  let ok = false;
+  try { ok = cryptoVerify('SHA256', Buffer.from(`${headerB64}.${claimsB64}`), publicKey, Buffer.from(sigB64, 'base64url')); } catch { return false; }
+  if (!ok) return false;
+  if (!claims.exp || claims.exp * 1000 <= nowMs) return false;
+  if (issuer && claims.iss !== issuer) return false;
+  if (audience && claims.aud !== audience) return false;
+  return true;
+}
+
+export async function ssoKeyFor(token, jwksUrl, fetchImpl = fetch) {
+  const [headerB64] = String(token || '').split('.');
+  let kid = '';
+  try { kid = JSON.parse(Buffer.from(headerB64, 'base64url').toString()).kid || ''; } catch { return null; }
+  const keys = await fetchJwks(jwksUrl, fetchImpl).catch(() => new Map());
+  return keys.get(kid) || keys.values().next().value || null;
+}
+
 export function authStatus() {
+  if (process.env.IRONBEAT_SSO_JWKS_URL) return { required: true, mode: 'sso-jwks-rs256', header: 'Authorization: Bearer <JWT>' };
   if (process.env.IRONBEAT_SSO_SECRET) return { required: true, mode: 'sso-jwt', header: 'Authorization: Bearer <JWT>' };
   const required = Boolean(process.env.IRONBEAT_AUTH_TOKEN);
   return { required, mode: required ? 'gateway-token' : 'open-dev', header: 'Authorization: Bearer <token> or x-ironbeat-gateway-token' };
 }
 
-export function requireGatewayAuth(req) {
+export async function requireGatewayAuth(req) {
   const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (process.env.IRONBEAT_SSO_JWKS_URL) {
+    const key = await ssoKeyFor(bearer, process.env.IRONBEAT_SSO_JWKS_URL);
+    return verifyRs256(bearer, key, {
+      issuer: process.env.IRONBEAT_SSO_ISSUER || undefined,
+      audience: process.env.IRONBEAT_SSO_AUDIENCE || undefined,
+    });
+  }
   if (process.env.IRONBEAT_SSO_SECRET) {
     return verifySsoJwt(bearer, process.env.IRONBEAT_SSO_SECRET, {
       issuer: process.env.IRONBEAT_SSO_ISSUER || undefined,
