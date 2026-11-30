@@ -762,6 +762,29 @@ test('guest agent client parses output and exit marker over TCP', async () => {
   } finally { stub.close(); }
 });
 
+test('supervisor client: create returns guest port and API calls are per-user prefixed', async () => {
+  const { SupervisorClient } = await import('../src/hypervisor.js');
+  const seen = [];
+  const stub = createServer((req, res) => {
+    let raw = ''; req.on('data', c => raw += c);
+    req.on('end', () => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/vms') return res.end(JSON.stringify({ userId: 'alice', guestPort: 19001, status: 'running' }));
+      return res.end('{}');
+    });
+  });
+  await new Promise(r => stub.listen(0, r));
+  try {
+    const sup = new SupervisorClient({ baseUrl: `http://127.0.0.1:${stub.address().port}` });
+    const record = await sup.create('alice');
+    assert.equal(record.guestPort, 19001);
+    const ch = sup.clientFor('alice');
+    await ch.pause();
+    assert.deepEqual(seen, ['POST /vms', 'PUT /vms/alice/api/api/v1/vm.pause']);
+  } finally { stub.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

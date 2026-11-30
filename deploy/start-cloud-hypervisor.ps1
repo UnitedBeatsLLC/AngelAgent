@@ -20,6 +20,8 @@ $installer = (Resolve-Path "$PSScriptRoot\guest\install-ch-services.sh").Path -r
 $installerWsl = wsl -e wslpath -a ($installer -replace '/', '\')
 $vsockRelay = (Resolve-Path "$PSScriptRoot\vsock-relay.py").Path -replace '\\', '/'
 $vsockRelayWsl = wsl -e wslpath -a ($vsockRelay -replace '/', '\')
-wsl -e bash $installerWsl $relayWsl $vsockRelayWsl
+$supervisor = (Resolve-Path "$PSScriptRoot\vm-supervisor.py").Path -replace '\\', '/'
+$supervisorWsl = wsl -e wslpath -a ($supervisor -replace '/', '\')
+wsl -e bash $installerWsl $relayWsl $vsockRelayWsl $supervisorWsl
 $health = Invoke-RestMethod http://127.0.0.1:8088/api/v1/vmm.ping -TimeoutSec 8
 Write-Host "Cloud Hypervisor $($health.version) reachable from Windows at http://127.0.0.1:8088"

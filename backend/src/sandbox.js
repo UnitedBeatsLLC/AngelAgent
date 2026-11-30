@@ -9,7 +9,7 @@
 //     never enable it for untrusted tenants.
 // Snapshots copy the workspace tree; rollback restores it; pause blocks exec.
 import { execFile } from 'node:child_process';
-import { CloudHypervisorClient, vmConfig } from './hypervisor.js';
+import { CloudHypervisorClient, SupervisorClient, vmConfig } from './hypervisor.js';
 import { GuestAgentClient } from './guest-agent.js';
 import { existsSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,7 +42,22 @@ export class SandboxManager {
 
   dirFor(session) { return join(BASE, session.userId, session.id); }
 
+  chFor(session) {
+    return session?.supervisorUserId
+      ? new SupervisorClient().clientFor(session.supervisorUserId)
+      : new CloudHypervisorClient();
+  }
+
   async create(userId) {
+    if (this.driver === 'cloud-hypervisor' && process.env.CH_SUPERVISOR_URL) {
+      // Multi-VM mode: the WSL supervisor spawns a dedicated VMM (own API
+      // socket, vsock relay port, and persistent disk) for this user.
+      const supervisor = new SupervisorClient();
+      const record = await supervisor.create(userId, { cpus: Number(process.env.CH_CPUS || 1), memoryMb: Number(process.env.CH_MEMORY_MB || 512) });
+      const session = { id: randomUUID(), userId, status: 'running', paused: false, snapshots: [], hypervisor: true, supervisorUserId: userId, guestPort: record.guestPort };
+      this.sessions.set(session.id, session);
+      return session;
+    }
     if (this.driver === 'cloud-hypervisor') {
       const ch = new CloudHypervisorClient();
       const config = vmConfig({
@@ -75,11 +90,11 @@ export class SandboxManager {
     if (session.hypervisor) {
       // In-guest exec goes through the guest agent (vsock relay). Without a
       // configured relay the honest answer is that exec is unavailable.
-      if (!process.env.CH_GUEST_AGENT_PORT && !process.env.CH_GUEST_AGENT_HOST) {
+      if (!session.guestPort && !process.env.CH_GUEST_AGENT_PORT && !process.env.CH_GUEST_AGENT_HOST) {
         throw new Error('in-guest exec requires the guest-agent relay (CH_GUEST_AGENT_PORT, see deploy/vsock-relay.py)');
       }
       const command = [...(Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean)), ...args].join(' ');
-      return new GuestAgentClient().exec(command);
+      return new GuestAgentClient(session.guestPort ? { port: session.guestPort } : {}).exec(command);
     }
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const command = Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean);
@@ -97,9 +112,15 @@ export class SandboxManager {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
     if (session.hypervisor) {
-      const ch = new CloudHypervisorClient();
+      const ch = this.chFor(session);
       const name = `snap-${Date.now()}`;
-      await ch.snapshot(`file:///var/lib/ironbeat/snapshots/${session.userId}/${name}`);
+      const destination = session.supervisorUserId
+        ? `file:///home/hyper/vmtest/users/${session.userId}-snaps/${name}`
+        : `file:///var/lib/ironbeat/snapshots/${session.userId}/${name}`;
+      // Cloud Hypervisor snapshots a paused VM; resume afterwards either way.
+      await ch.pause();
+      try { await ch.snapshot(destination); }
+      finally { await ch.resume().catch(() => {}); }
       session.snapshots.push({ name, at: new Date().toISOString() });
       return { name, at: session.snapshots.at(-1).at };
     }
@@ -124,7 +145,7 @@ export class SandboxManager {
   async pause(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
-    if (session.hypervisor) await new CloudHypervisorClient().pause();
+    if (session.hypervisor) await this.chFor(session).pause();
     session.paused = true;
     return { status: 'paused' };
   }
@@ -132,7 +153,9 @@ export class SandboxManager {
   async destroy(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) return { status: 'noop' };
-    if (session.hypervisor) {
+    if (session.supervisorUserId) {
+      await new SupervisorClient().remove(session.supervisorUserId).catch(() => {});
+    } else if (session.hypervisor) {
       const ch = new CloudHypervisorClient();
       await ch.shutdown().catch(() => {});
       await ch.deleteVm().catch(() => {});

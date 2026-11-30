@@ -8,10 +8,36 @@
 // deploy/start-cloud-hypervisor.ps1 brings the API up there.
 import { request as httpRequest } from 'node:http';
 
-export class CloudHypervisorClient {
-  constructor({ baseUrl = process.env.CH_API_URL || 'http://127.0.0.1:8088', socketPath = process.env.CH_API_SOCKET || null } = {}) {
+// Multi-VM mode: deploy/vm-supervisor.py runs one VMM per user inside WSL
+// and proxies each VM's API. This client talks to one user's VM through it.
+export class SupervisorClient {
+  constructor({ baseUrl = process.env.CH_SUPERVISOR_URL || 'http://127.0.0.1:8090' } = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
+  }
+
+  async request(method, path, body = null) {
+    const res = await fetch(this.baseUrl + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`vm-supervisor ${method} ${path} -> ${res.status}: ${data.error || ''}`);
+    return data;
+  }
+
+  create(userId, opts = {}) { return this.request('POST', '/vms', { userId, ...opts }); }
+  list() { return this.request('GET', '/vms'); }
+  remove(userId) { return this.request('DELETE', `/vms/${encodeURIComponent(userId)}`); }
+  clientFor(userId) { return new CloudHypervisorClient({ supervisorUrl: this.baseUrl, userId }); }
+}
+
+export class CloudHypervisorClient {
+  constructor({ baseUrl = process.env.CH_API_URL || 'http://127.0.0.1:8088', socketPath = process.env.CH_API_SOCKET || null, supervisorUrl = null, userId = null } = {}) {
+    this.baseUrl = (supervisorUrl || baseUrl).replace(/\/$/, '');
     this.socketPath = socketPath;
+    this.apiPrefix = supervisorUrl ? `/vms/${encodeURIComponent(userId)}/api` : '';
   }
 
   call(method, path, body = null) {
@@ -20,7 +46,7 @@ export class CloudHypervisorClient {
       const headers = { 'content-type': 'application/json', ...(payload ? { 'content-length': Buffer.byteLength(payload) } : {}) };
       const opts = this.socketPath
         ? { socketPath: this.socketPath, path, method, headers }
-        : { method, headers, ...parseUrl(this.baseUrl + path) };
+        : { method, headers, ...parseUrl(this.baseUrl + this.apiPrefix + path) };
       const req = httpRequest(opts, res => {
         let data = '';
         res.on('data', c => data += c);

@@ -4,8 +4,9 @@
 # these are real unit files enabled for the lingering user manager.
 set -euo pipefail
 
-RELAY_PATH="${1:?usage: install-ch-services.sh /path/to/ch-relay.py [/path/to/vsock-relay.py]}"
+RELAY_PATH="${1:?usage: install-ch-services.sh /path/to/ch-relay.py [/path/to/vsock-relay.py [/path/to/vm-supervisor.py]]}"
 VSOCK_RELAY_PATH="${2:-}"
+SUPERVISOR_PATH="${3:-}"
 UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
 
@@ -57,8 +58,24 @@ WantedBy=default.target
 UNIT
 fi
 
+if [[ -n "$SUPERVISOR_PATH" ]]; then
+cat > "$UNIT_DIR/ironbeat-vm-supervisor.service" <<UNIT
+[Unit]
+Description=IronBeat per-user VM supervisor
+After=ironbeat-ch.service
+
+[Service]
+ExecStart=/usr/bin/python3 $SUPERVISOR_PATH
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+UNIT
+fi
+
 systemctl --user daemon-reload
-systemctl --user enable --now ironbeat-ch.service ironbeat-ch-relay.service ${VSOCK_RELAY_PATH:+ironbeat-vsock-relay.service}
+systemctl --user enable --now ironbeat-ch.service ironbeat-ch-relay.service ${VSOCK_RELAY_PATH:+ironbeat-vsock-relay.service} ${SUPERVISOR_PATH:+ironbeat-vm-supervisor.service}
 sleep 1
 curl -s http://127.0.0.1:8088/api/v1/vmm.ping
 printf '\n'
