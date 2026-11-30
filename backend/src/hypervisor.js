@@ -29,6 +29,7 @@ export class SupervisorClient {
 
   create(userId, opts = {}) { return this.request('POST', '/vms', { userId, ...opts }); }
   list() { return this.request('GET', '/vms'); }
+  restore(userId, snapshot) { return this.request('POST', `/vms/${encodeURIComponent(userId)}/restore`, { snapshot }); }
   remove(userId) { return this.request('DELETE', `/vms/${encodeURIComponent(userId)}`); }
   clientFor(userId) { return new CloudHypervisorClient({ supervisorUrl: this.baseUrl, userId }); }
 }
@@ -70,6 +71,7 @@ export class CloudHypervisorClient {
   shutdown() { return this.call('PUT', '/api/v1/vm.shutdown'); }
   deleteVm() { return this.call('PUT', '/api/v1/vm.delete'); }
   snapshot(destinationUrl) { return this.call('PUT', '/api/v1/vm.snapshot', { destination_url: destinationUrl }); }
+  restore(sourceUrl) { return this.call('PUT', '/api/v1/vm.restore', { source_url: sourceUrl }); }
   info() { return this.call('GET', '/api/v1/vm.info'); }
 }
 

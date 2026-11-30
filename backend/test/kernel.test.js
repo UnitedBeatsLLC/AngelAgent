@@ -781,7 +781,10 @@ test('supervisor client: create returns guest port and API calls are per-user pr
     assert.equal(record.guestPort, 19001);
     const ch = sup.clientFor('alice');
     await ch.pause();
-    assert.deepEqual(seen, ['POST /vms', 'PUT /vms/alice/api/api/v1/vm.pause']);
+    await ch.restore('file:///snaps/s1');
+    const restored = await sup.restore('alice', 'snap-1');
+    assert.equal(restored.userId, undefined); // stub returns {} for non-/vms routes; shape checked via seen paths
+    assert.deepEqual(seen, ['POST /vms', 'PUT /vms/alice/api/api/v1/vm.pause', 'PUT /vms/alice/api/api/v1/vm.restore', 'POST /vms/alice/restore']);
   } finally { stub.close(); }
 });
 

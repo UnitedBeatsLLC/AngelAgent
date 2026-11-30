@@ -19,7 +19,8 @@
 - [x] Windows backend drives WSL Cloud Hypervisor (TCP relay + systemd services); persistent guest disk proven across reboots (v0.23.0)
 - [x] Guest-agent in-guest exec over vsock from the Windows backend (v0.24.0)
 - [x] Multi-VM concurrency: per-user VMM supervisor + disks + snapshots through the IronBeat API (v0.25.0)
-- [ ] Rest: VM snapshot restore/rollback through the API, per-VM Postgres placement inside the VM (docs/SPEC.md)
+- [x] VM snapshot restore/rollback through the API (live RAM-state proof) (v0.26.0)
+- [ ] Rest: per-VM Postgres placement inside the VM (needs a Postgres-capable guest rootfs) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

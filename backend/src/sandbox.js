@@ -121,8 +121,9 @@ export class SandboxManager {
       await ch.pause();
       try { await ch.snapshot(destination); }
       finally { await ch.resume().catch(() => {}); }
-      session.snapshots.push({ name, at: new Date().toISOString() });
-      return { name, at: session.snapshots.at(-1).at };
+      const snap = { name, destination, at: new Date().toISOString() };
+      session.snapshots.push(snap);
+      return snap;
     }
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const name = `snap-${Date.now()}`;
@@ -135,6 +136,23 @@ export class SandboxManager {
   async rollback(sessionId, snapName) {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
+    if (session.hypervisor) {
+      const snap = session.snapshots.find(s => s.name === snapName);
+      if (!snap) throw new Error('snapshot not found');
+      if (session.supervisorUserId) {
+        const result = await new SupervisorClient().restore(session.supervisorUserId, snap.name);
+        session.paused = false;
+        return { status: 'restored', snapshot: snapName, destination: result.destination };
+      }
+      const ch = this.chFor(session);
+      const sourceUrl = snap.destination || `file:///var/lib/ironbeat/snapshots/${session.userId}/${snapName}`;
+      await ch.shutdown().catch(() => {});
+      await ch.deleteVm().catch(() => {});
+      await ch.restore(sourceUrl);
+      await ch.resume();
+      session.paused = false;
+      return { status: 'restored', snapshot: snapName, destination: sourceUrl.replace('file://', '') };
+    }
     const snap = session.snapshots.find(s => s.name === snapName);
     if (!snap || !existsSync(snap.path)) throw new Error('snapshot not found');
     rmSync(this.dirFor(session), { recursive: true, force: true });

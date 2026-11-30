@@ -153,6 +153,35 @@ def create_vm(user_id, cpus=1, memory_mb=512):
         return public_record(record)
 
 
+def restore_vm(user_id, snapshot):
+    record = vms.get(user_id)
+    if not record:
+        return None
+    paths = record["_paths"]
+    destination = snapshot if snapshot.startswith("file://") else os.path.join(paths["snaps"], snapshot)
+    source_url = destination if destination.startswith("file://") else f"file://{destination}"
+    snapshot_dir = source_url[len("file://"):]
+    if not os.path.isdir(snapshot_dir):
+        raise RuntimeError(f"snapshot not found: {snapshot_dir}")
+    # Restore replaces the VM inside the same VMM: shut down and delete the
+    # current VM, restore from the snapshot (which recreates it paused),
+    # then resume it. No vm.create/vm.boot: vm.restore builds the VM from
+    # the snapshot's stored config.json.
+    for method, path in (("PUT", "/api/v1/vm.shutdown"), ("PUT", "/api/v1/vm.delete")):
+        try:
+            unix_http(record["apiSocket"], method, path)
+        except OSError:
+            pass
+    status, body = unix_http(record["apiSocket"], "PUT", "/api/v1/vm.restore", {"source_url": source_url})
+    if status >= 400:
+        raise RuntimeError(f"vm.restore failed: HTTP {status}: {body[:200]!r}")
+    status, body = unix_http(record["apiSocket"], "PUT", "/api/v1/vm.resume")
+    if status >= 400:
+        raise RuntimeError(f"vm.resume failed: HTTP {status}: {body[:200]!r}")
+    record["status"] = "running"
+    return {"restored": snapshot, "destination": snapshot_dir, "userId": user_id}
+
+
 def delete_vm(user_id):
     with lock:
         record = vms.pop(user_id, None)
@@ -202,6 +231,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(404, {"error": "not found"})
 
     def do_POST(self):
+        parts = self.path.strip("/").split("/")
+        if len(parts) == 3 and parts[0] == "vms" and parts[2] == "restore":
+            try:
+                body = self._body() or {}
+                result = restore_vm(parts[1], str(body.get("snapshot") or ""))
+                return self._json(200 if result else 404, result or {"error": "vm not found"})
+            except Exception as exc:
+                return self._json(500, {"error": str(exc)})
         if self.path == "/vms":
             try:
                 body = self._body() or {}
