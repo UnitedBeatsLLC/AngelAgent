@@ -1,5 +1,7 @@
 # Version
 
+**0.12.0** — 2026-11-26. UI coverage pass: every backend surface now has a PWA control — objectives (create/list/run), memory search (scored hybrid hits), kernel MCP tools in System view, subagent spawn + transcript link, flow-rule JSON editing (with shown-to-employees gate), scoped manifest preview. Plus DEPLOY.md (real run/provider/component instructions). Tests still 39/39 (frontend verified live-served).
+
 **0.11.0** — 2026-11-26. Web Push notifications: zero-dependency RFC 8291 payload encryption + VAPID (RFC 8292) in `backend/src/push.js`, subscription registry, approval requests push to subscribed clients automatically, service-worker push/click handlers, System-view enable/test controls. Proven by a decrypt-round-trip test (real EC keys, AES-GCM) and live API smoke. Tests: 39. Scheduled by the hourly autonomous loop (cron b44e9285).
 
 **0.10.0** — 2026-11-26. Secure agent-to-agent messaging (docs/MESSAGING.md): Ed25519 agent identities + public-key discovery registry (platform/machine/role/capabilities, heartbeat staleness), signed envelopes with replay/timestamp rejection, main coordinator channel + group channels, hierarchical observation (coordinators observe descendants only), HyperNexus session-bus bridge transport, PWA Messages view with browser-held private keys. Live-verified end-to-end including a bridged copy landing in the kernel leader's bus inbox. Tests: 38.

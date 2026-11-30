@@ -34,6 +34,8 @@
       <button type="submit">Send</button>
     </form>
     <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval (Approvals tab)"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
+    <button id="subagentBtn" type="button" title="Spawn a subagent on the text in the message box; it works in its own session and reports back here">Spawn subagent on draft</button>
+    <span id="subagentOut"></span>
     <div id="demoTools">
       <span>Demo tool attempts:</span>
       <button data-tool="message.send">Attempt external send (needs approval)</button>
@@ -45,6 +47,15 @@
       <button type="button" id="heartbeatBtn" title="Run due scheduled tasks now (backend /api/heartbeat)">Run heartbeat</button>
       <span id="heartbeatOut"></span></form>
     <ul id="tasks"></ul>
+    <h3 title="Objectives are scheduled goals an objective worker runs on its own (backend /api/objectives)">Objectives (scheduled goals)</h3>
+    <form id="objectiveForm">
+      <input id="objTitle" placeholder="Objective title" required>
+      <input id="objPrompt" placeholder="What should the worker do each run?" size="36" required>
+      <input id="objEvery" type="number" min="1" placeholder="Every (min)" title="Repeat interval in minutes">
+      <button>Add objective</button>
+      <button type="button" id="objRunBtn" title="Run all due objectives now">Run due objectives</button>
+    </form>
+    <ul id="objectives"></ul>
   </section>
   <section id="view-memory" class="view hidden">
     <h2 title="L2 facts are shared memory scoped per tenant and role">Shared memory (L2)</h2>
@@ -55,6 +66,11 @@
       <button>Add fact</button>
     </form>
     <ul id="facts"></ul>
+    <form id="memSearchForm">
+      <input id="memQuery" placeholder="Search memory (hybrid keyword + vector)" size="40" required>
+      <button>Search memory</button>
+    </form>
+    <ul id="memResults"></ul>
   </section>
   <section id="view-approvals" class="view hidden">
     <ul id="approvals"></ul>
@@ -86,6 +102,16 @@
     <div><button id="wsSave" type="button">Save file</button> <span id="wsStatus"></span></div>
     <h3 title="Per-topic information-flow rules: employees can see exactly what is protected and what is visible">Information-flow rules (employee-visible)</h3>
     <ul id="flowRules"></ul>
+    <details><summary>Edit flow rules (JSON)</summary>
+      <textarea id="flowEditor" rows="6" cols="70"></textarea>
+      <label><input type="checkbox" id="flowNotify"> These changes have been shown to employees</label>
+      <button id="flowSave" type="button">Save flow rules</button> <span id="flowStatus"></span>
+    </details>
+    <details><summary>Scoped skills/tools manifest</summary>
+      <input id="manifestScope" placeholder="scope (e.g. owner)" size="16">
+      <button id="manifestBtn" type="button">Preview for scope</button>
+      <pre id="manifestOut"></pre>
+    </details>
     <h3 title="When the HyperNexus gateway enforces auth, paste its token here (stored only in this browser)">Gateway token</h3>
     <input id="gwToken" placeholder="gateway token (optional)" size="30"> <button id="gwSave" type="button">Save token</button>
     <h3 title="Connectors carry a vault reference name only - never secret values">Connectors</h3>

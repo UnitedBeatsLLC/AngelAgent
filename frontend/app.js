@@ -52,12 +52,13 @@ async function refreshApprovals() {
 async function loadSystem() {
   const el = $('#systemStatus');
   try {
-    const [health, kernel, sandbox, prompt, tools, meter] = await Promise.all([
-      api('/api/health'), api('/api/kernel'), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
+    const [health, kernel, kernelTools, sandbox, prompt, tools, meter] = await Promise.all([
+      api('/api/health'), api('/api/kernel'), api('/api/kernel/tools').catch(() => ({ tools: [] })), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
     ]);
     const rows = [
       ['Service', `${health.service} v${health.version} - ok: ${health.ok}`],
       ['TormentNexus kernel', kernel.ok ? `${esc(kernel.service)} v${esc(kernel.version || '?')} at ${esc(kernel.baseUrl)}` : `unavailable at ${esc(kernel.baseUrl)} (${esc(kernel.error || 'down')}) - chat falls back to mock`],
+      ['Kernel MCP tools', kernelTools.tools?.length ? `${kernelTools.tools.length} available (e.g. ${kernelTools.tools.slice(0, 5).map(t => esc(t.name)).join(', ')})` : 'none listed'],
       ['Sandbox VM', sandbox.available ? 'available' : `disabled (${esc(sandbox.tech || 'undecided')}) - ${esc(sandbox.reason || '')}`],
       ['Sandbox contract', (sandbox.contract || []).join(', ')],
       ['Prompt stack', `v${prompt.version}: ` + prompt.layers.map(l => esc(l.name)).join(' -> ')],
@@ -67,6 +68,37 @@ async function loadSystem() {
     el.innerHTML = '<ul>' + rows.map(r => `<li><strong>${r[0]}:</strong> ${r[1]}</li>`).join('') + '</ul>';
   } catch (e) { el.textContent = 'System status unavailable: ' + e.message; }
 }
+
+async function loadObjectives() {
+  const list = await api('/api/objectives');
+  $('#objectives').innerHTML = list.map(o => `<li>[${esc(o.status)}] <strong>${esc(o.title)}</strong> - ${esc(o.objectivePrompt)}${o.lastResult ? '<br>last: ' + esc(String(o.lastResult).slice(0, 140)) : ''}${o.nextRunAt ? '<br>next ' + esc(o.nextRunAt) : ''}</li>`).join('') || '<li>No objectives.</li>';
+}
+$('#objectiveForm').onsubmit = async e => {
+  e.preventDefault();
+  const mins = Number($('#objEvery').value);
+  await api('/api/objectives', { method: 'POST', body: JSON.stringify({ title: $('#objTitle').value, prompt: $('#objPrompt').value, ...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}) }) });
+  $('#objTitle').value = ''; $('#objPrompt').value = ''; $('#objEvery').value = '';
+  loadObjectives();
+};
+$('#objRunBtn').onclick = async () => {
+  const out = await api('/api/objectives/run', { method: 'POST', body: '{}' });
+  alert(`Objectives ran: ${out.ran.length}`);
+  loadObjectives();
+};
+$('#memSearchForm').onsubmit = async e => {
+  e.preventDefault();
+  const hits = await api('/api/memory/search?q=' + encodeURIComponent($('#memQuery').value));
+  $('#memResults').innerHTML = hits.map(f => `<li><strong>${esc(f.key)}</strong> (score ${f.score}): ${esc(typeof f.value === 'string' ? f.value : JSON.stringify(f.value))}</li>`).join('') || '<li>No matches.</li>';
+};
+$('#subagentBtn').onclick = async () => {
+  const task = $('#input').value.trim();
+  if (!task) return alert('Type the subagent task in the message box first.');
+  if (!currentSession) await newChat();
+  $('#subagentOut').textContent = 'subagent running...';
+  const out = await api(`/api/sessions/${currentSession}/subagents`, { method: 'POST', body: JSON.stringify({ task }) });
+  $('#subagentOut').innerHTML = `subagent ${out.status}: <a href="/api/sessions/${out.subagent.id}/transcript" target="_blank">transcript</a>`;
+  await selectSession(currentSession);
+};
 
 async function loadTasks() {
   const list = await api('/api/tasks');
@@ -203,6 +235,7 @@ async function loadConfig() {
   });
   const flow = await api('/api/flow-rules');
   $('#flowRules').innerHTML = flow.rules.map(r => `<li><strong>${esc(r.topic)}</strong> [${esc(r.visibility)}] - ${esc(r.description)}</li>`).join('');
+  $('#flowEditor').value = JSON.stringify(flow.rules, null, 2);
   $('#gwToken').value = localStorage.getItem('ironbeat-gateway-token') || '';
   const conns = await api('/api/connectors');
   $('#connectors').innerHTML = conns.map(c => `<li><strong>${esc(c.name)}</strong> ${esc(c.url)} ${c.credentialsRef ? '[' + esc(c.credentialsRef) + ']' : ''} ${c.lastProbe ? 'probe ok=' + c.lastProbe.ok : ''} <button type="button" data-probe="${esc(c.name)}">Test</button></li>`).join('') || '<li>No connectors.</li>';
@@ -211,6 +244,19 @@ async function loadConfig() {
     loadConfig();
   });
 }
+$('#flowSave').onclick = async () => {
+  try {
+    const rules = JSON.parse($('#flowEditor').value);
+    await api('/api/flow-rules', { method: 'PUT', body: JSON.stringify({ rules, notifyEmployees: $('#flowNotify').checked }) });
+    $('#flowStatus').textContent = 'saved';
+    loadConfig();
+  } catch (err) { $('#flowStatus').textContent = err.message; }
+};
+$('#manifestBtn').onclick = async () => {
+  const scope = $('#manifestScope').value.trim() || 'owner';
+  const out = await api('/api/workspace/manifest?scope=' + encodeURIComponent(scope));
+  $('#manifestOut').textContent = JSON.stringify(out, null, 2);
+};
 $('#gwSave').onclick = () => {
   const v = $('#gwToken').value.trim();
   if (v) localStorage.setItem('ironbeat-gateway-token', v); else localStorage.removeItem('ironbeat-gateway-token');
@@ -286,7 +332,7 @@ $('#msgForm').onsubmit = async e => {
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + b.dataset.view));
-  if (b.dataset.view === 'tasks') loadTasks();
+  if (b.dataset.view === 'tasks') { loadTasks(); loadObjectives(); }
   if (b.dataset.view === 'approvals') refreshApprovals();
   if (b.dataset.view === 'memory') loadMemory();
   if (b.dataset.view === 'system') loadSystem();
