@@ -1,6 +1,6 @@
 {
   "name": "ironbeat-backend",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "type": "module",
   "description": "IronBeat agentic platform backend: tenant service, agent runtime, model gateway, prompt stack, approvals, memory, sandbox interface.",

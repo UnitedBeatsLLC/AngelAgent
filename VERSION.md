@@ -1,5 +1,7 @@
 # Version
 
+**0.25.0** — 2026-11-30. MULTI-VM: `deploy/vm-supervisor.py` runs one Cloud Hypervisor process per user in WSL (own API/vsock sockets, serial log, persistent ext4 disk), proxies each VM's API, and allocates per-VM guest-agent ports; the Windows SandboxManager (`CH_SUPERVISOR_URL`) creates concurrent per-user VMs, execs in each, snapshots (pause -> snapshot -> resume), and destroys them — all verified live with two concurrent guests. Three supervisor proxy bugs found and fixed on the way (keep-alive reads, doubled /api path, empty-body forwarding). Tests: 51.
+
 **0.24.0** — 2026-11-30. IN-GUEST EXEC LIVE: a static C vsock guest agent (`deploy/guest/guest-agent.c`, port 1025) ships in an agent initramfs; Cloud Hypervisor's vsock device + a WSL TCP relay (`deploy/vsock-relay.py`, :8089) + Node `GuestAgentClient` let the Windows SandboxManager run shell commands inside the real VM — verified live (`INSIDE_VM 6.12.8+`, arithmetic in-guest), then destroy. Tests: 50.
 
 **0.23.1** — 2026-11-30. VM service persistence follow-up: real systemd user unit files replace transient units, and the MCP server now reads its version from VERSION.md instead of a stale hard-coded string. Note: WSL localhost forwarding can sleep between WSL invocations, so run `deploy/start-cloud-hypervisor.ps1` (or keep a WSL session open) before driving VMs from Windows.

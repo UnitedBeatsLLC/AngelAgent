@@ -18,7 +18,8 @@
 - [x] Actual guest boot verified (WSL kvm group via root, PVH kernel + initramfs, API lifecycle) (v0.22.0)
 - [x] Windows backend drives WSL Cloud Hypervisor (TCP relay + systemd services); persistent guest disk proven across reboots (v0.23.0)
 - [x] Guest-agent in-guest exec over vsock from the Windows backend (v0.24.0)
-- [ ] Rest: per-user disk provisioning/snapshots through the IronBeat API, per-VM Postgres placement inside the VM, multi-VM concurrency (one VMM process per user) (docs/SPEC.md)
+- [x] Multi-VM concurrency: per-user VMM supervisor + disks + snapshots through the IronBeat API (v0.25.0)
+- [ ] Rest: VM snapshot restore/rollback through the API, per-VM Postgres placement inside the VM (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat
