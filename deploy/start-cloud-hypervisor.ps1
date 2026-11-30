@@ -16,7 +16,8 @@ $ErrorActionPreference = 'Stop'
 $relay = (Resolve-Path "$PSScriptRoot\ch-relay.py").Path -replace '\\', '/'
 $relayWsl = wsl -e wslpath -a ($relay -replace '/', '\')
 wsl -e bash -lc 'test -x ~/vmtest/cloud-hypervisor || { mkdir -p ~/vmtest && curl -sL -o ~/vmtest/cloud-hypervisor https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v50.0/cloud-hypervisor-static && chmod +x ~/vmtest/cloud-hypervisor; }; ~/vmtest/cloud-hypervisor --version'
-wsl -e bash -lc 'rm -f ~/vmtest/ch-api.sock; systemctl --user stop ironbeat-ch ironbeat-ch-relay 2>/dev/null || true; systemd-run --user --unit=ironbeat-ch /home/hyper/vmtest/cloud-hypervisor --api-socket /home/hyper/vmtest/ch-api.sock; sleep 2; curl -s --unix-socket ~/vmtest/ch-api.sock http://localhost/api/v1/vmm.ping'
-wsl -e bash -lc "systemd-run --user --unit=ironbeat-ch-relay --setenv=CH_API_SOCKET=/home/hyper/vmtest/ch-api.sock /usr/bin/python3 $relayWsl; sleep 1; curl -s http://127.0.0.1:8088/api/v1/vmm.ping"
+$installer = (Resolve-Path "$PSScriptRoot\guest\install-ch-services.sh").Path -replace '\\', '/'
+$installerWsl = wsl -e wslpath -a ($installer -replace '/', '\')
+wsl -e bash $installerWsl $relayWsl
 $health = Invoke-RestMethod http://127.0.0.1:8088/api/v1/vmm.ping -TimeoutSec 8
 Write-Host "Cloud Hypervisor $($health.version) reachable from Windows at http://127.0.0.1:8088"
