@@ -651,6 +651,26 @@ test('council: parallel model answers reconcile into one synthesis', async () =>
   } finally { server.close(); }
 });
 
+test('spaces: publish, serve with sandbox CSP, list without html, delete', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const created = await (await fetch(b + '/api/spaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Hello', html: '<h1>hi space</h1>' }) })).json();
+    assert.ok(created.url.startsWith('/spaces/'));
+    const served = await fetch(b + created.url);
+    assert.match(served.headers.get('content-type'), /text\/html/);
+    assert.match(served.headers.get('content-security-policy'), /sandbox/);
+    assert.match(await served.text(), /hi space/);
+    const list = await (await fetch(b + '/api/spaces')).json();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].html, undefined);
+    const del = await fetch(b + '/api/spaces/' + created.id, { method: 'DELETE' });
+    assert.equal(del.status, 200);
+    assert.equal((await fetch(b + created.url)).status, 404);
+  } finally { server.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

@@ -87,3 +87,7 @@ Probed the kernel contract before building: `/api/config/auth-providers` returns
 
 Implemented the parity-matrix council gap: `AgentRuntime.council` resolves model ids (explicit list, else the kernel's first 3 non-namespaced models from `/v1/models`), calls each in parallel via kernel clients, keeps per-model answers/errors/usage, and reconciles with a gateway synthesis call (single-survivor answers pass through). `POST /api/council` (prompt required 400, optional sessionId persistence, audited). PWA: "Ask council on draft" renders each model answer and the synthesis. Live proof against the real kernel with muse-spark-1.3 + muse-wonder-1.0: both answered, synthesis combined them. Tests 45/45 (stub-kernel council incl. usage accounting).
 
+## 2026-11-30 - v0.18.0 Spaces
+
+Implemented the Muse-reference "spaces" surface: tenants/agents publish small web apps (`POST /api/spaces`, name + HTML capped at 200k, audited), served publicly at `/spaces/{id}` with `Content-Security-Policy: sandbox allow-scripts` plus the standard security headers; list returns metadata only (no HTML bodies); delete supported. PWA System view has publish/list/delete UI. On the locked full-VM architecture these will be served from the user's VM ingress instead; the API and isolation header carry over. Tests 46/46 incl. serve/CSP/delete-404.
+

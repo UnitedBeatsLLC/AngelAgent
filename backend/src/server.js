@@ -297,6 +297,26 @@ const server = createServer(async (req, res) => {
       } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
       return res.end();
     }
+    // Spaces (SPEC reference architecture): tenant-published mini web apps.
+    // Served HTML is isolated with a sandbox CSP; publishing is tenant-scoped.
+    if (p === '/api/spaces' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listSpaces(t.id).map(({ html, ...s }) => ({ ...s, bytes: html.length }))); }
+    if (p === '/api/spaces' && req.method === 'POST') {
+      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+      if (!b.name || !b.html) return json(res, 400, { error: 'name and html required' });
+      if (String(b.html).length > 200_000) return json(res, 413, { error: 'space html too large (max 200k)' });
+      const s = store.putSpace({ id: store.id(), tenantId: t.id, name: String(b.name), html: String(b.html), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      store.audit(t.id, 'api', 'space.published', { spaceId: s.id, name: s.name });
+      return json(res, 201, { id: s.id, name: s.name, url: `/spaces/${s.id}` });
+    }
+    const spaceDel = p.match(/^\/api\/spaces\/([\w-]+)$/);
+    if (spaceDel && req.method === 'DELETE') return store.deleteSpace(spaceDel[1]) ? json(res, 200, { deleted: spaceDel[1] }) : json(res, 404, { error: 'space not found' });
+    const spaceServe = p.match(/^\/spaces\/([\w-]+)$/);
+    if (spaceServe && req.method === 'GET') {
+      const s = store.getSpace(spaceServe[1]);
+      if (!s) return json(res, 404, { error: 'space not found' });
+      res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': 'sandbox allow-scripts', ...SECURITY_HEADERS });
+      return res.end(s.html);
+    }
     if (p === '/api/council' && req.method === 'POST') {
       const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
       if (!t) return json(res, 404, { error: 'tenant not found' });

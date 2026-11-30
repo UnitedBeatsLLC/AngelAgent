@@ -394,12 +394,24 @@ document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'tasks') { loadTasks(); loadObjectives(); }
   if (b.dataset.view === 'approvals') refreshApprovals();
   if (b.dataset.view === 'memory') loadMemory();
-  if (b.dataset.view === 'system') loadSystem();
+  if (b.dataset.view === 'system') { loadSystem(); loadSpaces(); }
   if (b.dataset.view === 'config') loadConfig();
   if (b.dataset.view === 'messages') loadMessages();
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+async function loadSpaces() {
+  const list = await api('/api/spaces');
+  $('#spaceList').innerHTML = list.map(s => `<li><a href="/spaces/${s.id}" target="_blank">${esc(s.name)}</a> (${s.bytes} bytes) <button type="button" data-delspace="${s.id}">Delete</button></li>`).join('') || '<li>No spaces published.</li>';
+  document.querySelectorAll('[data-delspace]').forEach(btn => btn.onclick = async () => { await api('/api/spaces/' + btn.dataset.delspace, { method: 'DELETE' }); loadSpaces(); });
+}
+$('#spaceForm').onsubmit = async e => {
+  e.preventDefault();
+  await api('/api/spaces', { method: 'POST', body: JSON.stringify({ name: $('#spaceName').value, html: $('#spaceHtml').value || '<h1>Untitled space</h1>' }) });
+  $('#spaceName').value = ''; $('#spaceHtml').value = '';
+  loadSpaces();
+};
 
 function urlB64ToUint8(base64) {
   const raw = atob(base64.replace(/-/g, '+').replace(/_/g, '/').padEnd(base64.length + (4 - base64.length % 4) % 4, '='));

@@ -143,6 +143,13 @@
   <section id="view-system" class="view hidden">
     <h2 title="Read-only status from the IronBeat backend API">Backend stack</h2>
     <div id="systemStatus">Loading...</div>
+    <h3 title="Spaces are small web apps published by the tenant/agent and served by IronBeat at /spaces/<id>">Spaces (published web apps)</h3>
+    <form id="spaceForm">
+      <input id="spaceName" placeholder="Space name" required>
+      <button>Publish space</button>
+    </form>
+    <textarea id="spaceHtml" rows="4" cols="70" placeholder="<h1>Hello from my space</h1>"></textarea>
+    <ul id="spaceList"></ul>
     <h3 title="Owner-console aggregates (the aicrm consumer surface: counts and usage, never chat content)">Owner aggregates</h3>
     <div id="aggregates">Loading...</div>
     <h3 title="Web Push: approval requests interrupt you even when the app is closed">Notifications</h3>

@@ -8,7 +8,7 @@ const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
-  settings: {}, pushSubs: [],
+  settings: {}, pushSubs: [], spaces: {},
 });
 
 export class Store {
@@ -132,6 +132,12 @@ export class Store {
       .filter(c => c.sessionId === sessionId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+
+  // ---- spaces: small web apps the agent/tenant publishes, served at /spaces/:id ----
+  putSpace(s) { this.db.spaces[s.id] = s; this.save(); return s; }
+  getSpace(id) { return this.db.spaces[id] || null; }
+  listSpaces(tenantId) { return Object.values(this.db.spaces).filter(s => s.tenantId === tenantId); }
+  deleteSpace(id) { if (!this.db.spaces[id]) return false; delete this.db.spaces[id]; this.save(); return true; }
 
   // ---- settings + push subscriptions ----
   getSetting(key) { return this.db.settings[key] ?? null; }
