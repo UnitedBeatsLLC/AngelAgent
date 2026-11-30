@@ -7,6 +7,7 @@
 // Run: node backend/mcp-server.js
 import { createInterface } from 'node:readline';
 import { Store } from './src/store.js';
+import { VERSION } from './src/version.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,8 +50,7 @@ rl.on('line', line => {
   try { msg = JSON.parse(line); } catch { return; }
   const { id, method, params } = msg;
   try {
-    // serverInfo.version: keep in step with VERSION.md
-    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ironbeat', version: '0.14.0' } } });
+    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ironbeat', version: VERSION } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     if (method === 'tools/call') {

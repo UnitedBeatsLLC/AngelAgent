@@ -17,9 +17,10 @@ export class CloudHypervisorClient {
   call(method, path, body = null) {
     return new Promise((resolve, reject) => {
       const payload = body ? JSON.stringify(body) : null;
+      const headers = { 'content-type': 'application/json', ...(payload ? { 'content-length': Buffer.byteLength(payload) } : {}) };
       const opts = this.socketPath
-        ? { socketPath: this.socketPath, path, method, headers: { 'content-type': 'application/json' } }
-        : { method, headers: { 'content-type': 'application/json' }, ...parseUrl(this.baseUrl + path) };
+        ? { socketPath: this.socketPath, path, method, headers }
+        : { method, headers, ...parseUrl(this.baseUrl + path) };
       const req = httpRequest(opts, res => {
         let data = '';
         res.on('data', c => data += c);
@@ -53,13 +54,15 @@ function parseUrl(url) {
 
 // Build the vm.create payload for one IronBeat user VM: identityless boot
 // from the shared kernel/initramfs plus the user's persistent disk image.
-export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2, memoryMb = 2048, cmdline = 'console=ttyS0 reboot=t panic=1' }) {
+export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2, memoryMb = 2048, cmdline = 'console=ttyS0 reboot=t panic=1', serialPath = null }) {
   return {
     cpus: { boot_vcpus: cpus, max_vcpus: cpus },
     memory: { size: memoryMb * 1024 * 1024, shared: false },
     payload: { kernel: kernelPath, ...(initramfsPath ? { initramfs: initramfsPath } : {}), cmdline },
     disks: diskPath ? [{ path: diskPath, readonly: false }] : [],
-    serial: { mode: 'Tty' },
+    // File serial output lets the host verify guest boot markers; interactive
+    // terminal access still belongs to the VM host tooling.
+    serial: serialPath ? { mode: 'File', file: serialPath } : { mode: 'Tty' },
     console: { mode: 'Off' },
     net: [],
   };

@@ -51,6 +51,7 @@ export class SandboxManager {
         diskPath: process.env.CH_DISK_TEMPLATE ? process.env.CH_DISK_TEMPLATE.replace('{userId}', userId) : null,
         cpus: Number(process.env.CH_CPUS || 2),
         memoryMb: Number(process.env.CH_MEMORY_MB || 2048),
+        serialPath: process.env.CH_SERIAL_TEMPLATE ? process.env.CH_SERIAL_TEMPLATE.replace('{userId}', userId) : null,
       });
       await ch.createVm(config);
       await ch.boot();

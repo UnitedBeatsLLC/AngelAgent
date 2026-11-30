@@ -1,5 +1,7 @@
 # Version
 
+**0.23.0** — 2026-11-30. Windows-to-WSL VM bridge + persistent guest disk: a TCP relay exposes Cloud Hypervisor to the Windows backend (systemd user services + linger), IronBeat's SandboxManager created/booted/destroyed a real VM from Windows, the HTTP client now sends Content-Length for Cloud Hypervisor's parser, serial logs can be written to per-user files, and the packaged guest builder proves ext4 persistence across reboots (counter 3 → 4 in the latest run). Tests: 49.
+
 **0.22.0** — 2026-11-30. REAL GUEST BOOT VERIFIED: WSL root granted the kvm group (no password needed), a PVH kernel (kernel/linux ch-6.12.8 release) + fixed busybox initramfs boots under Cloud Hypervisor v50 in WSL2 — guest init prints `IRONBEAT_VM_BOOT_OK` on the serial log, and the full API lifecycle (create/boot/info/shutdown/delete) works. Hypervisor client corrected to the real `/api/v1/vmm.ping` endpoint. Tests: 49.
 
 **0.21.0** — 2026-11-30. Cloud Hypervisor sandbox driver (`backend/src/hypervisor.js` lifecycle client + `vmConfig`, `IRONBEAT_SANDBOX_DRIVER=cloud-hypervisor`): create/boot/pause/snapshot/destroy through the CH REST API; in-guest exec honestly requires a guest agent/sshd. WSL2 on this host has /dev/kvm and CH v50 runs; a busybox guest kernel+initramfs builds, but the actual boot is blocked on WSL kvm-group permission (one-time `sudo usermod -aG kvm $USER` + WSL restart — see deploy script). Tests: 49.
