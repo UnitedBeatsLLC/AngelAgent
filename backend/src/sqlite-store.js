@@ -15,7 +15,7 @@ export class SqliteStore extends Store {
     this.sqlite.exec('CREATE TABLE IF NOT EXISTS ironbeat_db (key TEXT PRIMARY KEY, value TEXT)');
     const row = this.sqlite.prepare('SELECT value FROM ironbeat_db WHERE key = ?').get('db');
     if (row?.value) {
-      try { this.db = { tenants: {}, sessions: {}, messages: {}, tasks: {}, approvals: {}, facts: {}, audit: [], checkpoints: {}, ...JSON.parse(row.value) }; }
+      try { this.db = { tenants: {}, sessions: {}, messages: {}, tasks: {}, approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {}, agents: {}, channels: {}, secureMessages: [], nonces: {}, ...JSON.parse(row.value) }; }
       catch { /* keep the empty db from super */ }
     }
   }

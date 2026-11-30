@@ -18,6 +18,7 @@
     <button data-view="memory" class="nav" title="Shared L2 memory facts for this tenant and role (backend /api/memory)">Memory</button>
     <button data-view="system" class="nav" title="Backend stack status: sandbox VM, prompt layers, tools, model metering">System</button>
     <button data-view="config" class="nav" title="Workspace config files, scoped skills manifest, and connector registry">Config</button>
+    <button data-view="messages" class="nav" title="Secure agent-to-agent messaging: registry, coordinator channel, group chats (signed)">Messages</button>
   </nav>
 </header>
 <main>
@@ -57,6 +58,26 @@
   </section>
   <section id="view-approvals" class="view hidden">
     <ul id="approvals"></ul>
+  </section>
+  <section id="view-messages" class="view hidden">
+    <h2 title="Agents register a public key; messages are Ed25519-signed envelopes verified server-side">Secure agent messaging</h2>
+    <form id="agentForm">
+      <input id="agentId" placeholder="agent id (e.g. phone-1)" required>
+      <input id="agentPlatform" placeholder="platform (web/phone/kernel)" size="20">
+      <button>Register this device (generates key)</button>
+    </form>
+    <div id="agentMe"></div>
+    <h3>Registry (discovery)</h3>
+    <ul id="agentList"></ul>
+    <h3>Channels</h3>
+    <button id="coordBtn" type="button">Ensure main coordinator channel</button>
+    <ul id="channelList"></ul>
+    <form id="msgForm">
+      <input id="msgChannel" placeholder="channel id (or agent id with DM: prefix)" size="34" required>
+      <input id="msgBody" placeholder="message" size="40" required>
+      <button>Send signed</button>
+    </form>
+    <ul id="msgInbox"></ul>
   </section>
   <section id="view-config" class="view hidden">
     <h2 title="Per-tenant workspace config files (backend /api/workspace)">Workspace config</h2>

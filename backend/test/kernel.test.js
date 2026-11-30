@@ -425,6 +425,52 @@ test('gateway auth: open by default, token required when configured', async () =
   } finally { server.close(); }
 });
 
+test('secure messaging: signed direct + group, replay/tamper rejected, hierarchy observation', async () => {
+  const { MessagingService, generateIdentity, signEnvelope } = await import('../src/messaging.js');
+  const { Store } = await import('../src/store.js');
+  const store = new Store(null);
+  const svc = new MessagingService(store);
+  const coord = generateIdentity(), w1 = generateIdentity(), w2 = generateIdentity(), outsider = generateIdentity();
+  svc.registerAgent({ id: 'coord', role: 'coordinator', platform: 'kernel', publicKeyPem: coord.publicKeyPem });
+  svc.registerAgent({ id: 'w1', role: 'worker', platform: 'web', coordinatorId: 'coord', capabilities: ['chat'], publicKeyPem: w1.publicKeyPem, machine: 'PINK' });
+  svc.registerAgent({ id: 'w2', role: 'worker', platform: 'phone', coordinatorId: 'w1', publicKeyPem: w2.publicKeyPem });
+  svc.registerAgent({ id: 'outsider', role: 'worker', platform: 'web', publicKeyPem: outsider.publicKeyPem });
+  // discovery
+  assert.equal(svc.discover({ capability: 'chat' })[0].id, 'w1');
+  assert.equal(svc.discover({ platform: 'phone' })[0].id, 'w2');
+  // registry never carries private keys
+  assert.equal(JSON.stringify(store.listAgents()).includes('PRIVATE KEY'), false);
+  const now = Date.now();
+  const signFor = (priv, env) => signEnvelope(priv, env);
+  // direct signed message w1 -> w2
+  const env1 = { sender: 'w1', to: 'w2', channelId: '', ts: now, nonce: 'n1', body: 'hello w2' };
+  const msg = svc.send({ ...env1, signature: signFor(w1.privateKeyPem, env1) });
+  assert.equal(msg.recipients[0], 'w2');
+  // replay
+  assert.throws(() => svc.send({ ...env1, signature: signFor(w1.privateKeyPem, env1) }), /replayed/);
+  // tampered body
+  const env2 = { sender: 'w1', to: 'w2', channelId: '', ts: now, nonce: 'n2', body: 'tampered' };
+  assert.throws(() => svc.send({ ...env2, body: 'changed', signature: signFor(w1.privateKeyPem, env2) }), /signature/);
+  // unregistered sender
+  assert.throws(() => svc.send({ sender: 'ghost', to: 'w2', ts: now, nonce: 'n3', body: 'boo', signature: 'x' }), /not registered/);
+  // coordinator channel + group chat
+  const main = svc.ensureCoordinatorChannel('coord');
+  assert.equal(svc.ensureCoordinatorChannel('coord').id, main.id);
+  const group = svc.createChannel({ name: 'team', members: ['w1', 'w2'], createdBy: 'coord' });
+  const env3 = { sender: 'w2', to: '', channelId: group.id, ts: now, nonce: 'n4', body: 'group hi' };
+  svc.send({ ...env3, signature: signFor(w2.privateKeyPem, env3) });
+  // hierarchy: coord observes w2's group (coord -> w1 -> w2 chain), outsider cannot
+  assert.equal(svc.channelHistory('coord', group.id).length, 1);
+  assert.throws(() => svc.channelHistory('outsider', group.id), /not a member/);
+  // coordinator inbox with observation sees the group msg; w1 inbox sees it as member
+  assert.ok(svc.inbox('coord', { observe: true }).some(m => m.body === 'group hi'));
+  assert.ok(svc.inbox('w1').some(m => m.body === 'group hi'));
+  assert.ok(!svc.inbox('outsider', { observe: true }).some(m => m.body === 'group hi'));
+  // stale timestamp rejected
+  const envOld = { sender: 'w1', to: 'w2', channelId: '', ts: now - 10 * 60 * 1000, nonce: 'n5', body: 'old' };
+  assert.throws(() => svc.send({ ...envOld, signature: signFor(w1.privateKeyPem, envOld) }), /timestamp/);
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

@@ -230,6 +230,59 @@ $('#connForm').onsubmit = async e => {
   } catch (err) { alert(err.message); }
 };
 
+// Secure messaging: this browser holds its own Ed25519 private key
+// (localStorage, never sent anywhere); the server only has the public key.
+function pemToDer(pem) {
+  const b64 = pem.replace(/-----BEGIN [^-]+-----/, '').replace(/-----END [^-]+-----/, '').replace(/\s+/g, '');
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+}
+async function signLocal(envelope) {
+  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  if (!me) throw new Error('register this device first');
+  const key = await crypto.subtle.importKey('pkcs8', pemToDer(me.privateKeyPem), { name: 'Ed25519' }, false, ['sign']);
+  const canonical = [envelope.sender, envelope.to, envelope.channelId, envelope.ts, envelope.nonce, envelope.body].join('|');
+  const sig = await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(canonical));
+  return btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+async function loadMessages() {
+  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  $('#agentMe').textContent = me ? `This device: ${me.agent.id} (${me.agent.platform})` : 'This device is not registered yet.';
+  const agents = await api('/api/agents');
+  $('#agentList').innerHTML = agents.map(a => `<li><strong>${esc(a.id)}</strong> [${esc(a.role)}/${esc(a.platform)}${a.machine ? '@' + esc(a.machine) : ''}]${a.stale ? ' (stale)' : ''}</li>`).join('') || '<li>No agents registered.</li>';
+  const channels = await api('/api/channels');
+  $('#channelList').innerHTML = channels.map(c => `<li><strong>${esc(c.name)}</strong> (${esc(c.id)}) members: ${c.members.map(esc).join(', ')}</li>`).join('') || '<li>No channels yet.</li>';
+  if (me) {
+    const inbox = await api('/api/messages/inbox?observe=true', { headers: { 'x-agent-id': me.agent.id } });
+    $('#msgInbox').innerHTML = inbox.slice(-12).map(m => `<li><strong>${esc(m.sender)}</strong> -> ${esc(m.channelId || m.to)}: ${esc(m.body)}</li>`).join('');
+  }
+}
+$('#agentForm').onsubmit = async e => {
+  e.preventDefault();
+  const out = await api('/api/agents/register', { method: 'POST', body: JSON.stringify({ id: $('#agentId').value, platform: $('#agentPlatform').value || 'web', role: 'worker', generateKey: true }) });
+  localStorage.setItem('ironbeat-agent', JSON.stringify(out));
+  loadMessages();
+};
+$('#coordBtn').onclick = async () => {
+  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  await api('/api/channels/coordinator', { method: 'POST', body: JSON.stringify({ coordinatorId: me?.agent?.id || null }) });
+  loadMessages();
+};
+$('#msgForm').onsubmit = async e => {
+  e.preventDefault();
+  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  if (!me) return alert('Register this device first.');
+  const target = $('#msgChannel').value.trim();
+  const envelope = target.startsWith('DM:')
+    ? { sender: me.agent.id, to: target.slice(3), channelId: '', ts: Date.now(), nonce: crypto.randomUUID(), body: $('#msgBody').value }
+    : { sender: me.agent.id, to: '', channelId: target, ts: Date.now(), nonce: crypto.randomUUID(), body: $('#msgBody').value };
+  try {
+    envelope.signature = await signLocal(envelope);
+    await api('/api/messages', { method: 'POST', body: JSON.stringify(envelope) });
+    $('#msgBody').value = '';
+    loadMessages();
+  } catch (err) { alert(err.message + ' (Ed25519 signing needs a current Edge/Chrome)'); }
+};
+
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + b.dataset.view));
@@ -238,6 +291,7 @@ document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'memory') loadMemory();
   if (b.dataset.view === 'system') loadSystem();
   if (b.dataset.view === 'config') loadConfig();
+  if (b.dataset.view === 'messages') loadMessages();
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

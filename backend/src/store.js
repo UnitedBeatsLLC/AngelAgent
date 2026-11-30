@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
+  agents: {}, channels: {}, secureMessages: [], nonces: {},
 });
 
 export class Store {
@@ -130,6 +131,23 @@ export class Store {
       .filter(c => c.sessionId === sessionId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+
+  // ---- agent registry, channels, secure messages (docs/MESSAGING.md) ----
+  putAgent(a) { this.db.agents[a.id] = a; this.save(); return a; }
+  getAgent(id) { return this.db.agents[id] || null; }
+  listAgents() { return Object.values(this.db.agents); }
+  putChannel(c) { this.db.channels[c.id] = c; this.save(); return c; }
+  getChannel(id) { return this.db.channels[id] || null; }
+  listChannels() { return Object.values(this.db.channels); }
+  addSecureMessage(m) { this.db.secureMessages.push(m); this.save(); return m; }
+  markDelivered(id, via) {
+    const m = this.db.secureMessages.find(x => x.id === id);
+    if (m && !m.deliveredVia.includes(via)) { m.deliveredVia.push(via); this.save(); }
+    return m || null;
+  }
+  listSecureMessages() { return this.db.secureMessages; }
+  seenNonce(sender, nonce) { return Boolean(this.db.nonces[`${sender}:${nonce}`]); }
+  recordNonce(sender, nonce) { this.db.nonces[`${sender}:${nonce}`] = Date.now(); this.save(); }
 
   // ---- connector registry (B4): MCP/external connectors per tenant ----
   // Hardening: credentials are referenced by vault name only (credentialsRef);

@@ -10,6 +10,7 @@ import { SqliteStore } from './sqlite-store.js';
 import { WorkspaceConfig, visibleForScope } from './workspace.js';
 import { DEFAULT_FLOW_RULES } from './tenant.js';
 import { authStatus, requireGatewayAuth } from './auth.js';
+import { MessagingService, generateIdentity } from './messaging.js';
 import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
@@ -31,6 +32,7 @@ const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
 const workspace = new WorkspaceConfig();
+const messaging = new MessagingService(store);
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -126,6 +128,71 @@ const server = createServer(async (req, res) => {
       return json(res, 200, updated);
     }
     if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
+    // ---- secure agent messaging (docs/MESSAGING.md) ----
+    if (p === '/api/agents/register' && req.method === 'POST') {
+      const b = await body(req);
+      try {
+        const generated = b.generateKey ? generateIdentity() : null;
+        const agent = messaging.registerAgent({ ...b, publicKeyPem: b.publicKeyPem || generated?.publicKeyPem });
+        store.audit('messaging', agent.id, 'agent.registered', { platform: agent.platform, role: agent.role });
+        // Private key is returned exactly once, only when the server generated it.
+        return json(res, 201, generated ? { agent, privateKeyPem: generated.privateKeyPem, warning: 'Store this private key with the agent; it is never kept here.' } : { agent });
+      } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
+    }
+    if (p === '/api/agents' && req.method === 'GET') {
+      return json(res, 200, messaging.discover({ role: url.searchParams.get('role') || undefined, platform: url.searchParams.get('platform') || undefined, capability: url.searchParams.get('capability') || undefined }));
+    }
+    const agentMatch = p.match(/^\/api\/agents\/([\w.-]+)\/heartbeat$/);
+    if (agentMatch && req.method === 'POST') {
+      const a = messaging.heartbeat(agentMatch[1]);
+      return a ? json(res, 200, a) : json(res, 404, { error: 'agent not found' });
+    }
+    if (p === '/api/channels/coordinator' && req.method === 'POST') {
+      const b = await body(req);
+      return json(res, 200, messaging.ensureCoordinatorChannel(b.coordinatorId || null));
+    }
+    if (p === '/api/channels' && req.method === 'GET') return json(res, 200, store.listChannels());
+    if (p === '/api/channels' && req.method === 'POST') {
+      const b = await body(req);
+      try { return json(res, 201, messaging.createChannel(b)); } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
+    }
+    const joinMatch = p.match(/^\/api\/channels\/([\w-]+)\/join$/);
+    if (joinMatch && req.method === 'POST') {
+      const b = await body(req);
+      try { const c = messaging.joinChannel(joinMatch[1], b.agentId); return c ? json(res, 200, c) : json(res, 404, { error: 'channel not found' }); }
+      catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
+    }
+    const histMatch = p.match(/^\/api\/channels\/([\w-]+)\/messages$/);
+    if (histMatch && req.method === 'GET') {
+      const agentId = req.headers['x-agent-id'] || url.searchParams.get('agent');
+      try { const h = messaging.channelHistory(agentId, histMatch[1]); return h ? json(res, 200, h) : json(res, 404, { error: 'channel not found' }); }
+      catch (err) { return json(res, err.status || 403, { error: String(err?.message || err) }); }
+    }
+    if (p === '/api/messages' && req.method === 'POST') {
+      const b = await body(req);
+      try {
+        const message = messaging.send(b);
+        store.audit('messaging', b.sender, 'message.sent', { messageId: message.id, channelId: message.channelId || null, to: message.to || null });
+        // HyperNexus session-bus bridge: recipients registered with a kernel
+        // transportId also get the envelope on the bus (same text, signed
+        // original stays authoritative here).
+        for (const recipientId of message.recipients) {
+          const recipient = store.getAgent(recipientId);
+          if (recipient?.transportId) {
+            try {
+              await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'ironbeat-bridge', to: recipient.transportId, text: `[ironbeat secure msg ${message.id} from ${message.sender}] ${message.body}` }), signal: AbortSignal.timeout(4000) });
+              store.markDelivered(message.id, 'hypernexus-bus');
+            } catch { /* bridge is best-effort; local delivery already recorded */ }
+          }
+        }
+        return json(res, 201, store.listSecureMessages().find(m => m.id === message.id));
+      } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
+    }
+    if (p === '/api/messages/inbox' && req.method === 'GET') {
+      const agentId = req.headers['x-agent-id'] || url.searchParams.get('agent');
+      if (!agentId) return json(res, 400, { error: 'agent required (x-agent-id header or ?agent=)' });
+      return json(res, 200, messaging.inbox(agentId, { observe: url.searchParams.get('observe') === 'true' }));
+    }
     if (p === '/api/kernel') return json(res, 200, await kernel.health());
     if (p === '/api/kernel/tools') {
       try { return json(res, 200, { tools: await kernel.listTools(64) }); }
