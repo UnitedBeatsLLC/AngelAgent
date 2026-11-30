@@ -471,6 +471,54 @@ test('secure messaging: signed direct + group, replay/tamper rejected, hierarchy
   assert.throws(() => svc.send({ ...envOld, signature: signFor(w1.privateKeyPem, envOld) }), /timestamp/);
 });
 
+test('web push: encrypted payload decrypts (RFC 8291) and VAPID auth is well-formed', async () => {
+  const crypto = await import('node:crypto');
+  const { PushService } = await import('../src/push.js');
+  const { Store } = await import('../src/store.js');
+  const store = new Store(null);
+  const push = new PushService(store);
+  // a real user subscription keypair
+  const user = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = user.publicKey.export({ format: 'jwk' });
+  const rawPub = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]);
+  const auth = crypto.randomBytes(16);
+  let captured = null;
+  const stubPush = createServer((req, res) => {
+    const chunks = []; req.on('data', c => chunks.push(c));
+    req.on('end', () => { captured = { headers: req.headers, body: Buffer.concat(chunks) }; res.writeHead(201); res.end(); });
+  });
+  await new Promise(r => stubPush.listen(0, r));
+  try {
+    const endpoint = `http://localhost:${stubPush.address().port}/push/abc`;
+    const sub = { endpoint, keys: { p256dh: rawPub.toString('base64url'), auth: auth.toString('base64url') } };
+    store.addPushSub(sub);
+    const out = await push.notifyAll({ title: 'Approval needed', body: 'send_message_external requested' });
+    assert.equal(out.sent, 1);
+    assert.match(captured.headers.authorization, /^vapid t=eyJ/);
+    assert.equal(captured.headers['content-encoding'], 'aes128gcm');
+    const jwt = captured.headers.authorization.match(/t=([^,]+)/)[1];
+    const claims = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
+    assert.equal(claims.aud, new URL(endpoint).origin);
+    // decrypt per RFC 8291
+    const body = captured.body;
+    const salt = body.subarray(0, 16), idlen = body[20], serverPub = body.subarray(21, 21 + idlen), cipherText = body.subarray(21 + idlen);
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(user.privateKey.export({ format: 'jwk' }).d, 'base64url');
+    const secret = ecdh.computeSecret(serverPub);
+    const extract = (s, ikm) => crypto.createHmac('sha256', s).update(ikm).digest();
+    const expand = (prk, info, len) => crypto.createHmac('sha256', prk).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, len);
+    const ikm = expand(extract(auth, secret), Buffer.concat([Buffer.from('WebPush: info\0'), rawPub, serverPub]), 32);
+    const prk = extract(salt, ikm);
+    const cek = expand(prk, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+    const nonce = expand(prk, Buffer.from('Content-Encoding: nonce\0'), 12);
+    const decipher = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+    decipher.setAuthTag(cipherText.subarray(-16));
+    const plain = Buffer.concat([decipher.update(cipherText.subarray(0, -16)), decipher.final()]);
+    assert.equal(plain.at(-1), 2);
+    assert.match(plain.subarray(0, -1).toString(), /Approval needed/);
+  } finally { stubPush.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

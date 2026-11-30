@@ -295,6 +295,26 @@ document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+function urlB64ToUint8(base64) {
+  const raw = atob(base64.replace(/-/g, '+').replace(/_/g, '/').padEnd(base64.length + (4 - base64.length % 4) % 4, '='));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+$('#pushBtn')?.addEventListener('click', async () => {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') { $('#pushStatus').textContent = 'permission not granted'; return; }
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/api/push/vapid');
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(publicKey) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+    $('#pushStatus').textContent = 'push enabled on this device';
+  } catch (err) { $('#pushStatus').textContent = 'push failed: ' + err.message; }
+});
+$('#pushTestBtn')?.addEventListener('click', async () => {
+  const out = await api('/api/push/test', { method: 'POST', body: '{}' });
+  $('#pushStatus').textContent = `test push: sent=${out.sent} failed=${out.failed} subs=${out.subscriptions}`;
+});
 (async () => {
   await loadTenant();
   const list = await api('/api/sessions');

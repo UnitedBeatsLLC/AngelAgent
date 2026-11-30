@@ -10,7 +10,8 @@
 - [x] Eager background compaction, per-topic flow-rules surface, gateway auth token gate (v0.9.0)
 - [x] Secure agent messaging: registry/discovery, signed envelopes, coordinator + group channels, hierarchy observation, kernel-bus bridge (v0.10.0, docs/MESSAGING.md)
 - [ ] HyperNexus lanes: register in the IronBeat agent registry (public key + bus transportId) — proposal sent on bus, adoption pending their reply
-- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host), client push notifications (docs/SPEC.md)
+- [x] Client push notifications: Web Push (VAPID + RFC 8291), approvals interrupt subscribers (v0.11.0)
+- [ ] Rest: per-VM Postgres/pgvector deployment (blocked: no Postgres on host, Docker daemon down), full-VM hypervisor driver (needs Linux/KVM host) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

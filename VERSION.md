@@ -1,5 +1,7 @@
 # Version
 
+**0.11.0** — 2026-11-26. Web Push notifications: zero-dependency RFC 8291 payload encryption + VAPID (RFC 8292) in `backend/src/push.js`, subscription registry, approval requests push to subscribed clients automatically, service-worker push/click handlers, System-view enable/test controls. Proven by a decrypt-round-trip test (real EC keys, AES-GCM) and live API smoke. Tests: 39. Scheduled by the hourly autonomous loop (cron b44e9285).
+
 **0.10.0** — 2026-11-26. Secure agent-to-agent messaging (docs/MESSAGING.md): Ed25519 agent identities + public-key discovery registry (platform/machine/role/capabilities, heartbeat staleness), signed envelopes with replay/timestamp rejection, main coordinator channel + group channels, hierarchical observation (coordinators observe descendants only), HyperNexus session-bus bridge transport, PWA Messages view with browser-held private keys. Live-verified end-to-end including a bridged copy landing in the kernel leader's bus inbox. Tests: 38.
 
 **0.9.0** — 2026-11-25. Eager background compaction (35k-char trigger after each turn, summary cached on the session and reused by later tool-loop turns), per-topic information-flow rules surface (`/api/flow-rules`: employee-visible defaults; changes rejected unless employees were shown them first, audited), HyperNexus gateway auth (`IRONBEAT_AUTH_TOKEN` shared-token gate on all /api routes, timing-safe compare, health/status public, PWA token storage). Tests: 37.

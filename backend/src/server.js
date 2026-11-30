@@ -11,6 +11,7 @@ import { WorkspaceConfig, visibleForScope } from './workspace.js';
 import { DEFAULT_FLOW_RULES } from './tenant.js';
 import { authStatus, requireGatewayAuth } from './auth.js';
 import { MessagingService, generateIdentity } from './messaging.js';
+import { PushService } from './push.js';
 import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
 import { seedDemoTenant, validateTenant } from './tenant.js';
 import { composePrompt } from './prompts.js';
@@ -33,6 +34,8 @@ const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
 const workspace = new WorkspaceConfig();
 const messaging = new MessagingService(store);
+const push = new PushService(store);
+runtime.push = push;
 seedDemoTenant(store);
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -193,6 +196,22 @@ const server = createServer(async (req, res) => {
       if (!agentId) return json(res, 400, { error: 'agent required (x-agent-id header or ?agent=)' });
       return json(res, 200, messaging.inbox(agentId, { observe: url.searchParams.get('observe') === 'true' }));
     }
+    if (p === '/api/push/vapid' && req.method === 'GET') return json(res, 200, { publicKey: push.applicationServerKey() });
+    if (p === '/api/push/subscribe' && req.method === 'POST') {
+      const b = await body(req);
+      if (!b.endpoint || !b.keys?.p256dh || !b.keys?.auth) return json(res, 400, { error: 'subscription endpoint and keys required' });
+      store.addPushSub({ endpoint: b.endpoint, keys: b.keys, ua: String(req.headers['user-agent'] || '').slice(0, 120), at: new Date().toISOString() });
+      return json(res, 201, { subscribed: true, total: store.listPushSubs().length });
+    }
+    if (p === '/api/push/unsubscribe' && req.method === 'POST') {
+      const b = await body(req); store.removePushSub(b.endpoint || '');
+      return json(res, 200, { unsubscribed: true, total: store.listPushSubs().length });
+    }
+    if (p === '/api/push/test' && req.method === 'POST') {
+      const b = await body(req);
+      return json(res, 200, await push.notifyAll({ title: b.title || 'IronBeat test', body: b.body || 'Push notifications are working.', url: '/' }));
+    }
+    if (p === '/api/push/subscriptions' && req.method === 'GET') return json(res, 200, { count: store.listPushSubs().length });
     if (p === '/api/kernel') return json(res, 200, await kernel.health());
     if (p === '/api/kernel/tools') {
       try { return json(res, 200, { tools: await kernel.listTools(64) }); }

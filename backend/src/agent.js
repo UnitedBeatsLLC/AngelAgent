@@ -272,6 +272,8 @@ export class AgentRuntime {
           });
           this.store.updateCheckpoint(checkpoint.id, { status: 'awaiting_approval', pending: { approvalId: approval.id, toolCall: call }, messages, iteration });
           this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName: call.name, approvalId: approval.id, checkpointId: checkpoint.id });
+          // Push to subscribed clients (approvals are the owner's interrupt).
+          this.push?.notifyAll({ title: 'IronBeat: approval needed', body: approval.summary, url: '/' }).catch(() => {});
           paused = { status: 'approval_required', approval, checkpointId: checkpoint.id };
           if (stream) yield { type: 'approval_required', approval, checkpointId: checkpoint.id };
           break;

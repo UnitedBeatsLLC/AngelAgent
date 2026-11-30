@@ -8,6 +8,7 @@ const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
+  settings: {}, pushSubs: [],
 });
 
 export class Store {
@@ -131,6 +132,16 @@ export class Store {
       .filter(c => c.sessionId === sessionId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
+
+  // ---- settings + push subscriptions ----
+  getSetting(key) { return this.db.settings[key] ?? null; }
+  setSetting(key, value) { this.db.settings[key] = value; this.save(); }
+  addPushSub(sub) {
+    this.db.pushSubs = this.db.pushSubs.filter(s => s.endpoint !== sub.endpoint);
+    this.db.pushSubs.push(sub); this.save(); return sub;
+  }
+  removePushSub(endpoint) { this.db.pushSubs = this.db.pushSubs.filter(s => s.endpoint !== endpoint); this.save(); }
+  listPushSubs() { return this.db.pushSubs; }
 
   // ---- agent registry, channels, secure messages (docs/MESSAGING.md) ----
   putAgent(a) { this.db.agents[a.id] = a; this.save(); return a; }
