@@ -1,5 +1,7 @@
 # Version
 
+**0.22.0** — 2026-11-30. REAL GUEST BOOT VERIFIED: WSL root granted the kvm group (no password needed), a PVH kernel (kernel/linux ch-6.12.8 release) + fixed busybox initramfs boots under Cloud Hypervisor v50 in WSL2 — guest init prints `IRONBEAT_VM_BOOT_OK` on the serial log, and the full API lifecycle (create/boot/info/shutdown/delete) works. Hypervisor client corrected to the real `/api/v1/vmm.ping` endpoint. Tests: 49.
+
 **0.21.0** — 2026-11-30. Cloud Hypervisor sandbox driver (`backend/src/hypervisor.js` lifecycle client + `vmConfig`, `IRONBEAT_SANDBOX_DRIVER=cloud-hypervisor`): create/boot/pause/snapshot/destroy through the CH REST API; in-guest exec honestly requires a guest agent/sshd. WSL2 on this host has /dev/kvm and CH v50 runs; a busybox guest kernel+initramfs builds, but the actual boot is blocked on WSL kvm-group permission (one-time `sudo usermod -aG kvm $USER` + WSL restart — see deploy script). Tests: 49.
 
 **0.20.0** — 2026-11-30. Postgres vector memory is LIVE: `PgVectorStore` (psql-CLI transport, `ironbeat_facts` with 384-dim `REAL[]` embeddings — pgvector `vector(384)` + `<=>` is a drop-in migration), opt-in via `IRONBEAT_PG=on`, `/api/memory/backend` reports health, facts index on write and search prefers Postgres with local fallback. Verified against a real local PostgreSQL 18 cluster (`deploy/start-postgres.ps1`). Tests: 48.

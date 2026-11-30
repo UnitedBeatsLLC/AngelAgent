@@ -730,7 +730,7 @@ test('cloud hypervisor client drives the lifecycle API (stubbed)', async () => {
   const calls = [];
   const stub = createServer((req, res) => {
     let raw = ''; req.on('data', c => raw += c);
-    req.on('end', () => { calls.push(`${req.method} ${req.url}`); res.writeHead(req.url.endsWith('vmm.version') ? 200 : 204, { 'content-type': 'application/json' }); res.end(req.url.endsWith('vmm.version') ? '{"version":"50.0-stub"}' : ''); });
+    req.on('end', () => { calls.push(`${req.method} ${req.url}`); res.writeHead(req.url.endsWith('vmm.ping') ? 200 : 204, { 'content-type': 'application/json' }); res.end(req.url.endsWith('vmm.ping') ? '{"version":"50.0-stub"}' : ''); });
   });
   await new Promise(r => stub.listen(0, r));
   try {

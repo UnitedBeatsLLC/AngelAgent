@@ -35,7 +35,7 @@ export class CloudHypervisorClient {
     });
   }
 
-  version() { return this.call('GET', '/api/v1/vmm.version').catch(() => this.call('GET', '/vmm.version')); }
+  version() { return this.call('GET', '/api/v1/vmm.ping'); }
   createVm(config) { return this.call('PUT', '/api/v1/vm.create', config); }
   boot() { return this.call('PUT', '/api/v1/vm.boot'); }
   pause() { return this.call('PUT', '/api/v1/vm.pause'); }
