@@ -725,6 +725,26 @@ else console.log('');`);
   assert.ok(hits[0].score > 0);
 });
 
+test('cloud hypervisor client drives the lifecycle API (stubbed)', async () => {
+  const { CloudHypervisorClient, vmConfig } = await import('../src/hypervisor.js');
+  const calls = [];
+  const stub = createServer((req, res) => {
+    let raw = ''; req.on('data', c => raw += c);
+    req.on('end', () => { calls.push(`${req.method} ${req.url}`); res.writeHead(req.url.endsWith('vmm.version') ? 200 : 204, { 'content-type': 'application/json' }); res.end(req.url.endsWith('vmm.version') ? '{"version":"50.0-stub"}' : ''); });
+  });
+  await new Promise(r => stub.listen(0, r));
+  try {
+    const ch = new CloudHypervisorClient({ baseUrl: `http://127.0.0.1:${stub.address().port}` });
+    assert.equal((await ch.version()).version, '50.0-stub');
+    const cfg = vmConfig({ userId: 'u1', kernelPath: '/k/vmlinux', initramfsPath: '/k/init.cpio.gz', diskPath: '/disks/u1.raw' });
+    assert.equal(cfg.payload.kernel, '/k/vmlinux');
+    assert.equal(cfg.disks[0].path, '/disks/u1.raw');
+    assert.equal(cfg.memory.size, 2048 * 1024 * 1024);
+    await ch.createVm(cfg); await ch.boot(); await ch.pause(); await ch.snapshot('file:///snaps/x');
+    assert.deepEqual(calls.slice(1), ['PUT /api/v1/vm.create', 'PUT /api/v1/vm.boot', 'PUT /api/v1/vm.pause', 'PUT /api/v1/vm.snapshot']);
+  } finally { stub.close(); }
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

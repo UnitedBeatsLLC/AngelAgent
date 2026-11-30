@@ -1,5 +1,7 @@
 # Version
 
+**0.21.0** — 2026-11-30. Cloud Hypervisor sandbox driver (`backend/src/hypervisor.js` lifecycle client + `vmConfig`, `IRONBEAT_SANDBOX_DRIVER=cloud-hypervisor`): create/boot/pause/snapshot/destroy through the CH REST API; in-guest exec honestly requires a guest agent/sshd. WSL2 on this host has /dev/kvm and CH v50 runs; a busybox guest kernel+initramfs builds, but the actual boot is blocked on WSL kvm-group permission (one-time `sudo usermod -aG kvm $USER` + WSL restart — see deploy script). Tests: 49.
+
 **0.20.0** — 2026-11-30. Postgres vector memory is LIVE: `PgVectorStore` (psql-CLI transport, `ironbeat_facts` with 384-dim `REAL[]` embeddings — pgvector `vector(384)` + `<=>` is a drop-in migration), opt-in via `IRONBEAT_PG=on`, `/api/memory/backend` reports health, facts index on write and search prefers Postgres with local fallback. Verified against a real local PostgreSQL 18 cluster (`deploy/start-postgres.ps1`). Tests: 48.
 
 **0.19.0** — 2026-11-30. SSO RS256/JWKS gateway auth: `IRONBEAT_SSO_JWKS_URL` verifies real OIDC RSA JWTs (kid-selected, cached) in addition to HS256 and shared-token modes; verified end-to-end with generated RSA keys. Tests: 47.

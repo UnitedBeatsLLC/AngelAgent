@@ -14,7 +14,8 @@
 - [x] Multi-model council with reconciliation UI (v0.17.0)
 - [x] RS256/JWKS SSO verification (generic OIDC JWKS URL, v0.19.0)
 - [x] Postgres vector memory deployed locally (REAL[] embeddings, pgvector-extension migration noted) (v0.20.0)
-- [ ] Rest: full-VM hypervisor driver (needs Linux/KVM host); per-VM placement of the Postgres store inside the VM (with B3) (docs/SPEC.md)
+- [x] Cloud Hypervisor driver (lifecycle API) + WSL2 KVM path proven up to the boot gate (v0.21.0)
+- [ ] Rest: actual guest boot (blocked: run `sudo usermod -aG kvm $USER` inside WSL, then `wsl --shutdown`), guest agent/sshd for in-guest exec, per-VM Postgres placement inside the VM (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

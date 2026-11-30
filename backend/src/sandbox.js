@@ -9,6 +9,7 @@
 //     never enable it for untrusted tenants.
 // Snapshots copy the workspace tree; rollback restores it; pause blocks exec.
 import { execFile } from 'node:child_process';
+import { CloudHypervisorClient, vmConfig } from './hypervisor.js';
 import { existsSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -24,14 +25,16 @@ export class SandboxManager {
   }
 
   capabilities() {
-    const enabled = this.driver === 'workspace';
+    const enabled = this.driver === 'workspace' || this.driver === 'cloud-hypervisor';
     return {
       available: enabled,
-      tech: 'full-vm', // LOCKED 2026-11-25 (docs/SPEC.md); hypervisor driver lands with B3 hosting
+      tech: 'full-vm', // LOCKED 2026-11-25 (docs/SPEC.md); hypervisor candidate Cloud Hypervisor
       driver: this.driver,
-      reason: enabled
+      reason: this.driver === 'workspace'
         ? 'workspace dev driver: per-user isolated directory cell (NOT a VM; dev only)'
-        : 'Sandbox execution disabled - no hypervisor on this host; set IRONBEAT_SANDBOX_DRIVER=workspace for the dev cell driver',
+        : this.driver === 'cloud-hypervisor'
+          ? 'Cloud Hypervisor driver (lifecycle via its REST API; in-guest exec needs a guest agent/sshd in the image)'
+          : 'Sandbox execution disabled - set IRONBEAT_SANDBOX_DRIVER=workspace (dev cell) or cloud-hypervisor (real VM)',
       contract: ['create(userId)', 'exec(sessionId, cmd)', 'snapshot(sessionId)', 'rollback(sessionId, snap)', 'pause(sessionId)', 'destroy(sessionId)'],
     };
   }
@@ -39,6 +42,22 @@ export class SandboxManager {
   dirFor(session) { return join(BASE, session.userId, session.id); }
 
   async create(userId) {
+    if (this.driver === 'cloud-hypervisor') {
+      const ch = new CloudHypervisorClient();
+      const config = vmConfig({
+        userId,
+        kernelPath: process.env.CH_KERNEL,
+        initramfsPath: process.env.CH_INITRAMFS || null,
+        diskPath: process.env.CH_DISK_TEMPLATE ? process.env.CH_DISK_TEMPLATE.replace('{userId}', userId) : null,
+        cpus: Number(process.env.CH_CPUS || 2),
+        memoryMb: Number(process.env.CH_MEMORY_MB || 2048),
+      });
+      await ch.createVm(config);
+      await ch.boot();
+      const session = { id: randomUUID(), userId, status: 'running', paused: false, snapshots: [], hypervisor: true };
+      this.sessions.set(session.id, session);
+      return session;
+    }
     if (this.driver !== 'workspace') return { id: null, userId, status: 'disabled', ...this.capabilities() };
     const session = { id: randomUUID(), userId, status: 'running', paused: false, snapshots: [] };
     mkdirSync(this.dirFor(session), { recursive: true });
@@ -50,6 +69,7 @@ export class SandboxManager {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
     if (session.paused) throw new Error('sandbox is paused');
+    if (session.hypervisor) throw new Error('in-guest exec requires a guest agent or sshd in the VM image (hypervisor lifecycle only); use the workspace driver for dev exec');
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const command = Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean);
     const [bin, ...rest] = command;
@@ -65,6 +85,13 @@ export class SandboxManager {
   async snapshot(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
+    if (session.hypervisor) {
+      const ch = new CloudHypervisorClient();
+      const name = `snap-${Date.now()}`;
+      await ch.snapshot(`file:///var/lib/ironbeat/snapshots/${session.userId}/${name}`);
+      session.snapshots.push({ name, at: new Date().toISOString() });
+      return { name, at: session.snapshots.at(-1).at };
+    }
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const name = `snap-${Date.now()}`;
     const target = join(BASE, session.userId, `${session.id}-snaps`, name);
@@ -86,6 +113,7 @@ export class SandboxManager {
   async pause(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error('sandbox session not found');
+    if (session.hypervisor) await new CloudHypervisorClient().pause();
     session.paused = true;
     return { status: 'paused' };
   }
@@ -93,6 +121,11 @@ export class SandboxManager {
   async destroy(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) return { status: 'noop' };
+    if (session.hypervisor) {
+      const ch = new CloudHypervisorClient();
+      await ch.shutdown().catch(() => {});
+      await ch.deleteVm().catch(() => {});
+    }
     this.sessions.delete(sessionId);
     return { status: 'destroyed' }; // workspace dir kept for audit; purge is an ops action
   }
