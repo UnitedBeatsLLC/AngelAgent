@@ -610,6 +610,29 @@ test('hierarchy provisioning: validates invariants, maps roles, registers layere
   } finally { server.close(); }
 });
 
+test('SSO JWT mode validates signature, expiry, issuer; rate limiter caps per-IP', async () => {
+  const crypto = await import('node:crypto');
+  const { verifySsoJwt, rateLimited } = await import('../src/auth.js');
+  const mint = (claims, secret = 'sso-test-secret') => {
+    const h = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString('base64url');
+    const c = Buffer.from(JSON.stringify(claims)).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(`${h}.${c}`).digest('base64url');
+    return `${h}.${c}.${sig}`;
+  };
+  const now = Date.now();
+  const good = mint({ sub: 'u1', exp: Math.floor(now / 1000) + 600, iss: 'hypernexus' });
+  assert.equal(verifySsoJwt(good, 'sso-test-secret', { issuer: 'hypernexus' }), true);
+  assert.equal(verifySsoJwt(good, 'sso-test-secret', { issuer: 'other' }), false);
+  assert.equal(verifySsoJwt(good, 'wrong-secret', {}), false);
+  assert.equal(verifySsoJwt(mint({ sub: 'u1', exp: Math.floor(now / 1000) - 10 }), 'sso-test-secret', {}), false);
+  assert.equal(verifySsoJwt(good.replace(/.$/, 'x'), 'sso-test-secret', {}), false);
+  const req = { socket: { remoteAddress: '10.0.0.9' }, headers: {} };
+  assert.equal(rateLimited(req, 2, now), false);
+  assert.equal(rateLimited(req, 2, now), false);
+  assert.equal(rateLimited(req, 2, now), true);
+  assert.equal(rateLimited(req, 0, now), false);
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

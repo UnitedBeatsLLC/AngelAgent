@@ -9,7 +9,7 @@ import { Store } from './store.js';
 import { SqliteStore } from './sqlite-store.js';
 import { WorkspaceConfig, visibleForScope } from './workspace.js';
 import { DEFAULT_FLOW_RULES } from './tenant.js';
-import { authStatus, requireGatewayAuth } from './auth.js';
+import { authStatus, requireGatewayAuth, rateLimited } from './auth.js';
 import { MessagingService, generateIdentity } from './messaging.js';
 import { PushService } from './push.js';
 import { validateHierarchy, provisionHierarchy } from './provision.js';
@@ -57,6 +57,7 @@ const server = createServer(async (req, res) => {
   try {
     if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: VERSION });
     if (p === '/api/auth/status') return json(res, 200, authStatus());
+    if (p.startsWith('/api/') && rateLimited(req)) return json(res, 429, { error: 'rate limit exceeded' });
     if (p.startsWith('/api/') && !requireGatewayAuth(req)) return json(res, 401, { error: 'gateway authentication required' });
     if (p === '/api/flow-rules' && req.method === 'GET') {
       const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
