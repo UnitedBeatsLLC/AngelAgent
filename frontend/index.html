@@ -104,6 +104,10 @@
       <select id="tenantProvider"><option value="mock">mock</option><option value="kernel">kernel</option><option value="litellm">litellm</option><option value="openai-compatible">openai-compatible</option></select>
       <button>Create tenant</button> <span id="tenantOut"></span>
     </form>
+    <h2 title="Download or restore this tenant's portable data bundle (no secrets, no embeddings)">Data export / import</h2>
+    <button id="exportBtn" type="button">Download export (.json)</button>
+    <label>Import bundle <input id="importFile" type="file" accept="application/json"></label>
+    <span id="exportOut"></span>
     <h2 title="Per-tenant workspace config files (backend /api/workspace)">Workspace config</h2>
     <ul id="wsFiles"></ul>
     <textarea id="wsEditor" rows="10" cols="70" placeholder="Select a file above to edit it"></textarea>

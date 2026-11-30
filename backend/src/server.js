@@ -366,6 +366,40 @@ const server = createServer(async (req, res) => {
     }
     if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
     if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));
+    // Tenant data portability: export is tenant-scoped and secret-free
+    // (provider credentials and fact embeddings never leave).
+    if (p === '/api/export' && req.method === 'GET') {
+      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
+      const { provider, ...safeTenant } = t;
+      const sessions = store.listSessions(t.id);
+      return json(res, 200, {
+        kind: 'ironbeat-export', version: VERSION, exportedAt: new Date().toISOString(),
+        tenant: { ...safeTenant, providerKind: provider?.kind || 'mock' },
+        sessions,
+        messages: Object.fromEntries(sessions.map(s => [s.id, store.listMessages(s.id)])),
+        tasks: store.listTasks(t.id),
+        approvals: store.listApprovals(t.id),
+        facts: store.getFacts(t.id).map(({ embedding, ...f }) => f),
+        connectors: store.listConnectors(t.id),
+        agents: store.listAgents(),
+        channels: store.listChannels(),
+      });
+    }
+    if (p === '/api/export/import' && req.method === 'POST') {
+      const b = await body(req);
+      if (b.kind !== 'ironbeat-export' || !b.tenant?.id) return json(res, 400, { error: 'not an ironbeat-export bundle' });
+      const counts = { sessions: 0, tasks: 0, facts: 0, connectors: 0, agents: 0, channels: 0 };
+      if (!store.getTenant(b.tenant.id)) store.putTenant({ ...b.tenant, provider: { kind: b.tenant.providerKind || 'mock' } });
+      for (const s of b.sessions || []) if (!store.getSession(s.id)) { store.db.sessions[s.id] = s; store.db.messages[s.id] = b.messages?.[s.id] || []; counts.sessions++; }
+      for (const t2 of b.tasks || []) if (!store.getTask(t2.id)) { store.db.tasks[t2.id] = t2; counts.tasks++; }
+      for (const f of b.facts || []) { const key = `${f.tenantId}:${f.role}:${f.key}`; if (!store.db.facts[key]) { store.putFact(f); counts.facts++; } }
+      for (const c of b.connectors || []) if (!store.getConnector(c.tenantId, c.name)) { store.putConnector(c); counts.connectors++; }
+      for (const a of b.agents || []) if (!store.getAgent(a.id)) { store.putAgent(a); counts.agents++; }
+      for (const c of b.channels || []) if (!store.getChannel(c.id)) { store.putChannel(c); counts.channels++; }
+      store.save();
+      store.audit(b.tenant.id, 'api', 'export.imported', counts);
+      return json(res, 200, { imported: counts });
+    }
     // aicrm (owner console) consumer surface: audit trail + aggregates only.
     // Employee chat content is never exposed here (flow rule: owner-aggregate).
     if (p === '/api/audit' && req.method === 'GET') {

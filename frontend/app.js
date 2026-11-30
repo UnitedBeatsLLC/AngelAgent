@@ -225,6 +225,25 @@ $('#factForm').onsubmit = async e => {
   await api('/api/memory', { method: 'POST', body: JSON.stringify({ key: $('#factKey').value, value: $('#factValue').value, role: $('#factRole').value || '*' }) });
   $('#factKey').value = ''; $('#factValue').value = ''; loadMemory();
 };
+$('#exportBtn').onclick = async () => {
+  const bundle = await api('/api/export');
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ironbeat-export-${bundle.tenant.id}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  $('#exportOut').textContent = `exported tenant ${bundle.tenant.id} v${bundle.version}`;
+};
+$('#importFile').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const bundle = JSON.parse(await file.text());
+    const out = await api('/api/export/import', { method: 'POST', body: JSON.stringify(bundle) });
+    $('#exportOut').textContent = 'imported: ' + JSON.stringify(out.imported);
+  } catch (err) { $('#exportOut').textContent = err.message; }
+};
 $('#tenantForm').onsubmit = async e => {
   e.preventDefault();
   try {

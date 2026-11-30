@@ -534,6 +534,47 @@ test('aicrm surface: aggregates count work, audit carries actions (no chat conte
   } finally { server.close(); }
 });
 
+test('export/import round-trip is secret-free and merges without duplicates', async () => {
+  const { server, store } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  const post = (p, body) => fetch(b + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    await post('/api/tenants', { id: 'xp', brand: { displayName: 'XP' }, provider: { kind: 'openai-compatible', apiKey: 'sk-should-not-export' } });
+    await post('/api/memory?tenant=xp', { tenantId: 'xp', key: 'k1', value: 'v1' });
+    const bundle = await (await fetch(b + '/api/export?tenant=xp')).json();
+    assert.equal(bundle.kind, 'ironbeat-export');
+    assert.equal(JSON.stringify(bundle).includes('sk-should-not-export'), false);
+    assert.equal(JSON.stringify(bundle).includes('embedding'), false);
+    delete store.db.facts['xp:*:k1']; store.save(); // simulate importing into a fresh install
+    const first = await (await post('/api/export/import', bundle)).json();
+    assert.ok(first.imported.facts >= 1);
+    const second = await (await post('/api/export/import', bundle)).json();
+    assert.equal(second.imported.facts, 0);
+    const bad = await post('/api/export/import', { kind: 'nope' });
+    assert.equal(bad.status, 400);
+  } finally { server.close(); }
+});
+
+test('MCP stdio server answers initialize, tools/list, tools/call', async () => {
+  const { spawn } = await import('node:child_process');
+  const proc = spawn(process.execPath, [new URL('../mcp-server.js', import.meta.url).pathname.replace(/^\//, '')], { env: { ...process.env, IRONBEAT_DB: process.env.IRONBEAT_DB }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const ask = obj => proc.stdin.write(JSON.stringify(obj) + '\n');
+  const lines = [];
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', d => lines.push(...d.trim().split('\n').filter(Boolean)));
+  ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } });
+  ask({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  ask({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ironbeat_aggregates', arguments: {} } });
+  await new Promise(r => setTimeout(r, 1200));
+  proc.kill();
+  const parsed = lines.map(l => JSON.parse(l));
+  assert.equal(parsed.find(m => m.id === 1)?.result?.serverInfo?.name, 'ironbeat');
+  assert.ok(parsed.find(m => m.id === 2)?.result?.tools?.some(t => t.name === 'ironbeat_memory_search'));
+  assert.ok(parsed.find(m => m.id === 3)?.result?.content?.[0]?.text?.includes('sessions'));
+});
+
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
 process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
 const { server } = await import('../src/server.js');

@@ -1,5 +1,7 @@
 # Version
 
+**0.14.0** — 2026-11-30. Tenant data portability (`GET /api/export`, `POST /api/export/import`: secret-free bundles, dedupe merge) and IronBeat as an MCP server (`backend/mcp-server.js`, stdio: sessions/memory/approvals/aggregates/agents tools, read-only). Tests: 42.
+
 **0.13.0** — 2026-11-26. aicrm owner-console surface (`/api/aggregates`, `/api/audit` — counts/usage/actions only, never chat content), tenant creation in Config, channel-history browsing in Messages, System-view owner aggregates. Fixed a frontend `api()` header-merge bug (custom headers could drop auth/content-type). Tests: 40.
 
 **0.12.0** — 2026-11-26. UI coverage pass: every backend surface now has a PWA control — objectives (create/list/run), memory search (scored hybrid hits), kernel MCP tools in System view, subagent spawn + transcript link, flow-rule JSON editing (with shown-to-employees gate), scoped manifest preview. Plus DEPLOY.md (real run/provider/component instructions). Tests still 39/39 (frontend verified live-served).
