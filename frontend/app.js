@@ -5,7 +5,8 @@ let currentSession = null;
 const $ = s => document.querySelector(s);
 async function api(path, opts = {}) {
   const token = localStorage.getItem('ironbeat-gateway-token') || '';
-  const r = await fetch(API + path, { headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }, ...opts });
+  const { headers: extraHeaders, ...rest } = opts;
+  const r = await fetch(API + path, { ...rest, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(extraHeaders || {}) } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
   return r.json();
 }

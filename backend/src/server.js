@@ -366,6 +366,35 @@ const server = createServer(async (req, res) => {
     }
     if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
     if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));
+    // aicrm (owner console) consumer surface: audit trail + aggregates only.
+    // Employee chat content is never exposed here (flow rule: owner-aggregate).
+    if (p === '/api/audit' && req.method === 'GET') {
+      const t = tenantOf(req);
+      const limit = Math.min(500, Number(url.searchParams.get('limit') || 100));
+      return json(res, 200, store.db.audit.filter(a => a.tenantId === t.id).slice(-limit).reverse());
+    }
+    if (p === '/api/aggregates' && req.method === 'GET') {
+      const t = tenantOf(req);
+      const sessions = store.listSessions(t.id);
+      const approvals = store.listApprovals(t.id);
+      const tasks = store.listTasks(t.id);
+      const meter = gateway.meter.filter(m => m.tenantId === t.id);
+      return json(res, 200, {
+        tenantId: t.id,
+        sessions: sessions.length,
+        sideChats: sessions.filter(s => s.parentId).length,
+        approvals: { pending: approvals.filter(a => a.status === 'pending').length, approved: approvals.filter(a => a.status === 'approved').length, denied: approvals.filter(a => a.status === 'denied').length },
+        tasks: { total: tasks.length, done: tasks.filter(x => x.status === 'done').length, objectives: tasks.filter(x => x.objectivePrompt).length },
+        usage: {
+          calls: meter.length,
+          inputTokens: meter.reduce((n, m) => n + (m.usage?.inputTokens || 0), 0),
+          outputTokens: meter.reduce((n, m) => n + (m.usage?.outputTokens || 0), 0),
+          errors: meter.filter(m => !m.ok).length,
+        },
+        agents: store.listAgents().length,
+        pushSubscriptions: store.listPushSubs().length,
+      });
+    }
 
     // static PWA frontend
     const rel = p === '/' ? 'index.html' : p.replace(/^\//, '');
