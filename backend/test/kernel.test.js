@@ -65,7 +65,8 @@ const stub = createServer((req, res) => {
         return res.end('data: {"type":"message_stop"}\n\n');
       }
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ content: [{ type: 'text', text: 'kernel reply' }], usage: { input_tokens: 5, output_tokens: 2 } }));
+      const text = String(b.model || '').startsWith('council-') ? `answer from ${b.model}` : 'kernel reply';
+      return res.end(JSON.stringify({ content: [{ type: 'text', text }], usage: { input_tokens: 5, output_tokens: 2 } }));
     }
     res.writeHead(404); res.end();
   });
@@ -631,6 +632,23 @@ test('SSO JWT mode validates signature, expiry, issuer; rate limiter caps per-IP
   assert.equal(rateLimited(req, 2, now), false);
   assert.equal(rateLimited(req, 2, now), true);
   assert.equal(rateLimited(req, 0, now), false);
+});
+
+test('council: parallel model answers reconcile into one synthesis', async () => {
+  const { server } = await import('../src/server.js');
+  await new Promise(r => server.listen(0, r));
+  const b = `http://localhost:${server.address().port}`;
+  try {
+    const out = await (await fetch(b + '/api/council', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tenantId: 'kt-safe', prompt: 'What is 2+2?', models: ['council-a', 'council-b'] }) })).json();
+    assert.deepEqual(out.models, ['council-a', 'council-b']);
+    assert.equal(out.answers.length, 2);
+    assert.ok(out.answers.every(a => a.ok));
+    assert.match(out.answers[0].text, /answer from council-a/);
+    assert.ok(out.synthesis.length > 0);
+    assert.equal(out.usage.inputTokens, 10);
+    const bad = await fetch(b + '/api/council', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tenantId: 'kt-safe' }) });
+    assert.equal(bad.status, 400);
+  } finally { server.close(); }
 });
 
 // End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).

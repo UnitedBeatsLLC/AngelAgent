@@ -35,6 +35,8 @@
     </form>
     <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval (Approvals tab)"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
     <button id="subagentBtn" type="button" title="Spawn a subagent on the text in the message box; it works in its own session and reports back here">Spawn subagent on draft</button>
+    <button id="councilBtn" type="button" title="Ask several models the draft question in parallel and reconcile their answers (multi-model council)">Ask council on draft</button>
+    <span id="councilOut"></span>
     <span id="subagentOut"></span>
     <div id="demoTools">
       <span>Demo tool attempts:</span>

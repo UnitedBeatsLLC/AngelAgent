@@ -17,6 +17,10 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 - [ ] Eager (background, pre-emptive) compaction timing; per-VM Postgres/pgvector on the VM host; Cloud Hypervisor driver
 - Harnesses via HyperNexus (39 verified): muse-code, claude-code, codex, and **grok** (Grok Build is Apache-2.0 open source since 2026-07-16 — the harness, not Grok Bot; see below)
 
+## Council (done v0.17.0)
+
+- [x] Parallel multi-model answers + reconciliation synthesis (`POST /api/council`, PWA council control, live two-model proof)
+
 ## B2 Inference + memory
 
 - LiteLLM routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel)

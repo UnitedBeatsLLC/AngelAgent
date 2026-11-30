@@ -146,6 +146,50 @@ export class AgentRuntime {
     });
   }
 
+  // Multi-model council (ARCHITECTURE #2): ask several models the same
+  // prompt in parallel, then reconcile their answers into one synthesis.
+  // Models are kernel model ids; the reconciler is the tenant's gateway.
+  async council({ tenant, prompt, models = null, session = null }) {
+    if (!prompt) throw Object.assign(new Error('prompt required'), { status: 400 });
+    const kernel = this.kernelFor(tenant);
+    let modelIds = models?.length ? models : null;
+    if (!modelIds) {
+      try {
+        const res = await fetch(`${kernel.baseUrl}/v1/models`, { signal: AbortSignal.timeout(4000) });
+        const data = await res.json();
+        const ids = (data.data || []).map(m => m.id).filter(id => !id.includes('/'));
+        modelIds = [...new Set(ids)].slice(0, 3);
+      } catch { modelIds = [kernel.model]; }
+    }
+    if (!modelIds.length) modelIds = [kernel.model];
+    const answers = await Promise.all(modelIds.map(async model => {
+      try {
+        const client = new KernelClient({ baseUrl: kernel.baseUrl, model });
+        const out = await client.complete({ system: composePrompt({ tenant, role: session?.role || 'owner' }).text, messages: [{ role: 'user', content: prompt }] });
+        return { model, text: out.text, usage: out.usage, ok: true };
+      } catch (err) {
+        return { model, text: '', usage: { inputTokens: 0, outputTokens: 0 }, ok: false, error: String(err?.message || err) };
+      }
+    }));
+    const usable = answers.filter(a => a.ok);
+    let synthesis = '';
+    if (usable.length === 1) synthesis = usable[0].text;
+    else if (usable.length > 1) {
+      const joined = usable.map(a => `--- ${a.model} ---\n${a.text}`).join('\n\n');
+      const out = await this.gateway.complete(tenant, {
+        system: 'You reconcile independent model answers into one answer: keep agreements, flag disagreements, and give the best combined conclusion. Be concise.',
+        messages: [{ role: 'user', content: `Question: ${prompt}\n\n${joined}` }],
+      });
+      synthesis = out.text;
+    }
+    const usage = answers.reduce((acc, a) => ({ inputTokens: acc.inputTokens + (a.usage?.inputTokens || 0), outputTokens: acc.outputTokens + (a.usage?.outputTokens || 0) }), { inputTokens: 0, outputTokens: 0 });
+    if (session) {
+      this.store.addMessage(session.id, { role: 'assistant', content: synthesis, meta: { council: modelIds, promptVersion: 'council' } });
+    }
+    this.store.audit(tenant.id, session?.userId || 'council', 'council.run', { models: modelIds, okCount: usable.length });
+    return { models: modelIds, answers, synthesis, usage };
+  }
+
   // Subagents (SPEC B1 rest): a child session (parentId) with its own
   // transcript. The parent session gets only the subagent's final summary,
   // mirroring the Muse hatch layout (agents/agent-<uuid>/sessions/*.jsonl).

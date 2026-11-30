@@ -29,7 +29,7 @@ Still Robert's call: hosting, first tenant, pricing. Pending external input: Bob
 ## Target backend architecture
 
 1. **Front door (HyperNexus gateway):** tenancy, auth, API keys, rate limits, audit. All clients (web, PWA/apps, aicrm, muse–muse connector) authenticate here.
-2. **Node tenant API (this repo, `backend/`):** tenant/whitelabel config, prompt-stack composition, client REST/SSE API, approval + information-flow-rule surfaces. Thin over the kernel — no agent execution logic of its own beyond orchestration calls.
+2. **Node tenant API (this repo, `backend/`):** tenant/whitelabel config, prompt-stack composition, client REST/SSE API, approval + information-flow-rule surfaces, hierarchy provisioning (v0.15), and the multi-model council (v0.17: parallel kernel model calls reconciled into one synthesis, `POST /api/council`). Thin over the kernel — no agent execution logic of its own beyond orchestration calls.
 3. **Agent runtime (TormentNexus kernel):** streaming tool-calling loop, subagents/side chats, task scheduler + heartbeat, context compaction, audit trail of every tool call.
 4. **Inference gateway:** LiteLLM (routing, fallback, metering per tenant/seat) with Bifrost evaluated as the embedded Go alternative; provider adapters for hosted + local models; never surface a third-party model name as the product.
 5. **Memory:** L1 in-kernel session context; L2 Postgres (facts, sessions, tasks, approvals, audit) + pgvector (embeddings) + relations; scoped per tenant and role; exportable. Employee-private by default: owner/aicrm surfaces get approvals + aggregates only, plus the visible per-topic information-flow rules (PLAN.md P4).

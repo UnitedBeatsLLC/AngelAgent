@@ -1,5 +1,7 @@
 # Version
 
+**0.17.0** — 2026-11-30. Multi-model council: `POST /api/council` asks several kernel models in parallel and reconciles them into one synthesis (per-model answers + usage kept, audited, optional session persistence); PWA "Ask council on draft" renders each answer plus the synthesis. Live-verified with two real kernel models. Tests: 45.
+
 **0.16.0** — 2026-11-30. R2 SSO-ready gateway auth: HS256 JWT validation mode (`IRONBEAT_SSO_SECRET`, iss/aud optional, RS256/JWKS noted pending the kernel auth-provider contract — kernel currently reports zero providers) + optional per-IP rate limiting (`IRONBEAT_RATE_LIMIT_RPM`). Tests: 44.
 
 **0.15.0** — 2026-11-30. UnitedCore hierarchy provisioning (`POST /api/tenants/provision`: schema + invariant validation, layers -> roles/flow rules, one messaging identity per layer with coordinator chains). Fixes an MCP-server syntax break (comment inside the initialize object). Reply to UnitedCore's coordination asks delivered (bus + their coordination file). Tests: 43.

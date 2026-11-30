@@ -83,3 +83,7 @@ Caught up on the DeepSeek council conversation (Pi session 2026-11-27 in the uni
 
 Probed the kernel contract before building: `/api/config/auth-providers` returns zero providers and `/api/sessions/context` returns 200 for any token, so the kernel cannot introspect SSO tokens yet (recorded in auth.js). Implemented the IronBeat side: `verifySsoJwt` (HS256, exp required, optional iss/aud) as the first auth mode when `IRONBEAT_SSO_SECRET` is set, keeping the shared gateway-token mode second; RS256/JWKS is the documented slot for when the kernel publishes providers. Added optional per-IP rate limiting (`IRONBEAT_RATE_LIMIT_RPM`, 429 + bucket cleanup). UnitedCore coordination file updated with the R2 status. Tests 44/44 (JWT valid/issuer/wrong-secret/expired/tampered matrix + limiter).
 
+## 2026-11-30 - v0.17.0 multi-model council
+
+Implemented the parity-matrix council gap: `AgentRuntime.council` resolves model ids (explicit list, else the kernel's first 3 non-namespaced models from `/v1/models`), calls each in parallel via kernel clients, keeps per-model answers/errors/usage, and reconciles with a gateway synthesis call (single-survivor answers pass through). `POST /api/council` (prompt required 400, optional sessionId persistence, audited). PWA: "Ask council on draft" renders each model answer and the synthesis. Live proof against the real kernel with muse-spark-1.3 + muse-wonder-1.0: both answered, synthesis combined them. Tests 45/45 (stub-kernel council incl. usage accounting).
+

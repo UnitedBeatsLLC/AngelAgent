@@ -93,6 +93,22 @@ $('#memSearchForm').onsubmit = async e => {
   const hits = await api('/api/memory/search?q=' + encodeURIComponent($('#memQuery').value));
   $('#memResults').innerHTML = hits.map(f => `<li><strong>${esc(f.key)}</strong> (score ${f.score}): ${esc(typeof f.value === 'string' ? f.value : JSON.stringify(f.value))}</li>`).join('') || '<li>No matches.</li>';
 };
+$('#councilBtn').onclick = async () => {
+  const prompt = $('#input').value.trim();
+  if (!prompt) return alert('Type the council question in the message box first.');
+  $('#councilOut').textContent = 'council deliberating...';
+  const out = await api('/api/council', { method: 'POST', body: JSON.stringify({ prompt, ...(currentSession ? { sessionId: currentSession } : {}) }) });
+  const box = $('#messages');
+  for (const a of out.answers) {
+    const d = document.createElement('div');
+    d.className = 'msg assistant'; d.textContent = `[${a.model}] ${a.ok ? a.text : 'error: ' + a.error}`; box.appendChild(d);
+  }
+  const s = document.createElement('div');
+  s.className = 'msg assistant'; s.innerHTML = `<strong>Council synthesis</strong><br>${esc(out.synthesis)}`; box.appendChild(s);
+  box.scrollTop = 1e9;
+  $('#councilOut').textContent = `${out.models.length} models, ${out.usage.inputTokens + out.usage.outputTokens} tokens`;
+  if (currentSession) await selectSession(currentSession);
+};
 $('#subagentBtn').onclick = async () => {
   const task = $('#input').value.trim();
   if (!task) return alert('Type the subagent task in the message box first.');

@@ -297,6 +297,14 @@ const server = createServer(async (req, res) => {
       } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
       return res.end();
     }
+    if (p === '/api/council' && req.method === 'POST') {
+      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+      if (!t) return json(res, 404, { error: 'tenant not found' });
+      if (!b.prompt) return json(res, 400, { error: 'prompt required' });
+      const session = b.sessionId ? store.getSession(b.sessionId) : null;
+      try { return json(res, 200, await runtime.council({ tenant: t, prompt: b.prompt, models: b.models || null, session })); }
+      catch (err) { return json(res, err.status || 500, { error: String(err?.message || err) }); }
+    }
     if (p === '/api/objectives' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listTasks(t.id).filter(x => x.objectivePrompt)); }
     if (p === '/api/objectives' && req.method === 'POST') {
       const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
