@@ -82,6 +82,37 @@ export class OpenAICompatibleProvider {
   }
 }
 
+// Local model server (Ollama / LM Studio / llama.cpp / vLLM): each exposes an
+// OpenAI-compatible /chat/completions, so the wire contract is shared with
+// OpenAICompatibleProvider. What is genuinely different is the default endpoint
+// and that no API key is expected. It is its own `kind` so a tenant can select
+// "local" and so callers can probe availability without attempting a completion.
+export class LocalProvider extends OpenAICompatibleProvider {
+  constructor({ baseUrl, model, apiKey } = {}) {
+    super({
+      baseUrl: baseUrl || 'http://127.0.0.1:11434/v1',
+      apiKey: apiKey || '',
+      model: model || 'llama3.1',
+    });
+    this.kind = 'local';
+  }
+
+  // Liveness probe: never throws. A local server being absent is an expected
+  // state (the model may simply not be running yet), not an error to surface,
+  // so this reports a boolean instead of rejecting.
+  async available(timeoutMs = 1500) {
+    try {
+      const res = await fetch(`${this.baseUrl}/models`, {
+        signal: AbortSignal.timeout(timeoutMs),
+        ...(this.apiKey ? { headers: { authorization: `Bearer ${this.apiKey}` } } : {}),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function providerForTenant(tenant, env = process.env) {
   const p = tenant?.provider || { kind: 'mock' };
   if (p.kind === 'kernel') {
@@ -103,6 +134,13 @@ export function providerForTenant(tenant, env = process.env) {
       baseUrl: p.baseUrl || env.ANGELAGENT_PROVIDER_BASE_URL,
       apiKey: p.apiKey || env.ANGELAGENT_PROVIDER_API_KEY || '',
       model: p.model || env.ANGELAGENT_PROVIDER_MODEL,
+    });
+  }
+  if (p.kind === 'local' || p.kind === 'ollama') {
+    return new LocalProvider({
+      baseUrl: p.baseUrl || env.ANGELAGENT_LOCAL_BASE_URL || 'http://127.0.0.1:11434/v1',
+      apiKey: p.apiKey || env.ANGELAGENT_LOCAL_API_KEY || '',
+      model: p.model || env.ANGELAGENT_LOCAL_MODEL,
     });
   }
   return new MockProvider();
