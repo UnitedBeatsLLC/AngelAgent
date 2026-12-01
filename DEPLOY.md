@@ -5,11 +5,23 @@ Version source: `VERSION.md` (the backend reads it at boot; never hardcode versi
 ## Local dev (this repo)
 
 ```powershell
-npm --prefix backend test          # 39 tests (stub kernel/OpenAI/push; live-kernel checks are manual, below)
+npm --prefix backend test          # 53 tests (stub kernel/OpenAI/push; live-kernel checks are manual, below)
 npm --prefix backend start         # http://localhost:4173  (PORT env to change)
 ```
 
-Open http://localhost:4173 — the PWA is the demo tenant (mock provider by default; no keys needed).
+Open <http://localhost:4173> — the PWA is the demo tenant (mock provider by default; no keys needed).
+
+## Run the whole stack (recommended)
+
+```powershell
+.\deploy\start-all.ps1 -All     # backend + LiteLLM + Postgres + WSL VM stack (all BelowNormal)
+.\deploy\stop-all.ps1 -All      # stop them again
+.\deploy\tray\AngelAgentTray.ps1  # system-tray icon: status + per-service start/stop + quit-all
+```
+
+`start-all.ps1` also takes granular switches (`-Backend` is the default):
+`-LiteLLM`, `-Postgres`, `-VmStack`. Per-service scripts remain in `deploy/`
+(see `deploy/README.md` for the full map). Logs: `logs/` (backend, tray actions, tests).
 
 ## Providers (any LLM)
 
@@ -28,7 +40,8 @@ Per-tenant `provider.kind`:
 - LiteLLM sidecar: `.\deploy\litellm\start-litellm.ps1` (below-normal priority), models in `deploy/litellm/config.yaml`.
 - SQLite store: `$env:ANGELAGENT_STORE='sqlite'` (default: JSON file store; `ANGELAGENT_DB` overrides the path).
 - Scheduler loop: `$env:ANGELAGENT_SCHEDULER_MS='60000'` (off by default).
-- Sandbox dev driver: `$env:ANGELAGENT_SANDBOX_DRIVER='workspace'` — dev only, NOT the locked full-VM isolation. On a Linux/KVM host the full-VM driver replaces it (SPEC B3).
+- Sandbox drivers (`$env:ANGELAGENT_SANDBOX_DRIVER`): `workspace` (dev-only directory cell — NOT the locked full-VM isolation), `cloud-hypervisor` (real microVMs; this host runs them via WSL2/KVM — see below), or unset (contract only).
+- Real VMs on this host: `.\deploy\start-cloud-hypervisor.ps1` brings up Cloud Hypervisor + relays + the multi-VM supervisor inside WSL, then set `$env:CH_SUPERVISOR_URL='http://127.0.0.1:8090'` before starting the backend. Full config: `deploy/README.md`.
 - Gateway auth: `$env:ANGELAGENT_AUTH_TOKEN='<shared token>'` then every `/api` call needs `Authorization: Bearer <token>` (or `x-angelagent-gateway-token`). Clients paste it in Config -> Gateway token.
 - Web Push keys (VAPID) are generated on first use into store settings; move the private key to the deployment secret store in production.
 

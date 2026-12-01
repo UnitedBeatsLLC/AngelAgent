@@ -28,6 +28,8 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## B3 Full-VM manager
 
+- [x] Cloud Hypervisor driver + multi-VM supervisor + snapshots/rollback + in-guest exec (v0.21.0–v0.26.0)
+- [x] Sandbox lifecycle surfaced end-to-end in the dashboard (v0.27.0)
 - Cloud Hypervisor candidate; identityless pre-boot pool, LUKS2 persistent volume graft, replace-don't-reboot rollouts
 - Runtime cell inside VM, Sentinel-style egress proxy (per-host allowlist, HITL, eBPF floor), leased browser VM (a11y-tree driving)
 
@@ -42,7 +44,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## Clients (consume backend API only)
 
-- Web PWA (`frontend/`): chat/side chats, tasks, approvals, system/status (sandbox, prompt layers, tools, meter)
+- Web PWA (`frontend/`): consolidated single-page dashboard — Console (chat, agent tools, approvals), Automate (tasks, objectives, sandbox VMs, Spaces), Memory & Agents (facts, messaging), Admin (system, audit, tenants, config) (v0.27.0)
 - Phone (`apps/`): same PWA; native wrappers only under client's own store account (Apple 4.3)
 - aicrm: owner console — approvals, aggregates, audit, vault. Never employee chat content
 

@@ -23,5 +23,8 @@ Thumbs.db
 backend/data/
 node_modules/
 
+# Runtime logs (written by the backend and deploy/tray start scripts)
+logs/
+
 .hypernexus/
 

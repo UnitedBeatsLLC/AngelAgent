@@ -1,0 +1,76 @@
+# AngelAgent — Ideas (aggressive, unconstrained)
+
+> Creative divergence space: pivots, refactors, re-architectures, language ports,
+> feature expansions. Nothing here is committed work — it's the "go nuts" list.
+> Pragmatic near-term items belong in `TODO.md` instead.
+
+## Language / architecture ports
+
+1. **Rust core (`angelagentd`)**: port the hot path — tool gateway, approval
+   engine, envelope verification, guest-agent relay — to a single static Rust
+   binary (the Muse reference runs one Rust harness for a reason: eager
+   compaction + privsep + one binary to supervise). Keep the Node API as a thin
+   BFF during migration. Target: <50 MB RSS, sub-ms tool classification.
+2. **Go kernel merge**: since the TormentNexus kernel is already Go and on-box,
+   absorb tenant API routes into it as a plugin tier — one process, one config,
+   one auth domain. Counter-argument to beat: blast radius of kernel upgrades.
+3. **WASM sandbox tier**: for cheap untrusted code (flow-rule expressions,
+   manifest validators, user-authored hooks), run Wasmtime/WASM-Edge guests
+   *inside* the VM — two isolation layers, microsecond startup, no disk.
+4. **eBPF egress floor (Windows: WFP callout driver or WinDivert)**: the
+   Sentinel-style MITM proxy with a kernel-enforced per-host allowlist, so the
+   proxy policy can't be bypassed by the guest (fake-IP DNS + HITL for tainted
+   egress, straight from the Muse writeup).
+
+## Product pivots / expansions
+
+1. **"AngelAgent Spaces" as the app platform**: promote the CSP-sandboxed mini
+   web apps into first-class products — per-tenant app store, versioned
+   publishes, custom domains, and agent-generated apps (ask the agent for a
+   tool → it publishes a Space). Ship the SDK and let tenants build.
+2. **Agent-native CRM (aicrm full build)**: the owner-console surface is a
+   wedge — go all-in: pipelines, quoting, comms drafting, all through the
+   approval-gated tool loop. This is the vertical that pays for the platform.
+3. **Council as a product**: multi-model council with weightings, per-task model
+   routing, cost/quality dashboards, and "model X disagreed because..." diff
+   views. Sell the harness, not the models.
+4. **Phone-first frontline mode**: voice-in/voice-out + push approvals + camera
+   as an agent tool (field service, inspections). The PWA is 80% there.
+5. **Marketplace of manifests**: versioned, signed skills/tools manifests per
+   industry (construction, legal, clinics) with one-click tenant provisioning
+   from a UnitedCore hierarchy template.
+6. **Surrogate-credential vault ("authd 2.0")**: issue single-use scoped
+    credentials (including virtual cards) per tool call; the model literally
+    cannot leak a secret that never existed outside the call. Stripe Issuing /
+    cloud IAM assume-role behind the same interface.
+
+## Infrastructure / ops
+
+1. **Per-VM Postgres everywhere**: finish the pg-rootfs work and make L2 memory
+    physically per-tenant inside their VM — "your data lives in your machine" is
+    a sales pitch no SaaS competitor can match. Add logical replication for
+    owner aggregates only.
+2. **Snapshot-based deploys**: ship new platform versions as LUKS2 volume
+    grafts (identityless pre-boot pool, replace-don't-reboot). Zero-downtime
+    tenant upgrades with instant rollback to the previous volume.
+3. **Leased browser VM**: a headless Chrome VM per agent task driven by
+    accessibility-tree (not pixels) for web tooling; leases expire, state
+    snapshots reusable for logged-in sessions (with tenant vault consent).
+4. **Fleet supervisor**: one control plane over many host machines (the WSL
+    supervisor generalizes): scheduling VMs across hosts by RAM/KVM capacity,
+    live migration of paused VMs via snapshot transfer.
+5. **Self-host appliance**: a single signed installer (Windows service +
+    systemd units + tray) that stands up the whole stack in one click — the
+    "on-prem muse" for regulated industries.
+
+## Wild cards
+
+1. **Agent-to-agent economy**: agents post escrowed tasks to the signed
+    messaging bus; other tenants' agents bid. Micropayments settle through the
+    same approval-gated purchase tools.
+2. **Compile prompts to bytecode**: prompt-stack layers get an optimizer that
+    compiles the workspace config into a compact KV cache preamble — cheaper
+    and faster turns with the same editable source files.
+3. **Formal flow-rule proofs**: encode information-flow rules as taint labels
+    and *prove* non-interference per tenant with a lightweight model checker —
+    "mathematically cannot leak" is the ultimate privacy pitch.

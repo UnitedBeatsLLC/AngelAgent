@@ -19,6 +19,26 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const BASE = process.env.ANGELAGENT_WORKSPACES || join(ROOT, 'backend', 'data', 'workspaces');
 
+// execGuestWithBootRetry: a fresh VM's guest agent may still be booting when
+// the dashboard fires the first Run, and the relay answers that with a closed
+// connection (surfaced as code:1 / "closed without output" or ECONNREFUSED).
+// Retry only those specific not-ready signals with a short grace period so the
+// common case (create -> immediately run) works; real command failures and
+// genuine errors are never retried.
+export async function execGuestWithBootRetry(command, client, { attempts = 4, graceMs = 2500 } = {}) {
+  const notReady = r => r && r.code === 1 && /closed without output/.test(r.stderr || '');
+  const notReadyErr = e => /ECONNREFUSED|ECONNRESET|closed/i.test(String(e?.message || e));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await client.exec(command);
+      if (!notReady(r) || attempt >= attempts - 1) return r;
+    } catch (err) {
+      if (attempt >= attempts - 1 || !notReadyErr(err)) throw err;
+    }
+    await new Promise(r => setTimeout(r, graceMs));
+  }
+}
+
 export class SandboxManager {
   constructor(driver = process.env.ANGELAGENT_SANDBOX_DRIVER || 'none') {
     this.driver = driver;
@@ -36,11 +56,22 @@ export class SandboxManager {
         : this.driver === 'cloud-hypervisor'
           ? 'Cloud Hypervisor driver (lifecycle via its REST API; in-guest exec needs a guest agent/sshd in the image)'
           : 'Sandbox execution disabled - set ANGELAGENT_SANDBOX_DRIVER=workspace (dev cell) or cloud-hypervisor (real VM)',
-      contract: ['create(userId)', 'exec(sessionId, cmd)', 'snapshot(sessionId)', 'rollback(sessionId, snap)', 'pause(sessionId)', 'destroy(sessionId)'],
+      contract: ['create(userId)', 'exec(sessionId, cmd)', 'snapshot(sessionId)', 'rollback(sessionId, snap)', 'pause(sessionId)', 'resume(sessionId)', 'destroy(sessionId)'],
     };
   }
 
   dirFor(session) { return join(BASE, session.userId, session.id); }
+
+  // Session listing for the dashboard Sandbox panel (GET /api/sandbox/sessions).
+  // Snapshots are included so the UI can offer rollback targets without a
+  // second round trip; embedding/paths are stripped to keep the response small.
+  list() {
+    return [...this.sessions.values()].map(s => ({
+      id: s.id, userId: s.userId, status: s.status, paused: !!s.paused,
+      hypervisor: !!s.hypervisor, guestPort: s.guestPort || null,
+      snapshots: s.snapshots.map(x => ({ name: x.name, at: x.at })),
+    }));
+  }
 
   chFor(session) {
     return session?.supervisorUserId
@@ -94,7 +125,7 @@ export class SandboxManager {
         throw new Error('in-guest exec requires the guest-agent relay (CH_GUEST_AGENT_PORT, see deploy/vsock-relay.py)');
       }
       const command = [...(Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean)), ...args].join(' ');
-      return new GuestAgentClient(session.guestPort ? { port: session.guestPort } : {}).exec(command);
+      return execGuestWithBootRetry(command, new GuestAgentClient(session.guestPort ? { port: session.guestPort } : {}));
     }
     if (this.driver !== 'workspace') throw new Error(this.capabilities().reason);
     const command = Array.isArray(cmd) ? cmd : String(cmd).split(' ').filter(Boolean);
@@ -166,6 +197,16 @@ export class SandboxManager {
     if (session.hypervisor) await this.chFor(session).pause();
     session.paused = true;
     return { status: 'paused' };
+  }
+
+  // Resume undoes pause(). It exists because pause was previously one-way
+  // (only rollback cleared it), which made the dashboard pause button a trap.
+  async resume(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw new Error('sandbox session not found');
+    if (session.hypervisor && session.paused) await this.chFor(session).resume();
+    session.paused = false;
+    return { status: 'running' };
   }
 
   async destroy(sessionId) {

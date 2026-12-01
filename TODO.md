@@ -20,7 +20,9 @@
 - [x] Guest-agent in-guest exec over vsock from the Windows backend (v0.24.0)
 - [x] Multi-VM concurrency: per-user VMM supervisor + disks + snapshots through the AngelAgent API (v0.25.0)
 - [x] VM snapshot restore/rollback through the API (live RAM-state proof) (v0.26.0)
-- [ ] Rest: per-VM Postgres placement inside the VM (needs a Postgres-capable guest rootfs) (docs/SPEC.md)
+- [x] Consolidated single-page dashboard + full UI coverage incl. Sandbox & VMs panel, audit, checkpoints (v0.27.0)
+- [x] Ops layer: system tray, start-all/stop-all orchestrators, deploy/README.md (v0.27.0)
+- [ ] Per-VM Postgres placement inside the VM (needs a Postgres-capable guest rootfs) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat

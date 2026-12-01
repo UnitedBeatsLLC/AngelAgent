@@ -9,153 +9,244 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!--
+  Single-page dashboard (consolidated 2026-11-30 from 7 fragmented views into
+  4 value-ordered areas). Order is deliberate: Console is the product's core
+  loop and must be one click away; Automate holds scheduled/infrastructure
+  work; Memory & Agents holds shared state and coordination; Admin is
+  low-frequency owner tooling. Every interactive element carries a title=
+  tooltip explaining what it does, because feature discovery is a product
+  requirement (VISION.md), not an afterthought.
+-->
 <header>
   <div id="brand"><span id="logo">I</span><strong id="brandName">AngelAgent</strong><span id="tenantName"></span></div>
-  <nav>
-    <button data-view="chat" class="nav active">Chat</button>
-    <button data-view="tasks" class="nav">Tasks</button>
-    <button data-view="approvals" class="nav">Approvals <span id="apprBadge"></span></button>
-    <button data-view="memory" class="nav" title="Shared L2 memory facts for this tenant and role (backend /api/memory)">Memory</button>
-    <button data-view="system" class="nav" title="Backend stack status: sandbox VM, prompt layers, tools, model metering">System</button>
-    <button data-view="config" class="nav" title="Workspace config files, scoped skills manifest, and connector registry">Config</button>
-    <button data-view="messages" class="nav" title="Secure agent-to-agent messaging: registry, coordinator channel, group chats (signed)">Messages</button>
+  <nav aria-label="Dashboard areas">
+    <button data-view="console" class="nav active" title="Chat with your agent: sessions, agent tools (kernel MCP with approval gates), subagents, and the multi-model council">Console</button>
+    <button data-view="automate" class="nav" title="Scheduled work and infrastructure: tasks, objectives, per-user sandbox VMs (create/exec/snapshot/rollback), and published Spaces">Automate</button>
+    <button data-view="memory" class="nav" title="Shared L2 memory facts and secure agent-to-agent messaging (Ed25519-signed)">Memory &amp; Agents</button>
+    <button data-view="admin" class="nav" title="Owner tooling: system status, aggregates, audit log, tenants, workspace config, flow rules, connectors, export/import, notifications">Admin</button>
+    <button data-view="console" id="apprNav" class="nav ghost" title="Jump to the pending approvals panel in the Console (effectful agent tool calls wait there for your decision)">Approvals <span id="apprBadge"></span></button>
   </nav>
 </header>
 <main>
   <aside id="sessionsPane">
-    <button id="newChat">+ New chat</button>
-    <button id="sideChat" title="Branch a side chat off the current session">+ Side chat</button>
-    <ul id="sessions"></ul>
+    <button id="newChat" title="Start a fresh chat session with your agent">+ New chat</button>
+    <button id="sideChat" title="Branch a private side chat off the current session (useful for parallel threads)">+ Side chat</button>
+    <ul id="sessions" title="Your chat sessions - click to open. Side chats are marked (side)"></ul>
+    <details id="sessionTools" title="Per-session internals: checkpointed tool turns, spawned subagents, and the raw JSONL transcript">
+      <summary>Session internals</summary>
+      <button id="ckptBtn" type="button" title="Show checkpointed tool-loop turns for the open session (each checkpoint can pause for approval and resume)">Checkpoints</button>
+      <button id="subListBtn" type="button" title="List subagents spawned from this session">Subagents</button>
+      <a id="transcriptLink" href="#" target="_blank" title="Open this session's full JSONL transcript (every turn and tool call)">Transcript</a>
+      <pre id="sessionInternals" class="out"></pre>
+    </details>
   </aside>
-  <section id="view-chat" class="view">
-    <div id="messages"></div>
+
+  <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
+  <section id="view-console" class="view">
+    <div id="messages" title="Conversation with your agent. Streaming answers appear live; council answers and syntheses are appended here"></div>
     <form id="composer">
       <textarea id="input" rows="2" placeholder="Message your AngelAgent agent..." aria-label="Message"></textarea>
-      <button type="submit">Send</button>
+      <button type="submit" title="Send the message. In Agent-tools mode the model may call kernel MCP tools and pause for your approval">Send</button>
     </form>
-    <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval (Approvals tab)"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
-    <button id="subagentBtn" type="button" title="Spawn a subagent on the text in the message box; it works in its own session and reports back here">Spawn subagent on draft</button>
-    <button id="councilBtn" type="button" title="Ask several models the draft question in parallel and reconcile their answers (multi-model council)">Ask council on draft</button>
-    <span id="councilOut"></span>
-    <span id="subagentOut"></span>
-    <div id="demoTools">
-      <span>Demo tool attempts:</span>
-      <button data-tool="message.send">Attempt external send (needs approval)</button>
-      <button data-tool="memory.write">Memory write (role-gated)</button>
+    <div class="row" title="Chat actions - all operate on the draft in the message box">
+      <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval in the panel below"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
+      <button id="subagentBtn" type="button" title="Spawn a subagent on the text in the message box; it works in its own session and reports back here">Spawn subagent on draft</button>
+      <button id="councilBtn" type="button" title="Ask several kernel models the draft question in parallel and reconcile their answers into one synthesis">Ask council on draft</button>
+      <span id="councilOut" class="status"></span>
+      <span id="subagentOut" class="status"></span>
+    </div>
+    <div id="approvalsPanel" class="panel" title="Approvals gate every effectful agent action (sends, purchases, deletes and anything unrecognized). The paused turn resumes the moment you decide">
+      <h3>Approvals <span class="hint" title="Pending items block a paused agent turn. Approving executes the tool; denying returns the denial to the model as the tool result">- effectful agent actions awaiting your decision</span></h3>
+      <ul id="approvals"></ul>
+    </div>
+    <details id="demoTools" title="Demo hooks that exercise the approval pipeline end to end without real-world effects">
+      <summary>Demo tool attempts</summary>
+      <button data-tool="message.send" title="Attempts an external send - always pauses for approval (send class)">Attempt external send (needs approval)</button>
+      <button data-tool="memory.write" title="Attempts a memory write - allowed or gated by the current role's tool policy">Memory write (role-gated)</button>
+    </details>
+  </section>
+
+  <!-- ============ AUTOMATE: scheduled work + sandbox infrastructure ============ -->
+  <section id="view-automate" class="view hidden">
+    <div class="panel" id="sandboxPanel">
+      <h2 title="Per-user sandbox VMs (locked tech: full VM per user, Cloud Hypervisor). The workspace driver is a dev-only directory cell; the hypervisor driver runs real microVMs">Sandbox &amp; VMs</h2>
+      <div id="sandboxCaps" class="status" title="Live capability report from /api/sandbox: which driver is active and what it supports">Loading...</div>
+      <form id="sandboxForm" class="row">
+        <input id="sandboxUser" placeholder="user id (e.g. alice)" required title="Each user gets their own isolated sandbox (own VM, disk, and snapshot history under the multi-VM supervisor)">
+        <button title="Create a new sandbox session for this user (POST /api/sandbox/sessions)">Create sandbox</button>
+        <button type="button" id="sandboxRefresh" title="Refresh the sandbox session list and capability report">Refresh</button>
+        <span id="sandboxStatus" class="status"></span>
+      </form>
+      <ul id="sandboxList"></ul>
+    </div>
+    <div class="panel">
+      <h2 title="Tasks run once or on a repeating schedule; the scheduler claims due work every heartbeat (or on demand below)">Tasks &amp; scheduler</h2>
+      <form id="taskForm" class="row">
+        <input id="taskTitle" placeholder="Task title" required title="A short description of the work item">
+        <input id="taskEvery" type="number" min="1" placeholder="Repeat every (min)" title="Optional: repeat this task every N minutes (the scheduler runs it when due)">
+        <button title="Add the task to this tenant's task list">Add task</button>
+        <button type="button" id="heartbeatBtn" title="Run all due scheduled tasks and objectives now (POST /api/scheduler/run)">Run heartbeat now</button>
+        <span id="heartbeatOut" class="status"></span>
+      </form>
+      <ul id="tasks" title="Task list - Done/Reopen toggles the status; recurring tasks reschedule themselves after each run"></ul>
+      <details open title="Objectives are self-directed goals: an objective worker runs the prompt in its own session on a schedule and records the result">
+        <summary>Objectives (scheduled agent goals)</summary>
+        <form id="objectiveForm" class="row">
+          <input id="objTitle" placeholder="Objective title" required title="Name for this recurring goal">
+          <input id="objPrompt" placeholder="What should the worker do each run?" size="36" required title="The prompt the objective worker executes in its own coordinator session">
+          <input id="objEvery" type="number" min="1" placeholder="Every (min)" title="Repeat interval in minutes">
+          <button title="Create the objective">Add objective</button>
+          <button type="button" id="objRunBtn" title="Run all objectives whose next run is due right now">Run due objectives</button>
+        </form>
+        <ul id="objectives" title="Objective list with status, last result, and next scheduled run"></ul>
+      </details>
+    </div>
+    <div class="panel">
+      <h2 title="Spaces are small web apps published by the tenant/agent and served by AngelAgent at /spaces/&lt;id&gt; with a sandboxed content-security policy">Spaces (published web apps)</h2>
+      <form id="spaceForm" class="row">
+        <input id="spaceName" placeholder="Space name" required title="Display name for the published page">
+        <button title="Publish the HTML below as a new Space (up to 200 KB, served under a sandbox CSP)">Publish space</button>
+      </form>
+      <textarea id="spaceHtml" rows="4" placeholder="<h1>Hello from my space</h1>" title="The HTML document to publish - scripts run but the page is fully sandboxed from AngelAgent"></textarea>
+      <ul id="spaceList" title="Published Spaces - click the name to open it in a new tab"></ul>
     </div>
   </section>
-  <section id="view-tasks" class="view hidden">
-    <form id="taskForm"><input id="taskTitle" placeholder="Task title" required><input id="taskEvery" type="number" min="1" placeholder="Repeat every (min)" title="Optional: repeat this task every N minutes (heartbeat runs it when due)"><button>Add task</button>
-      <button type="button" id="heartbeatBtn" title="Run due scheduled tasks now (backend /api/heartbeat)">Run heartbeat</button>
-      <span id="heartbeatOut"></span></form>
-    <ul id="tasks"></ul>
-    <h3 title="Objectives are scheduled goals an objective worker runs on its own (backend /api/objectives)">Objectives (scheduled goals)</h3>
-    <form id="objectiveForm">
-      <input id="objTitle" placeholder="Objective title" required>
-      <input id="objPrompt" placeholder="What should the worker do each run?" size="36" required>
-      <input id="objEvery" type="number" min="1" placeholder="Every (min)" title="Repeat interval in minutes">
-      <button>Add objective</button>
-      <button type="button" id="objRunBtn" title="Run all due objectives now">Run due objectives</button>
-    </form>
-    <ul id="objectives"></ul>
-  </section>
+
+  <!-- ============ MEMORY & AGENTS: shared state + coordination ============ -->
   <section id="view-memory" class="view hidden">
-    <h2 title="L2 facts are shared memory scoped per tenant and role">Shared memory (L2)</h2>
-    <form id="factForm">
-      <input id="factKey" placeholder="key" required>
-      <input id="factValue" placeholder="value" required>
-      <input id="factRole" placeholder="role (default *)" size="12">
-      <button>Add fact</button>
-    </form>
-    <ul id="facts"></ul>
-    <form id="memSearchForm">
-      <input id="memQuery" placeholder="Search memory (hybrid keyword + vector)" size="40" required>
-      <button>Search memory</button>
-    </form>
-    <ul id="memResults"></ul>
+    <div class="panel">
+      <h2 title="L2 facts are shared memory scoped per tenant and role; facts are embedded for hybrid keyword + vector search">Shared memory (L2)</h2>
+      <div id="memBackend" class="status" title="Which memory backend is serving searches: local hybrid store or Postgres (pgvector-ready) - see /api/memory/backend">Loading...</div>
+      <form id="factForm" class="row">
+        <input id="factKey" placeholder="key" required title="Fact key (short slug, e.g. brand-tone)">
+        <input id="factValue" placeholder="value" required title="Fact value - what agents should remember">
+        <input id="factRole" placeholder="role (default *)" size="12" title="Role scope: * means visible to every role in this tenant">
+        <button title="Store the fact in L2 memory (it is indexed for search immediately)">Add fact</button>
+      </form>
+      <ul id="facts" title="Stored facts for this tenant and role"></ul>
+      <form id="memSearchForm" class="row">
+        <input id="memQuery" placeholder="Search memory (hybrid keyword + vector)" size="40" required title="Search combines keyword matches with 384-dim embedding cosine similarity and returns blended scores">
+        <button title="Search L2 memory and rank the matches">Search memory</button>
+      </form>
+      <ul id="memResults" title="Scored search hits - higher score means a stronger match"></ul>
+    </div>
+    <div class="panel">
+      <h2 title="Agents register an Ed25519 public key; messages are signed envelopes verified server-side (replay- and stale-timestamp-protected)">Secure agent messaging</h2>
+      <div id="agentMe" class="status"></div>
+      <form id="agentForm" class="row">
+        <input id="agentId" placeholder="agent id (e.g. phone-1)" required title="Unique id for this device/agent in the registry">
+        <input id="agentPlatform" placeholder="platform (web/phone/kernel)" size="20" title="Free-form platform label shown in discovery">
+        <button title="Register this device: generates an Ed25519 keypair; the private key never leaves this browser">Register this device (generates key)</button>
+      </form>
+      <h3 title="Discovery registry: registered agents with role, platform, machine, and staleness">Registry (discovery)</h3>
+      <ul id="agentList" title="Click Heartbeat on an agent to refresh its liveness (entries go stale after 24h)"></ul>
+      <h3>Channels</h3>
+      <div class="row">
+        <button id="coordBtn" type="button" title="Create the main coordinator channel if missing (coordinators can observe descendants' channels; DMs are never third-party observable)">Ensure main coordinator channel</button>
+        <form id="chanForm" class="row">
+          <input id="chanName" placeholder="new channel name" required title="Group channel name (id is derived from it)">
+          <button title="Create a group channel owned by this device's agent">Create channel</button>
+        </form>
+      </div>
+      <ul id="channelList" title="Click a channel to load its history (observation rules are enforced server-side). Use Join to add this device to a channel"></ul>
+      <form id="msgForm" class="row">
+        <input id="msgChannel" placeholder="channel id (or agent id with DM: prefix)" size="34" required title="Target channel id, or DM:<agent-id> for a direct message">
+        <input id="msgBody" placeholder="message" size="40" required title="Message body - signed locally with your device key before sending">
+        <button title="Send the signed envelope (server verifies signature, timestamp, and replay nonce)">Send signed</button>
+      </form>
+      <ul id="msgInbox" title="Inbox / channel history: signed messages from other agents"></ul>
+    </div>
   </section>
-  <section id="view-approvals" class="view hidden">
-    <ul id="approvals"></ul>
-  </section>
-  <section id="view-messages" class="view hidden">
-    <h2 title="Agents register a public key; messages are Ed25519-signed envelopes verified server-side">Secure agent messaging</h2>
-    <form id="agentForm">
-      <input id="agentId" placeholder="agent id (e.g. phone-1)" required>
-      <input id="agentPlatform" placeholder="platform (web/phone/kernel)" size="20">
-      <button>Register this device (generates key)</button>
-    </form>
-    <div id="agentMe"></div>
-    <h3>Registry (discovery)</h3>
-    <ul id="agentList"></ul>
-    <h3>Channels</h3>
-    <button id="coordBtn" type="button">Ensure main coordinator channel</button>
-    <ul id="channelList"></ul>
-    <form id="msgForm">
-      <input id="msgChannel" placeholder="channel id (or agent id with DM: prefix)" size="34" required>
-      <input id="msgBody" placeholder="message" size="40" required>
-      <button>Send signed</button>
-    </form>
-    <ul id="msgInbox"></ul>
-  </section>
-  <section id="view-config" class="view hidden">
-    <h2 title="Provision a tenant from a UnitedCore hierarchy JSON (roles, flow rules, per-layer messaging identities)">Provision from hierarchy</h2>
-    <textarea id="hierarchyJson" rows="7" cols="70" placeholder='{"tenantId":"acme","businessName":"Acme","layers":[...]}'></textarea>
-    <div><button id="provisionBtn" type="button">Provision tenant + identities</button> <span id="provisionOut"></span></div>
-    <h2 title="Create a whitelabel tenant (brand + provider kind)">New tenant</h2>
-    <form id="tenantForm">
-      <input id="tenantId" placeholder="tenant id" required>
-      <input id="tenantBrand" placeholder="brand display name" required>
-      <input id="tenantColor" placeholder="#6d28d9" size="9">
-      <select id="tenantProvider"><option value="mock">mock</option><option value="kernel">kernel</option><option value="litellm">litellm</option><option value="openai-compatible">openai-compatible</option></select>
-      <button>Create tenant</button> <span id="tenantOut"></span>
-    </form>
-    <h2 title="Download or restore this tenant's portable data bundle (no secrets, no embeddings)">Data export / import</h2>
-    <button id="exportBtn" type="button">Download export (.json)</button>
-    <label>Import bundle <input id="importFile" type="file" accept="application/json"></label>
-    <span id="exportOut"></span>
-    <h2 title="Per-tenant workspace config files (backend /api/workspace)">Workspace config</h2>
-    <ul id="wsFiles"></ul>
-    <textarea id="wsEditor" rows="10" cols="70" placeholder="Select a file above to edit it"></textarea>
-    <div><button id="wsSave" type="button">Save file</button> <span id="wsStatus"></span></div>
-    <h3 title="Per-topic information-flow rules: employees can see exactly what is protected and what is visible">Information-flow rules (employee-visible)</h3>
-    <ul id="flowRules"></ul>
-    <details><summary>Edit flow rules (JSON)</summary>
-      <textarea id="flowEditor" rows="6" cols="70"></textarea>
-      <label><input type="checkbox" id="flowNotify"> These changes have been shown to employees</label>
-      <button id="flowSave" type="button">Save flow rules</button> <span id="flowStatus"></span>
-    </details>
-    <details><summary>Scoped skills/tools manifest</summary>
-      <input id="manifestScope" placeholder="scope (e.g. owner)" size="16">
-      <button id="manifestBtn" type="button">Preview for scope</button>
-      <pre id="manifestOut"></pre>
-    </details>
-    <h3 title="When the HyperNexus gateway enforces auth, paste its token here (stored only in this browser)">Gateway token</h3>
-    <input id="gwToken" placeholder="gateway token (optional)" size="30"> <button id="gwSave" type="button">Save token</button>
-    <h3 title="Connectors carry a vault reference name only - never secret values">Connectors</h3>
-    <form id="connForm">
-      <input id="connName" placeholder="name" required>
-      <input id="connUrl" placeholder="https://connector.example" required size="30">
-      <input id="connRef" placeholder="credentialsRef (vault name)" size="22">
-      <button>Add connector</button>
-    </form>
-    <ul id="connectors"></ul>
-  </section>
-  <section id="view-system" class="view hidden">
-    <h2 title="Read-only status from the AngelAgent backend API">Backend stack</h2>
-    <div id="systemStatus">Loading...</div>
-    <h3 title="Spaces are small web apps published by the tenant/agent and served by AngelAgent at /spaces/<id>">Spaces (published web apps)</h3>
-    <form id="spaceForm">
-      <input id="spaceName" placeholder="Space name" required>
-      <button>Publish space</button>
-    </form>
-    <textarea id="spaceHtml" rows="4" cols="70" placeholder="<h1>Hello from my space</h1>"></textarea>
-    <ul id="spaceList"></ul>
-    <h3 title="Owner-console aggregates (the aicrm consumer surface: counts and usage, never chat content)">Owner aggregates</h3>
-    <div id="aggregates">Loading...</div>
-    <h3 title="Web Push: approval requests interrupt you even when the app is closed">Notifications</h3>
-    <button id="pushBtn" type="button">Enable push notifications</button>
-    <button id="pushTestBtn" type="button">Send test push</button>
-    <span id="pushStatus"></span>
+
+  <!-- ============ ADMIN: owner tooling (lowest frequency, still one click away) ============ -->
+  <section id="view-admin" class="view hidden">
+    <div class="panel">
+      <h2 title="Read-only status from the AngelAgent backend API - green here means the stack is healthy">Backend stack</h2>
+      <div id="systemStatus">Loading...</div>
+    </div>
+    <div class="panel">
+      <h2 title="Owner-console aggregates (the aicrm consumer surface: counts and usage only, never chat content)">Owner aggregates</h2>
+      <div id="aggregates">Loading...</div>
+    </div>
+    <div class="panel">
+      <h2 title="Audit log: every owner-visible action this tenant performed (actions only - chat content is never recorded here)">Audit log</h2>
+      <button id="auditBtn" type="button" title="Load the newest audit entries for this tenant (GET /api/audit)">Load recent audit entries</button>
+      <ul id="auditList" title="Newest first - actor, action, and timestamp for each audited operation"></ul>
+    </div>
+    <div class="panel">
+      <h2 title="Create whitelabel tenants or provision a full UnitedCore hierarchy (roles, flow rules, per-layer messaging identities)">Tenants</h2>
+      <form id="tenantForm" class="row">
+        <input id="tenantId" placeholder="tenant id" required title="URL-safe tenant identifier (used in ?tenant= query params)">
+        <input id="tenantBrand" placeholder="brand display name" required title="Display name shown in the header of this tenant's dashboard">
+        <input id="tenantColor" placeholder="#6d28d9" size="9" title="Primary brand color (hex) applied to the dashboard theme">
+        <select id="tenantProvider" title="Model provider kind: mock (offline), kernel (TormentNexus kernel), litellm (sidecar on :4000), openai-compatible"><option value="mock">mock</option><option value="kernel">kernel</option><option value="litellm">litellm</option><option value="openai-compatible">openai-compatible</option></select>
+        <button title="Create the tenant with this brand and provider">Create tenant</button> <span id="tenantOut" class="status"></span>
+      </form>
+      <details title="Provisioning turns a UnitedCore hierarchy JSON into tenant roles, scoped tools, prompt personas, approvers, flow rules, and one messaging identity per layer">
+        <summary>Provision from hierarchy (UnitedCore)</summary>
+        <textarea id="hierarchyJson" rows="7" placeholder='{"tenantId":"acme","businessName":"Acme","layers":[...]}' title="Hierarchy JSON: layers with roles, tool scopes, approver templates, and flow rules"></textarea>
+        <div class="row"><button id="provisionBtn" type="button" title="Validate the hierarchy and provision the tenant, roles, and per-layer Ed25519 identities (private keys are returned once in the response)">Provision tenant + identities</button> <span id="provisionOut" class="status"></span></div>
+      </details>
+    </div>
+    <div class="panel">
+      <h2 title="Per-tenant workspace config files (AGENTS/SOUL/IDENTITY/USER/MEMORY/HEARTBEAT/TOOLS-style layers wired into the prompt stack)">Workspace config</h2>
+      <ul id="wsFiles" title="Click a file to load it into the editor below"></ul>
+      <textarea id="wsEditor" rows="10" placeholder="Select a file above to edit it" title="File contents - saved back to the tenant's workspace config home (traversal-safe)"></textarea>
+      <div class="row"><button id="wsSave" type="button" title="Write the editor contents back to the selected workspace file">Save file</button> <span id="wsStatus" class="status"></span></div>
+      <details title="The scoped manifest decides which skills/tools each role may see - unknown scopes fail closed to empty">
+        <summary>Scoped skills/tools manifest</summary>
+        <div class="row">
+          <input id="manifestScope" placeholder="scope (e.g. owner)" size="16" title="Role scope to preview the manifest for">
+          <button id="manifestBtn" type="button" title="Preview exactly what skills and tools this scope can see (fail-closed)">Preview for scope</button>
+        </div>
+        <pre id="manifestOut" class="out" title="Manifest visible to the requested scope"></pre>
+      </details>
+    </div>
+    <div class="panel">
+      <h2 title="Per-topic information-flow rules: employees can see exactly what is protected and what is visible">Information-flow rules (employee-visible)</h2>
+      <ul id="flowRules" title="Default rules per topic - private chats are employee-only, approvals owner-visible, usage totals owner-aggregate"></ul>
+      <details title="Editing flow rules is gated: changes are rejected unless employees were shown them first, and every change is audited">
+        <summary>Edit flow rules (JSON)</summary>
+        <textarea id="flowEditor" rows="6" title="Flow rules as JSON - topic, visibility, and description per rule"></textarea>
+        <label title="Required gate: the server rejects the save unless you confirm the changes were shown to employees"><input type="checkbox" id="flowNotify"> These changes have been shown to employees</label>
+        <div class="row"><button id="flowSave" type="button" title="PUT the flow rules (400 unless the shown-to-employees box is checked)">Save flow rules</button> <span id="flowStatus" class="status"></span></div>
+      </details>
+    </div>
+    <div class="panel">
+      <h2 title="Connectors carry a vault reference name only - secret-shaped fields are rejected server-side and never stored">Connectors</h2>
+      <form id="connForm" class="row">
+        <input id="connName" placeholder="name" required title="Connector name (unique per tenant)">
+        <input id="connUrl" placeholder="https://connector.example" required size="30" title="Base URL the connector reaches">
+        <input id="connRef" placeholder="credentialsRef (vault name)" size="22" title="Vault reference name only - raw secrets (api keys, tokens, cookies) are rejected with 400">
+        <button title="Register the connector">Add connector</button>
+      </form>
+      <ul id="connectors" title="Registered connectors - Test probes connectivity and records the result; Delete removes the registration (never credentials)"></ul>
+    </div>
+    <div class="panel">
+      <h2 title="Download or restore this tenant's portable data bundle (no secrets, no embeddings - dedupe-merged on import)">Data export / import</h2>
+      <div class="row">
+        <button id="exportBtn" type="button" title="Download a secret-free JSON bundle of this tenant's sessions, tasks, facts, connectors, agents, and channels">Download export (.json)</button>
+        <label title="Import a previously exported bundle - existing records are kept, duplicates are merged">Import bundle <input id="importFile" type="file" accept="application/json"></label>
+        <span id="exportOut" class="status"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 title="Web Push: approval requests interrupt you even when the app is closed">Notifications (Web Push)</h2>
+      <div class="row">
+        <button id="pushBtn" type="button" title="Subscribe this browser to push notifications (VAPID keypair generated server-side; the subscription stays in this browser)">Enable push notifications</button>
+        <button id="pushTestBtn" type="button" title="Send a test notification to every subscribed device">Send test push</button>
+        <button id="pushUnsubBtn" type="button" title="Remove this browser's push subscription">Disable on this device</button>
+        <span id="pushStatus" class="status"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 title="When the HyperNexus gateway enforces auth (shared token or SSO JWT), paste its token here so this dashboard can call the API">Gateway token</h2>
+      <div class="row">
+        <input id="gwToken" placeholder="gateway token (optional)" size="30" title="Stored only in this browser's localStorage and sent as a Bearer header; /api/health stays public">
+        <button id="gwSave" type="button" title="Save (or clear, when left empty) the gateway token for this browser">Save token</button>
+      </div>
+    </div>
   </section>
 </main>
 <script src="app.js"></script>

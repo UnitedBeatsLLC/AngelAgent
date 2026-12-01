@@ -291,8 +291,45 @@ test('sandbox workspace driver executes, snapshots, rolls back, pauses', async (
   assert.match(check.stdout, /hello/);
   await sb.pause(s.id);
   await assert.rejects(() => sb.exec(s.id, [process.execPath, '-e', '1']), /paused/);
+  // list() powers GET /api/sandbox/sessions for the dashboard Sandbox panel:
+  // it must expose status/pause state and snapshot names for rollback targets.
+  const listed = sb.list();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].id, s.id);
+  assert.equal(listed[0].paused, true);
+  assert.equal(listed[0].snapshots[0].name, snap.name);
+  await sb.resume(s.id); // pause must be reversible (dashboard Pause/Resume toggle)
+  assert.equal(sb.list()[0].paused, false);
+  const resumed = await sb.exec(s.id, [process.execPath, '-e', 'console.log(7*6)']);
+  assert.match(resumed.stdout, /42/);
+  await sb.destroy(s.id);
+  assert.equal(sb.list().length, 0);
   const off = new SandboxManager('none');
   assert.equal(off.capabilities().available, false);
+});
+
+test('guest exec retries only the boot-window not-ready signal', async () => {
+  const { execGuestWithBootRetry } = await import('../src/sandbox.js');
+  // Fresh-VM boot window: the relay answers with a closed connection until the
+  // guest agent is up. Those exact signals retry; anything else must not.
+  let calls = 0;
+  const flaky = { exec: async () => (++calls < 3 ? { code: 1, stdout: '', stderr: 'guest agent closed without output' } : { code: 0, stdout: 'ready', stderr: '' }) };
+  const r = await execGuestWithBootRetry('echo ready', flaky, { attempts: 4, graceMs: 5 });
+  assert.equal(r.stdout, 'ready');
+  assert.equal(calls, 3);
+  // A genuine command failure is returned immediately - never retried.
+  let realCalls = 0;
+  const failing = { exec: async () => { realCalls++; return { code: 2, stdout: '', stderr: 'boom' }; } };
+  const f = await execGuestWithBootRetry('bad', failing, { attempts: 4, graceMs: 5 });
+  assert.equal(f.code, 2);
+  assert.equal(realCalls, 1);
+  // Connection refusals retry too (relay up but guest not listening yet)...
+  let refused = 0;
+  const down = { exec: async () => { if (++refused < 2) throw new Error('connect ECONNREFUSED 127.0.0.1:19001'); return { code: 0, stdout: 'up', stderr: '' }; } };
+  assert.equal((await execGuestWithBootRetry('echo up', down, { attempts: 4, graceMs: 5 })).stdout, 'up');
+  // ...but after the attempt budget the last error surfaces honestly.
+  const dead = { exec: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:19001'); } };
+  await assert.rejects(() => execGuestWithBootRetry('echo up', dead, { attempts: 2, graceMs: 5 }), /ECONNREFUSED/);
 });
 
 test('litellm deploy config routes angelagent-kernel to the kernel', async () => {
@@ -375,7 +412,7 @@ test('connectors API: register, list, probe, delete', async () => {
 });
 
 test('eager background compaction caches a summary reused by later turns', async () => {
-  const { server, store, runtime } = await import('../src/server.js');
+  const { store, runtime } = await import('../src/server.js');
   const tenant = store.getTenant('demo');
   const s = store.createSession({ tenantId: 'demo', userId: 'compact-user' });
   for (let i = 0; i < 15; i++) store.addMessage(s.id, { role: i % 2 ? 'assistant' : 'user', content: 'long history '.repeat(400) + i });
@@ -521,7 +558,7 @@ test('web push: encrypted payload decrypts (RFC 8291) and VAPID auth is well-for
 });
 
 test('aicrm surface: aggregates count work, audit carries actions (no chat content)', async () => {
-  const { server, store } = await import('../src/server.js');
+  const { server } = await import('../src/server.js');
   await new Promise(r => server.listen(0, r));
   const b = `http://localhost:${server.address().port}`;
   try {
@@ -675,7 +712,7 @@ test('SSO RS256 via JWKS: real RSA keys verify, tampering rejected', async () =>
   const crypto = await import('node:crypto');
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-rsa-1', alg: 'RS256', use: 'sig' };
-  const jwksServer = createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ keys: [jwk] })); });
+  const jwksServer = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ keys: [jwk] })); });
   await new Promise(r => jwksServer.listen(0, r));
   const { server } = await import('../src/server.js');
   await new Promise(r => server.listen(0, r));

@@ -246,11 +246,12 @@ const server = createServer(async (req, res) => {
       catch (err) { return json(res, 502, { error: String(err?.message || err), tools: [] }); }
     }
     if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
+    if (p === '/api/sandbox/sessions' && req.method === 'GET') return json(res, 200, sandbox.list());
     if (p === '/api/sandbox/sessions' && req.method === 'POST') {
       const b = await body(req);
       return json(res, 201, await sandbox.create(b.userId || 'demo-user'));
     }
-    const sbMatch = p.match(/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|destroy)$/);
+    const sbMatch = p.match(/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|resume|destroy)$/);
     if (sbMatch && req.method === 'POST') {
       const b = await body(req);
       try {
@@ -258,6 +259,7 @@ const server = createServer(async (req, res) => {
         if (sbMatch[2] === 'snapshot') return json(res, 200, await sandbox.snapshot(sbMatch[1]));
         if (sbMatch[2] === 'rollback') return json(res, 200, await sandbox.rollback(sbMatch[1], b.snapshot));
         if (sbMatch[2] === 'pause') return json(res, 200, await sandbox.pause(sbMatch[1]));
+        if (sbMatch[2] === 'resume') return json(res, 200, await sandbox.resume(sbMatch[1]));
         return json(res, 200, await sandbox.destroy(sbMatch[1]));
       } catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
     }

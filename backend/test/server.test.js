@@ -83,6 +83,14 @@ test('sandbox reports disabled, tech locked to full VM (docs/SPEC.md)', async ()
   assert.match(s.body.reason, /disabled/);
 });
 
+test('sandbox session listing serves the dashboard Sandbox panel', async () => {
+  const s = await call('/api/sandbox/sessions');
+  assert.ok(Array.isArray(s.body));
+  // driver=none in this suite: create() reports disabled and stores nothing,
+  // so the listing must stay empty rather than erroring.
+  assert.equal(s.body.length, 0);
+});
+
 test('health version comes from VERSION.md and responses carry security headers', async () => {
   const r = await fetch(base + '/api/health');
   assert.match(r.headers.get('x-content-type-options'), /nosniff/);
