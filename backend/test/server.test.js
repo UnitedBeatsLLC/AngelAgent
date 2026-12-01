@@ -105,3 +105,20 @@ test('tasks + memory round-trip', async () => {
   const facts = await call('/api/memory');
   assert.ok(facts.body.some(f => f.key === 'pilot'));
 });
+
+test('CORS: cross-origin dashboards (incl. file:// Origin: null) can call the API', async () => {
+  const pre = await fetch(base + '/api/tenants/provision', {
+    method: 'OPTIONS',
+    headers: { origin: 'null', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
+  });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), 'null');
+  assert.match(pre.headers.get('access-control-allow-methods') || '', /POST/);
+  assert.match(pre.headers.get('access-control-allow-headers') || '', /content-type/);
+  const r = await fetch(base + '/api/health', { headers: { origin: 'http://localhost:4180' } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('access-control-allow-origin'), 'http://localhost:4180');
+  assert.equal(r.headers.get('vary'), 'Origin');
+  const anon = await fetch(base + '/api/health');
+  assert.equal(anon.headers.get('access-control-allow-origin'), null, 'no origin → no CORS header');
+});

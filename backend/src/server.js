@@ -58,6 +58,19 @@ const tenantOf = req => store.getTenant(new URL(req.url, 'http://x').searchParam
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  // CORS: the UnitedCore owner dashboard (dashboard/index.html, opened from
+  // disk, Origin: null) and aicrm call this API cross-origin. Echo the
+  // caller's origin rather than `*` so credentialed callers aren't locked
+  // out later; auth remains the gateway token.
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('access-control-allow-origin', origin);
+    res.setHeader('vary', 'Origin');
+    res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('access-control-allow-headers', 'content-type, authorization');
+    res.setHeader('access-control-max-age', '600');
+  }
+  if (req.method === 'OPTIONS') { res.writeHead(204, SECURITY_HEADERS); res.end(); return; }
   try {
     if (p === '/api/health') return json(res, 200, { ok: true, service: 'angelagent', version: VERSION });
     if (p === '/api/auth/status') return json(res, 200, authStatus());
