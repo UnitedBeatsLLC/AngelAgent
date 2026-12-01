@@ -42,7 +42,19 @@ const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
 const workspace = new WorkspaceConfig();
-const messaging = new MessagingService(store);
+// Gate 1 + Gate 3 wiring (docs/A2A_INTEROP.md §5): registration/coordinator
+// claims require an admission token once ANGELAGENT_ADMISSION_TOKEN is set
+// (policy distribution is Robert's ruling; the mechanism is fail-closed once
+// configured), and flow-rule visibility resolves per tenant so violations are
+// rejected visibly at send time.
+const messaging = new MessagingService(store, {
+	admissionToken: process.env.ANGELAGENT_ADMISSION_TOKEN || null,
+	flowRules: (topic, tenantId) => {
+		const t = store.getTenant(tenantId);
+		const rules = t?.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES;
+		return rules.find((r) => r.topic === topic)?.visibility || "tenant-visible";
+	},
+});
 const push = new PushService(store);
 runtime.push = push;
 // Postgres vector memory (opt-in): ANGELAGENT_PG=on (psql CLI transport).

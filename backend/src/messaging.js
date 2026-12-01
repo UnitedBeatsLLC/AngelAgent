@@ -15,6 +15,22 @@ import { generateKeyPairSync, createPrivateKey, createPublicKey, sign, verify, r
 export const COORDINATOR_CHANNEL_ID = 'coordinator-main';
 const TS_WINDOW_MS = 5 * 60 * 1000;
 
+// Flow-rule topic -> visibility map used when no tenant resolver is wired
+// (mirrors DEFAULT_FLOW_RULES in tenant.js — Robert-confirmed 2026-11-24).
+// employee-only and owner-aggregate topics must never fan out to channels:
+// a violation is rejected VISIBLY at send time (Gate 3), never silently routed.
+export const DEFAULT_FLOW_VISIBILITY = {
+  'private-chats': 'employee-only',
+  'approvals': 'owner-visible',
+  'shared-work': 'tenant-visible',
+  'usage-totals': 'owner-aggregate',
+};
+
+// Visibility classes allowed to form/fan out through a channel. employee-only
+// stays direct-only (members only, never observable); owner-aggregate is not
+// a chat-routable topic at all.
+const CHANNEL_SAFE_VISIBILITY = new Set(['tenant-visible', 'owner-visible']);
+
 export function generateIdentity() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   return {
@@ -39,11 +55,18 @@ export function verifyEnvelope(publicKeyPem, envelope, signatureB64) {
 
 // Is `agentId` an ancestor coordinator of any channel member (or the agent
 // themself)? Walks coordinatorId chains; depth-capped, cycle-safe.
+// Tenant-scoped (Gate 2): cross-tenant observation is denied outright, and
+// employee-only-topic channels are strictly member-only (owner views must
+// never reach an employee's private channel — flow rules, 2026-11-24).
 export function canObserve(store, agentId, channel) {
   if (!channel || !agentId) return false;
+  const viewer = store.getAgent(agentId);
+  if (!viewer) return false;
+  const channelTenant = channel.tenantId || 'default';
+  if ((viewer.tenantId || 'default') !== channelTenant) return false;
   if (channel.members.includes(agentId)) return true;
-  const agent = store.getAgent(agentId);
-  if (agent?.role === 'coordinator' && channel.id === COORDINATOR_CHANNEL_ID) return true;
+  if ((channel.topic || 'shared-work') === 'private-chats') return false;
+  if (viewer.role === 'coordinator' && channel.id === COORDINATOR_CHANNEL_ID) return true;
   for (const memberId of channel.members) {
     let cursor = store.getAgent(memberId);
     const seen = new Set();
@@ -57,18 +80,40 @@ export function canObserve(store, agentId, channel) {
 }
 
 export class MessagingService {
-  constructor(store, { now = () => Date.now() } = {}) {
+  // admissionToken: when set (recommended for any shared deployment — pass
+  // ANGELAGENT_ADMISSION_TOKEN from the server), registration AND coordinator
+  // claims require it (Gate 1). Policy distribution (who gets tokens) is
+  // Robert's ruling; the mechanism is fail-closed once configured.
+  // flowRules: optional (topic, tenantId) => visibility resolver; defaults to
+  // DEFAULT_FLOW_VISIBILITY.
+  constructor(store, { now = () => Date.now(), admissionToken = null, flowRules = null } = {}) {
     this.store = store;
     this.now = now;
+    this.admissionToken = admissionToken || null;
+    this.flowRules = flowRules;
   }
 
-  registerAgent({ id, platform = 'web', machine = '', role = 'worker', capabilities = [], coordinatorId = null, publicKeyPem, transportId = null }) {
+  visibilityFor(topic, tenantId) {
+    if (this.flowRules) return this.flowRules(topic, tenantId) || 'tenant-visible';
+    return DEFAULT_FLOW_VISIBILITY[topic] || 'tenant-visible';
+  }
+
+  registerAgent({ id, platform = 'web', machine = '', role = 'worker', capabilities = [], coordinatorId = null, publicKeyPem, transportId = null, tenantId = 'default', token = '' }) {
+    if (this.admissionToken && token !== this.admissionToken) {
+      throw Object.assign(new Error('admission denied: a valid admission token is required to register' + (role === 'coordinator' ? ' or claim coordinator' : '')), { status: 403 });
+    }
     if (!id || !/^[a-z0-9][a-z0-9-_.]{1,80}$/i.test(id)) throw Object.assign(new Error('agent id required (letters, digits, - _ .)'), { status: 400 });
     if (!publicKeyPem) throw Object.assign(new Error('publicKeyPem required (private keys never leave the agent)'), { status: 400 });
     if (coordinatorId && !this.store.getAgent(coordinatorId)) throw Object.assign(new Error('coordinatorId must name a registered agent'), { status: 400 });
+    if (coordinatorId) {
+      const coordinator = this.store.getAgent(coordinatorId);
+      if (coordinator && (coordinator.tenantId || 'default') !== (tenantId || 'default')) {
+        throw Object.assign(new Error('cross-tenant coordinator denied: coordinator must be in the same tenant'), { status: 403 });
+      }
+    }
     const agent = {
       id, platform, machine, role, capabilities: capabilities.map(String),
-      coordinatorId, publicKeyPem, transportId,
+      coordinatorId, publicKeyPem, transportId, tenantId: tenantId || 'default',
       lastSeen: new Date(this.now()).toISOString(), registeredAt: new Date(this.now()).toISOString(),
     };
     this.store.putAgent(agent);
@@ -93,6 +138,7 @@ export class MessagingService {
     if (!channel) {
       channel = {
         id: COORDINATOR_CHANNEL_ID, name: 'Main coordinator', kind: 'coordinator',
+        topic: 'shared-work',
         members: coordinatorId ? [coordinatorId] : [], createdBy: coordinatorId || 'system',
         createdAt: new Date(this.now()).toISOString(),
       };
@@ -103,11 +149,22 @@ export class MessagingService {
     return channel;
   }
 
-  createChannel({ id, name, kind = 'group', members = [], createdBy }) {
+  createChannel({ id, name, kind = 'group', members = [], createdBy, tenantId = 'default', topic = 'shared-work' }) {
     if (!name) throw Object.assign(new Error('channel name required'), { status: 400 });
-    for (const m of members) if (!this.store.getAgent(m)) throw Object.assign(new Error(`unknown member agent: ${m}`), { status: 400 });
+    const visibility = this.visibilityFor(topic, tenantId || 'default');
+    if (!CHANNEL_SAFE_VISIBILITY.has(visibility)) {
+      throw Object.assign(new Error(`flow-rule violation: topic "${topic}" is ${visibility} and cannot form a channel`), { status: 403 });
+    }
+    for (const m of members) {
+      const a = this.store.getAgent(m);
+      if (!a) throw Object.assign(new Error(`unknown member agent: ${m}`), { status: 400 });
+      if ((a.tenantId || 'default') !== (tenantId || 'default')) {
+        throw Object.assign(new Error(`cross-tenant member denied: ${m} is not in tenant "${tenantId || 'default'}"`), { status: 403 });
+      }
+    }
     const channel = {
-      id: id || randomUUID(), name, kind,
+      id: id || randomUUID(), name, kind, topic,
+      tenantId: tenantId || 'default',
       members: [...new Set([...(createdBy ? [createdBy] : []), ...members])],
       createdBy: createdBy || null, createdAt: new Date(this.now()).toISOString(),
     };
@@ -117,23 +174,50 @@ export class MessagingService {
   joinChannel(channelId, agentId) {
     const channel = this.store.getChannel(channelId);
     if (!channel) return null;
-    if (!this.store.getAgent(agentId)) throw Object.assign(new Error('unknown agent'), { status: 400 });
+    const agent = this.store.getAgent(agentId);
+    if (!agent) throw Object.assign(new Error('unknown agent'), { status: 400 });
+    if ((agent.tenantId || 'default') !== (channel.tenantId || 'default')) {
+      throw Object.assign(new Error('cross-tenant join denied'), { status: 403 });
+    }
     if (!channel.members.includes(agentId)) this.store.putChannel({ ...channel, members: [...channel.members, agentId] });
     return this.store.getChannel(channelId);
   }
 
   // Send a signed envelope. Exactly one of `to` (direct) or `channelId`.
+  // Enforces Gates 2+3 before any persistence: cross-tenant routing is
+  // denied, and flow-rule violations are rejected VISIBLY (403 + audit),
+  // never silently routed.
   send({ sender, to = '', channelId = '', body, ts, nonce, signature }) {
     const agent = this.store.getAgent(sender);
     if (!agent) throw Object.assign(new Error('sender is not registered'), { status: 403 });
     if (!body || typeof body !== 'string') throw Object.assign(new Error('body required'), { status: 400 });
     if (Boolean(to) === Boolean(channelId)) throw Object.assign(new Error('exactly one of to / channelId required'), { status: 400 });
-    if (to && !this.store.getAgent(to)) throw Object.assign(new Error('recipient is not registered'), { status: 404 });
     let channel = null;
-    if (channelId) {
+    let topic = 'private-chats';
+    if (to) {
+      const recipient = this.store.getAgent(to);
+      if (!recipient) throw Object.assign(new Error('recipient is not registered'), { status: 404 });
+      if ((recipient.tenantId || 'default') !== (agent.tenantId || 'default')) {
+        this.store.audit?.('messaging', sender, 'message.rejected', { to, reason: 'cross-tenant send denied' });
+        throw Object.assign(new Error('cross-tenant send denied'), { status: 403 });
+      }
+    } else {
       channel = this.store.getChannel(channelId);
       if (!channel) throw Object.assign(new Error('channel not found'), { status: 404 });
       if (!channel.members.includes(sender)) throw Object.assign(new Error('sender is not a channel member'), { status: 403 });
+      if ((channel.tenantId || 'default') !== (agent.tenantId || 'default')) {
+        this.store.audit?.('messaging', sender, 'message.rejected', { channelId, reason: 'cross-tenant send denied' });
+        throw Object.assign(new Error('cross-tenant send denied'), { status: 403 });
+      }
+      topic = channel.topic || 'shared-work';
+      const visibility = this.visibilityFor(topic, agent.tenantId || 'default');
+      if (!CHANNEL_SAFE_VISIBILITY.has(visibility)) {
+        this.store.audit?.('messaging', sender, 'message.rejected', {
+          channelId, topic, visibility,
+          reason: `flow-rule violation: topic "${topic}" is ${visibility} and cannot fan out to a channel`,
+        });
+        throw Object.assign(new Error(`flow-rule violation: topic "${topic}" is ${visibility} and cannot fan out to a channel`), { status: 403 });
+      }
     }
     const tsNum = Number(ts);
     if (!Number.isFinite(tsNum) || Math.abs(this.now() - tsNum) > TS_WINDOW_MS) throw Object.assign(new Error('timestamp outside acceptance window'), { status: 400 });
@@ -142,7 +226,8 @@ export class MessagingService {
     if (!verifyEnvelope(agent.publicKeyPem, envelope, signature || '')) throw Object.assign(new Error('signature verification failed'), { status: 403 });
     this.store.recordNonce(sender, nonce);
     const message = {
-      id: randomUUID(), ...envelope, signature,
+      id: randomUUID(), ...envelope, signature, topic,
+      tenantId: agent.tenantId || 'default',
       recipients: channel ? channel.members.filter(m => m !== sender) : [to],
       deliveredVia: ['angelagent-local'],
       at: new Date(this.now()).toISOString(),

@@ -62,6 +62,13 @@ message   = { id, sender, to, channelId, ts, nonce, body, signature,
 | 6 | `ts` within **±5 minutes** of receiver clock | 400 |
 | 7 | `nonce` present and not seen from this sender | 409 (replay) |
 | 8 | `signature` verifies against `sender`'s registered public key | 403 (forge) |
+| 9 | same-tenant routing (direct recipient or channel) | 403 (`cross-tenant send denied`) |
+| 10 | flow-rule policy: channel topic is channel-safe (`tenant-visible` / `owner-visible`) | 403 (`flow-rule violation: topic "X" is <visibility>…`) — audited as `message.rejected` |
+
+Checks 1–8 are transport trust; 9–10 are **policy gates** (Gate 2/3,
+implemented 2026-12-01) and are evaluated *before* any persistence — a
+violation is a visible rejection with a machine-readable reason and an audit
+entry, never a silent drop or a silent route.
 
 Only after all eight pass is the nonce recorded and the message persisted.
 A replayed or tampered envelope must be rejected *before* any side effect.
@@ -101,7 +108,11 @@ window (±5 min) at minimum; pruning shorter than that reopens replay.
 The convergence position requires **one actual signed message exchanged
 between the AngelAgent implementation and the HyperNexus kernel bus** before
 any interop claim, plus the four gates below — each with negative tests on
-*both* implementations:
+*both* implementations. **AngelAgent-side status (2026-12-01, after the
+three-model consensus): mechanisms for Gates 1–3 are implemented and
+negative-tested** (`backend/test/kernel.test.js`, "messaging gates" test);
+the policy decisions marked Robert's and the cross-implementation proofs
+remain open.
 
 - **Gate 1 — Registry admission.** Currently open (any id + keypair may
   register). The policy (who may register; who may claim `role: "coordinator"`

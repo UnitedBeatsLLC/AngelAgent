@@ -117,3 +117,17 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 
 - `docs/MESSAGING.md`: status upgraded from lane-reported to **verified in-repo** (implementation + test coverage named), interop pointer added, decision gates listed.
 - TODO.md: interop-proof items + the "rule once, on paper" Robert rulings sheet (sampling disposition, admission policy, Gate 2/3 approaches, Hermes-fork role, PWA/Core Console scope, harness submodules).
+
+## [0.33.0] — 2026-12-01
+
+### Added
+
+- **`docs/CONSENSUS_2026-12-01.md`**: three-model consensus (Bobbi/Muse + Gemini + ChatGPT via Edge CDP orchestration) — unanimous 3/3 on substance: capability freeze, isolation ship-gate, interop proof with adversarial cross-implementation tests (Cross-Tenant Confused-Deputy Attack), fault/PII test criteria, tenant-zero production proof with binary acceptance, deferred parity list.
+- **`docs/BOUNDARIES.md`**: source-of-truth & boundary matrix (Deliverable 0 — Gemini's addition) + hard boundaries + fault-injection backlog.
+- **Gate mechanisms in `messaging.js`** (consensus item 3, shipped early): Gate 1 admission token (fail-closed when `ANGELAGENT_ADMISSION_TOKEN` set), Gate 2 tenant scoping (cross-tenant registration/send/join/observation denied + audited), Gate 3 flow-rule enforcement with visible rejection (`flow-rule violation` 403 + `message.rejected` audit entry). Employee-only topics never fan out to channels; employee-only channels are member-only (coordinators excluded).
+- "messaging gates" negative test (suite now 65).
+
+### Changed
+
+- `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
+- `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
