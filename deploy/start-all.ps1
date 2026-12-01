@@ -29,6 +29,14 @@ if ($Backend) {
   if (Test-Port 4173) {
     Write-Host '[backend] already listening on :4173'
   } else {
+    # Auto-wire the real VM driver when the multi-VM supervisor is up and no
+    # explicit driver was chosen: the dashboard Sandbox panel should drive real
+    # microVMs out of the box on this host instead of shipping disabled.
+    if (-not $env:ANGELAGENT_SANDBOX_DRIVER -and (Test-Port 8090)) {
+      $env:ANGELAGENT_SANDBOX_DRIVER = 'cloud-hypervisor'
+      if (-not $env:CH_SUPERVISOR_URL) { $env:CH_SUPERVISOR_URL = 'http://127.0.0.1:8090' }
+      Write-Host '[backend] VM supervisor detected on :8090 - sandbox driver=cloud-hypervisor'
+    }
     $node = (Get-Command node -ErrorAction SilentlyContinue).Source
     if (-not $node) { $node = 'C:\Users\hyper\AppData\Local\node22\node.exe' }
     $p = Start-Process $node -ArgumentList 'backend\src\server.js' -WorkingDirectory $root -WindowStyle Hidden `

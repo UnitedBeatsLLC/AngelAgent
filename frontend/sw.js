@@ -1,6 +1,6 @@
 // AngelAgent PWA service worker: app-shell cache, network-first for API,
 // plus Web Push (approval interrupts) with click-through to the app.
-const CACHE = 'angelagent-v2';
+const CACHE = 'angelagent-v3'; // v3: 2026-11-30 consolidated dashboard - force-refresh stale v2 shells
 const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

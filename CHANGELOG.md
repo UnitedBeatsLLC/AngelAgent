@@ -8,6 +8,21 @@ it carries the authoritative, full-detail entry for every release (it feeds
 Format: newest first. Dates are build dates; every entry here corresponds to a
 git commit whose message carries the exact version number.
 
+## [0.27.1] — 2026-11-30
+
+### Added
+
+- `tools/cdp.mjs`: minimal CDP client for the Edge automation browser (targets/open/eval/post) with trusted-input composer posting for muse.ai/ChatGPT/Gemini coordination.
+
+### Changed
+
+- `deploy/start-all.ps1` auto-wires the sandbox driver (`cloud-hypervisor` + supervisor :8090) when the VM stack is up — Sandbox panel works out of the box.
+- Service worker cache bumped to `angelagent-v3` so stale installs force-refresh to the consolidated dashboard.
+
+### Fixed
+
+- Edge CDP :9222 zombie listener (bound but refusing connections, no DevToolsActivePort) — automation browser restarted with identical flags; all three coordination lanes re-verified.
+
 ## [0.27.0] — 2026-11-30
 
 ### Added
