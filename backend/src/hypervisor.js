@@ -80,7 +80,7 @@ function parseUrl(url) {
   return { hostname: u.hostname, port: Number(u.port || 80), path: u.pathname };
 }
 
-// Build the vm.create payload for one IronBeat user VM: identityless boot
+// Build the vm.create payload for one AngelAgent user VM: identityless boot
 // from the shared kernel/initramfs plus the user's persistent disk image.
 export function vmConfig({ userId, kernelPath, initramfsPath, diskPath, cpus = 2, memoryMb = 2048, cmdline = 'console=ttyS0 reboot=t panic=1', serialPath = null, vsockSocket = null }) {
   return {

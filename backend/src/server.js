@@ -1,5 +1,5 @@
-// IronBeat backend HTTP server (zero-dependency, Node >= 22).
-// Serves the PWA frontend and the REST API. Data file: IRONBEAT_DB (default backend/data/ironbeat.json).
+// AngelAgent backend HTTP server (zero-dependency, Node >= 22).
+// Serves the PWA frontend and the REST API. Data file: ANGELAGENT_DB (default backend/data/angelagent.json).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -24,10 +24,10 @@ import { KernelClient } from './kernel.js';
 import { VERSION } from './version.js';
 import { TOOL_REGISTRY } from './tools.js';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // ironbeat/
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // AngelAgent/
 const FRONTEND = join(ROOT, 'frontend');
-const DB_PATH = process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data', 'ironbeat.json');
-const store = process.env.IRONBEAT_STORE === 'sqlite'
+const DB_PATH = process.env.ANGELAGENT_DB || join(ROOT, 'backend', 'data', 'angelagent.json');
+const store = process.env.ANGELAGENT_STORE === 'sqlite'
   ? new SqliteStore(DB_PATH.replace(/\.json$/, '') + '.sqlite')
   : new Store(DB_PATH);
 const gateway = new Gateway(store);
@@ -38,8 +38,8 @@ const workspace = new WorkspaceConfig();
 const messaging = new MessagingService(store);
 const push = new PushService(store);
 runtime.push = push;
-// Postgres vector memory (opt-in): IRONBEAT_PG=on (psql CLI transport).
-const pg = process.env.IRONBEAT_PG === 'on' ? new PgVectorStore() : null;
+// Postgres vector memory (opt-in): ANGELAGENT_PG=on (psql CLI transport).
+const pg = process.env.ANGELAGENT_PG === 'on' ? new PgVectorStore() : null;
 if (pg) pg.ensureSchema().catch(err => console.error('pg schema init failed:', err.message));
 seedDemoTenant(store);
 
@@ -59,7 +59,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
-    if (p === '/api/health') return json(res, 200, { ok: true, service: 'ironbeat', version: VERSION });
+    if (p === '/api/health') return json(res, 200, { ok: true, service: 'angelagent', version: VERSION });
     if (p === '/api/auth/status') return json(res, 200, authStatus());
     if (p.startsWith('/api/') && rateLimited(req)) return json(res, 429, { error: 'rate limit exceeded' });
     if (p.startsWith('/api/') && !(await requireGatewayAuth(req))) return json(res, 401, { error: 'gateway authentication required' });
@@ -198,7 +198,7 @@ const server = createServer(async (req, res) => {
           const recipient = store.getAgent(recipientId);
           if (recipient?.transportId) {
             try {
-              await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'ironbeat-bridge', to: recipient.transportId, text: `[ironbeat secure msg ${message.id} from ${message.sender}] ${message.body}` }), signal: AbortSignal.timeout(4000) });
+              await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'angelagent-bridge', to: recipient.transportId, text: `[angelagent secure msg ${message.id} from ${message.sender}] ${message.body}` }), signal: AbortSignal.timeout(4000) });
               store.markDelivered(message.id, 'hypernexus-bus');
             } catch { /* bridge is best-effort; local delivery already recorded */ }
           }
@@ -224,7 +224,7 @@ const server = createServer(async (req, res) => {
     }
     if (p === '/api/push/test' && req.method === 'POST') {
       const b = await body(req);
-      return json(res, 200, await push.notifyAll({ title: b.title || 'IronBeat test', body: b.body || 'Push notifications are working.', url: '/' }));
+      return json(res, 200, await push.notifyAll({ title: b.title || 'AngelAgent test', body: b.body || 'Push notifications are working.', url: '/' }));
     }
     if (p === '/api/push/subscriptions' && req.method === 'GET') return json(res, 200, { count: store.listPushSubs().length });
     if (p === '/api/kernel') return json(res, 200, await kernel.health());
@@ -425,7 +425,7 @@ const server = createServer(async (req, res) => {
       const { provider, ...safeTenant } = t;
       const sessions = store.listSessions(t.id);
       return json(res, 200, {
-        kind: 'ironbeat-export', version: VERSION, exportedAt: new Date().toISOString(),
+        kind: 'angelagent-export', version: VERSION, exportedAt: new Date().toISOString(),
         tenant: { ...safeTenant, providerKind: provider?.kind || 'mock' },
         sessions,
         messages: Object.fromEntries(sessions.map(s => [s.id, store.listMessages(s.id)])),
@@ -439,7 +439,7 @@ const server = createServer(async (req, res) => {
     }
     if (p === '/api/export/import' && req.method === 'POST') {
       const b = await body(req);
-      if (b.kind !== 'ironbeat-export' || !b.tenant?.id) return json(res, 400, { error: 'not an ironbeat-export bundle' });
+      if (b.kind !== 'angelagent-export' || !b.tenant?.id) return json(res, 400, { error: 'not an angelagent-export bundle' });
       const counts = { sessions: 0, tasks: 0, facts: 0, connectors: 0, agents: 0, channels: 0 };
       if (!store.getTenant(b.tenant.id)) store.putTenant({ ...b.tenant, provider: { kind: b.tenant.providerKind || 'mock' } });
       for (const s of b.sessions || []) if (!store.getSession(s.id)) { store.db.sessions[s.id] = s; store.db.messages[s.id] = b.messages?.[s.id] || []; counts.sessions++; }
@@ -494,9 +494,9 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 4173);
-// Optional scheduler loop (B5): IRONBEAT_SCHEDULER_MS>0 runs a heartbeat
+// Optional scheduler loop (B5): ANGELAGENT_SCHEDULER_MS>0 runs a heartbeat
 // tick for every tenant on that interval. Off by default (tests, dev).
-const schedulerMs = Number(process.env.IRONBEAT_SCHEDULER_MS || 0);
+const schedulerMs = Number(process.env.ANGELAGENT_SCHEDULER_MS || 0);
 if (schedulerMs > 0) {
   const timer = setInterval(() => {
     for (const t of store.listTenants()) runtime.heartbeat(t.id).catch(err => console.error('scheduler tick failed', err.message));
@@ -504,6 +504,6 @@ if (schedulerMs > 0) {
   timer.unref();
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  server.listen(port, () => console.log(`IronBeat backend on http://localhost:${port} (tenant: demo, provider: mock)`));
+  server.listen(port, () => console.log(`AngelAgent backend on http://localhost:${port} (tenant: demo, provider: mock)`));
 }
 export { server, store, runtime };

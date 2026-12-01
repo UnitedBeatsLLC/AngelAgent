@@ -1,10 +1,10 @@
-// IronBeat web frontend (PWA). One session model with phone apps via the same REST API.
+// AngelAgent web frontend (PWA). One session model with phone apps via the same REST API.
 const API = ''; // same origin
 let currentSession = null;
 
 const $ = s => document.querySelector(s);
 async function api(path, opts = {}) {
-  const token = localStorage.getItem('ironbeat-gateway-token') || '';
+  const token = localStorage.getItem('angelagent-gateway-token') || '';
   const { headers: extraHeaders, ...rest } = opts;
   const r = await fetch(API + path, { ...rest, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(extraHeaders || {}) } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
@@ -14,7 +14,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 async function loadTenant() {
   const t = await api('/api/tenant');
-  document.title = t.brand.displayName + ' - IronBeat';
+  document.title = t.brand.displayName + ' - AngelAgent';
   $('#brandName').textContent = t.brand.displayName;
   $('#logo').textContent = t.brand.logoText || 'I';
   $('#logo').style.background = t.brand.primaryColor;
@@ -246,7 +246,7 @@ $('#exportBtn').onclick = async () => {
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `ironbeat-export-${bundle.tenant.id}.json`;
+  a.download = `angelagent-export-${bundle.tenant.id}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
   $('#exportOut').textContent = `exported tenant ${bundle.tenant.id} v${bundle.version}`;
@@ -289,7 +289,7 @@ async function loadConfig() {
   const flow = await api('/api/flow-rules');
   $('#flowRules').innerHTML = flow.rules.map(r => `<li><strong>${esc(r.topic)}</strong> [${esc(r.visibility)}] - ${esc(r.description)}</li>`).join('');
   $('#flowEditor').value = JSON.stringify(flow.rules, null, 2);
-  $('#gwToken').value = localStorage.getItem('ironbeat-gateway-token') || '';
+  $('#gwToken').value = localStorage.getItem('angelagent-gateway-token') || '';
   const conns = await api('/api/connectors');
   $('#connectors').innerHTML = conns.map(c => `<li><strong>${esc(c.name)}</strong> ${esc(c.url)} ${c.credentialsRef ? '[' + esc(c.credentialsRef) + ']' : ''} ${c.lastProbe ? 'probe ok=' + c.lastProbe.ok : ''} <button type="button" data-probe="${esc(c.name)}">Test</button></li>`).join('') || '<li>No connectors.</li>';
   document.querySelectorAll('[data-probe]').forEach(btn => btn.onclick = async () => {
@@ -312,7 +312,7 @@ $('#manifestBtn').onclick = async () => {
 };
 $('#gwSave').onclick = () => {
   const v = $('#gwToken').value.trim();
-  if (v) localStorage.setItem('ironbeat-gateway-token', v); else localStorage.removeItem('ironbeat-gateway-token');
+  if (v) localStorage.setItem('angelagent-gateway-token', v); else localStorage.removeItem('angelagent-gateway-token');
   alert(v ? 'Gateway token saved for this browser.' : 'Gateway token cleared.');
 };
 $('#wsSave').onclick = async () => {
@@ -336,7 +336,7 @@ function pemToDer(pem) {
   return Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
 }
 async function signLocal(envelope) {
-  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  const me = JSON.parse(localStorage.getItem('angelagent-agent') || 'null');
   if (!me) throw new Error('register this device first');
   const key = await crypto.subtle.importKey('pkcs8', pemToDer(me.privateKeyPem), { name: 'Ed25519' }, false, ['sign']);
   const canonical = [envelope.sender, envelope.to, envelope.channelId, envelope.ts, envelope.nonce, envelope.body].join('|');
@@ -344,14 +344,14 @@ async function signLocal(envelope) {
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 async function loadMessages() {
-  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  const me = JSON.parse(localStorage.getItem('angelagent-agent') || 'null');
   $('#agentMe').textContent = me ? `This device: ${me.agent.id} (${me.agent.platform})` : 'This device is not registered yet.';
   const agents = await api('/api/agents');
   $('#agentList').innerHTML = agents.map(a => `<li><strong>${esc(a.id)}</strong> [${esc(a.role)}/${esc(a.platform)}${a.machine ? '@' + esc(a.machine) : ''}]${a.stale ? ' (stale)' : ''}</li>`).join('') || '<li>No agents registered.</li>';
   const channels = await api('/api/channels');
   $('#channelList').innerHTML = channels.map(c => `<li><button type="button" data-channel="${esc(c.id)}"><strong>${esc(c.name)}</strong></button> (${esc(c.id)}) members: ${c.members.map(esc).join(', ')}</li>`).join('') || '<li>No channels yet.</li>';
   document.querySelectorAll('[data-channel]').forEach(btn => btn.onclick = async () => {
-    const me2 = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+    const me2 = JSON.parse(localStorage.getItem('angelagent-agent') || 'null');
     const history = await api('/api/channels/' + btn.dataset.channel + '/messages', { headers: me2 ? { 'x-agent-id': me2.agent.id } : {} });
     $('#msgInbox').innerHTML = history.map(m => `<li><strong>${esc(m.sender)}</strong>: ${esc(m.body)}</li>`).join('') || '<li>No messages in this channel yet.</li>';
     $('#msgChannel').value = btn.dataset.channel;
@@ -364,17 +364,17 @@ async function loadMessages() {
 $('#agentForm').onsubmit = async e => {
   e.preventDefault();
   const out = await api('/api/agents/register', { method: 'POST', body: JSON.stringify({ id: $('#agentId').value, platform: $('#agentPlatform').value || 'web', role: 'worker', generateKey: true }) });
-  localStorage.setItem('ironbeat-agent', JSON.stringify(out));
+  localStorage.setItem('angelagent-agent', JSON.stringify(out));
   loadMessages();
 };
 $('#coordBtn').onclick = async () => {
-  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  const me = JSON.parse(localStorage.getItem('angelagent-agent') || 'null');
   await api('/api/channels/coordinator', { method: 'POST', body: JSON.stringify({ coordinatorId: me?.agent?.id || null }) });
   loadMessages();
 };
 $('#msgForm').onsubmit = async e => {
   e.preventDefault();
-  const me = JSON.parse(localStorage.getItem('ironbeat-agent') || 'null');
+  const me = JSON.parse(localStorage.getItem('angelagent-agent') || 'null');
   if (!me) return alert('Register this device first.');
   const target = $('#msgChannel').value.trim();
   const envelope = target.startsWith('DM:')

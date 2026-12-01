@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// IronBeat as an MCP server (stdio transport): exposes IronBeat's own
+// AngelAgent as an MCP server (stdio transport): exposes AngelAgent's own
 // surfaces as tools so any MCP client (kernel, Muse, etc.) can call them.
 // Read-only by design. Data source: the same store file the API uses
-// (IRONBEAT_DB, default backend/data/ironbeat.json; IRONBEAT_TENANT picks
+// (ANGELAGENT_DB, default backend/data/angelagent.json; ANGELAGENT_TENANT picks
 // the tenant, default 'demo').
 // Run: node backend/mcp-server.js
 import { createInterface } from 'node:readline';
@@ -12,24 +12,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const store = new Store(process.env.IRONBEAT_DB || join(ROOT, 'backend', 'data', 'ironbeat.json'));
-const TENANT = process.env.IRONBEAT_TENANT || 'demo';
+const store = new Store(process.env.ANGELAGENT_DB || join(ROOT, 'backend', 'data', 'angelagent.json'));
+const TENANT = process.env.ANGELAGENT_TENANT || 'demo';
 
 const TOOLS = [
-  { name: 'ironbeat_sessions_list', description: 'List IronBeat chat sessions (and side chats) for the tenant', inputSchema: { type: 'object', properties: {} } },
-  { name: 'ironbeat_memory_search', description: 'Hybrid keyword+vector search over tenant L2 memory facts', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
-  { name: 'ironbeat_approvals_list', description: 'List approval requests (pending/approved/denied) for the tenant', inputSchema: { type: 'object', properties: { status: { type: 'string' } } } },
-  { name: 'ironbeat_aggregates', description: 'Owner aggregates: sessions, approvals, tasks, token usage (no chat content)', inputSchema: { type: 'object', properties: {} } },
-  { name: 'ironbeat_agents_list', description: 'Secure-messaging agent registry (discovery)', inputSchema: { type: 'object', properties: {} } },
+  { name: 'angelagent_sessions_list', description: 'List AngelAgent chat sessions (and side chats) for the tenant', inputSchema: { type: 'object', properties: {} } },
+  { name: 'angelagent_memory_search', description: 'Hybrid keyword+vector search over tenant L2 memory facts', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+  { name: 'angelagent_approvals_list', description: 'List approval requests (pending/approved/denied) for the tenant', inputSchema: { type: 'object', properties: { status: { type: 'string' } } } },
+  { name: 'angelagent_aggregates', description: 'Owner aggregates: sessions, approvals, tasks, token usage (no chat content)', inputSchema: { type: 'object', properties: {} } },
+  { name: 'angelagent_agents_list', description: 'Secure-messaging agent registry (discovery)', inputSchema: { type: 'object', properties: {} } },
 ];
 
 function callTool(name, args = {}) {
   switch (name) {
-    case 'ironbeat_sessions_list': return store.listSessions(TENANT);
-    case 'ironbeat_memory_search': return store.searchFacts(TENANT, String(args.query || ''));
-    case 'ironbeat_approvals_list': return store.listApprovals(TENANT, args.status || null);
-    case 'ironbeat_agents_list': return store.listAgents();
-    case 'ironbeat_aggregates': {
+    case 'angelagent_sessions_list': return store.listSessions(TENANT);
+    case 'angelagent_memory_search': return store.searchFacts(TENANT, String(args.query || ''));
+    case 'angelagent_approvals_list': return store.listApprovals(TENANT, args.status || null);
+    case 'angelagent_agents_list': return store.listAgents();
+    case 'angelagent_aggregates': {
       const approvals = store.listApprovals(TENANT);
       return {
         sessions: store.listSessions(TENANT).length,
@@ -50,7 +50,7 @@ rl.on('line', line => {
   try { msg = JSON.parse(line); } catch { return; }
   const { id, method, params } = msg;
   try {
-    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ironbeat', version: VERSION } } });
+    if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'angelagent', version: VERSION } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     if (method === 'tools/call') {

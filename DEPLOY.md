@@ -1,4 +1,4 @@
-# IronBeat — Deploy / Run
+# AngelAgent — Deploy / Run
 
 Version source: `VERSION.md` (the backend reads it at boot; never hardcode versions).
 
@@ -18,20 +18,53 @@ Per-tenant `provider.kind`:
 | kind | Meaning | Config |
 |---|---|---|
 | `mock` | Offline demo replies | none |
-| `openai-compatible` | Any OpenAI-style endpoint (hosted or local Ollama/LM Studio) | `provider.baseUrl/apiKey/model` or `IRONBEAT_PROVIDER_*` env |
-| `kernel` | TormentNexus kernel (HyperNexus Go sidecar on :7778) | kernel running; `IRONBEAT_KERNEL_URL`, `IRONBEAT_KERNEL_MODEL` |
+| `openai-compatible` | Any OpenAI-style endpoint (hosted or local Ollama/LM Studio) | `provider.baseUrl/apiKey/model` or `ANGELAGENT_PROVIDER_*` env |
+| `kernel` | TormentNexus kernel (HyperNexus Go sidecar on :7778) | kernel running; `ANGELAGENT_KERNEL_URL`, `ANGELAGENT_KERNEL_MODEL` |
 | `litellm` | LiteLLM proxy front (routing/fallback/metering) | `deploy/litellm/start-litellm.ps1`, then `LITELLM_API_KEY` |
 
 ## Optional components
 
-- HyperNexus kernel: the `HyperNexus/` submodule's Go sidecar serves :7778 (`/health`, `/v1/messages`). IronBeat degrades to mock when it is down.
+- HyperNexus kernel: the `HyperNexus/` submodule's Go sidecar serves :7778 (`/health`, `/v1/messages`). AngelAgent degrades to mock when it is down.
 - LiteLLM sidecar: `.\deploy\litellm\start-litellm.ps1` (below-normal priority), models in `deploy/litellm/config.yaml`.
-- SQLite store: `$env:IRONBEAT_STORE='sqlite'` (default: JSON file store; `IRONBEAT_DB` overrides the path).
-- Scheduler loop: `$env:IRONBEAT_SCHEDULER_MS='60000'` (off by default).
-- Sandbox dev driver: `$env:IRONBEAT_SANDBOX_DRIVER='workspace'` — dev only, NOT the locked full-VM isolation. On a Linux/KVM host the full-VM driver replaces it (SPEC B3).
-- Gateway auth: `$env:IRONBEAT_AUTH_TOKEN='<shared token>'` then every `/api` call needs `Authorization: Bearer <token>` (or `x-ironbeat-gateway-token`). Clients paste it in Config -> Gateway token.
+- SQLite store: `$env:ANGELAGENT_STORE='sqlite'` (default: JSON file store; `ANGELAGENT_DB` overrides the path).
+- Scheduler loop: `$env:ANGELAGENT_SCHEDULER_MS='60000'` (off by default).
+- Sandbox dev driver: `$env:ANGELAGENT_SANDBOX_DRIVER='workspace'` — dev only, NOT the locked full-VM isolation. On a Linux/KVM host the full-VM driver replaces it (SPEC B3).
+- Gateway auth: `$env:ANGELAGENT_AUTH_TOKEN='<shared token>'` then every `/api` call needs `Authorization: Bearer <token>` (or `x-angelagent-gateway-token`). Clients paste it in Config -> Gateway token.
 - Web Push keys (VAPID) are generated on first use into store settings; move the private key to the deployment secret store in production.
 
 ## Production shape (locked, docs/SPEC.md)
 
 HyperNexus gateway in front (tenancy/auth/keys/rate limits/audit) -> Node tenant API (`backend/`) -> TormentNexus kernel -> per-user full VM (Cloud Hypervisor candidate) with in-VM Postgres/pgvector memory. Secrets live only in the deployment secret store / connector `credentialsRef` vault names — never in this repo.
+
+## Migration note: IronBeat -> AngelAgent rename (2026-11-30)
+
+The project was renamed `IronBeat` -> `AngelAgent` and moved to
+`UnitedBeatsLLC/AngelAgent`. The rename touched **functional** identifiers, so
+deployed environments need a one-time migration:
+
+| Surface | Old | New |
+|---|---|---|
+| Env vars | `IRONBEAT_*` | `ANGELAGENT_*` |
+| Systemd units | `ironbeat-*.service` | `angelagent-*.service` |
+| SQLite table | `ironbeat_db` | `angelagent_db` |
+| Postgres table | `ironbeat_facts` | `angelagent_facts` |
+| JSON store file | `backend/data/ironbeat.json` | `backend/data/angelagent.json` |
+| Snapshots dir | `/var/lib/ironbeat/snapshots` | `/var/lib/angelagent/snapshots` |
+| Guest hostnames/tokens | `ironbeat-*` | `angelagent-*` |
+
+Because SQLite/Postgres table names changed, existing data is **not** picked up
+automatically — rename in place before restarting:
+
+```sql
+-- Postgres
+ALTER TABLE ironbeat_facts RENAME TO angelagent_facts;
+```
+
+```sql
+-- SQLite
+ALTER TABLE ironbeat_db RENAME TO angelagent_db;
+```
+
+Redeploy the guest services (`deploy/guest/install-ch-services.sh`) so the
+`angelagent-*.service` units replace the old `ironbeat-*.service` ones, and
+export the new `ANGELAGENT_*` env vars wherever `IRONBEAT_*` was set.

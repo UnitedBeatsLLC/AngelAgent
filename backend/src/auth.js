@@ -1,14 +1,14 @@
 // HyperNexus gateway auth (SPEC: HyperNexus sits in front - tenancy, auth,
-// keys, rate limits, audit). IronBeat's Node API is not the public edge.
+// keys, rate limits, audit). AngelAgent's Node API is not the public edge.
 // Modes (first configured wins):
-//   1. SSO JWT (R2): IRONBEAT_SSO_SECRET set -> Bearer must be a valid
-//      HS256 JWT (exp required; iss/aud checked when IRONBEAT_SSO_ISSUER /
-//      IRONBEAT_SSO_AUDIENCE are set). RS256/JWKS slots in here when the
+//   1. SSO JWT (R2): ANGELAGENT_SSO_SECRET set -> Bearer must be a valid
+//      HS256 JWT (exp required; iss/aud checked when ANGELAGENT_SSO_ISSUER /
+//      ANGELAGENT_SSO_AUDIENCE are set). RS256/JWKS slots in here when the
 //      kernel publishes its auth-provider contract - the kernel currently
 //      reports zero auth providers and accepts any token on its context
 //      endpoint, so it cannot introspect for us yet (checked 2026-11-30).
-//   2. Gateway token: IRONBEAT_AUTH_TOKEN -> shared token from the gateway
-//      (Bearer or x-ironbeat-gateway-token), timing-safe compared.
+//   2. Gateway token: ANGELAGENT_AUTH_TOKEN -> shared token from the gateway
+//      (Bearer or x-angelagent-gateway-token), timing-safe compared.
 //   3. Unset: open dev mode (local only). Health stays public for liveness.
 import { timingSafeEqual, createHmac, createPublicKey, verify as cryptoVerify } from 'node:crypto';
 
@@ -38,7 +38,7 @@ export function verifySsoJwt(token, secret, { issuer, audience, nowMs = Date.now
   return true;
 }
 
-// RS256 via JWKS (OIDC discovery-style): IRONBEAT_SSO_JWKS_URL points at the
+// RS256 via JWKS (OIDC discovery-style): ANGELAGENT_SSO_JWKS_URL points at the
 // IdP's JWKS document; keys are cached 10 minutes and selected by kid.
 let jwksCache = { url: null, keys: new Map(), fetchedAt: 0 };
 export async function fetchJwks(url, fetchImpl = fetch) {
@@ -82,36 +82,36 @@ export async function ssoKeyFor(token, jwksUrl, fetchImpl = fetch) {
 }
 
 export function authStatus() {
-  if (process.env.IRONBEAT_SSO_JWKS_URL) return { required: true, mode: 'sso-jwks-rs256', header: 'Authorization: Bearer <JWT>' };
-  if (process.env.IRONBEAT_SSO_SECRET) return { required: true, mode: 'sso-jwt', header: 'Authorization: Bearer <JWT>' };
-  const required = Boolean(process.env.IRONBEAT_AUTH_TOKEN);
-  return { required, mode: required ? 'gateway-token' : 'open-dev', header: 'Authorization: Bearer <token> or x-ironbeat-gateway-token' };
+  if (process.env.ANGELAGENT_SSO_JWKS_URL) return { required: true, mode: 'sso-jwks-rs256', header: 'Authorization: Bearer <JWT>' };
+  if (process.env.ANGELAGENT_SSO_SECRET) return { required: true, mode: 'sso-jwt', header: 'Authorization: Bearer <JWT>' };
+  const required = Boolean(process.env.ANGELAGENT_AUTH_TOKEN);
+  return { required, mode: required ? 'gateway-token' : 'open-dev', header: 'Authorization: Bearer <token> or x-angelagent-gateway-token' };
 }
 
 export async function requireGatewayAuth(req) {
   const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (process.env.IRONBEAT_SSO_JWKS_URL) {
-    const key = await ssoKeyFor(bearer, process.env.IRONBEAT_SSO_JWKS_URL);
+  if (process.env.ANGELAGENT_SSO_JWKS_URL) {
+    const key = await ssoKeyFor(bearer, process.env.ANGELAGENT_SSO_JWKS_URL);
     return verifyRs256(bearer, key, {
-      issuer: process.env.IRONBEAT_SSO_ISSUER || undefined,
-      audience: process.env.IRONBEAT_SSO_AUDIENCE || undefined,
+      issuer: process.env.ANGELAGENT_SSO_ISSUER || undefined,
+      audience: process.env.ANGELAGENT_SSO_AUDIENCE || undefined,
     });
   }
-  if (process.env.IRONBEAT_SSO_SECRET) {
-    return verifySsoJwt(bearer, process.env.IRONBEAT_SSO_SECRET, {
-      issuer: process.env.IRONBEAT_SSO_ISSUER || undefined,
-      audience: process.env.IRONBEAT_SSO_AUDIENCE || undefined,
+  if (process.env.ANGELAGENT_SSO_SECRET) {
+    return verifySsoJwt(bearer, process.env.ANGELAGENT_SSO_SECRET, {
+      issuer: process.env.ANGELAGENT_SSO_ISSUER || undefined,
+      audience: process.env.ANGELAGENT_SSO_AUDIENCE || undefined,
     });
   }
-  const expected = process.env.IRONBEAT_AUTH_TOKEN;
+  const expected = process.env.ANGELAGENT_AUTH_TOKEN;
   if (!expected) return true;
-  return tokenMatches(bearer, expected) || tokenMatches(req.headers['x-ironbeat-gateway-token'], expected);
+  return tokenMatches(bearer, expected) || tokenMatches(req.headers['x-angelagent-gateway-token'], expected);
 }
 
 // Optional per-IP rate limit (gateway companion control):
-// IRONBEAT_RATE_LIMIT_RPM = requests per minute per IP on /api routes.
+// ANGELAGENT_RATE_LIMIT_RPM = requests per minute per IP on /api routes.
 const buckets = new Map();
-export function rateLimited(req, rpm = Number(process.env.IRONBEAT_RATE_LIMIT_RPM || 0), nowMs = Date.now()) {
+export function rateLimited(req, rpm = Number(process.env.ANGELAGENT_RATE_LIMIT_RPM || 0), nowMs = Date.now()) {
   if (!rpm) return false;
   const ip = req.socket?.remoteAddress || 'unknown';
   const windowStart = Math.floor(nowMs / 60000);

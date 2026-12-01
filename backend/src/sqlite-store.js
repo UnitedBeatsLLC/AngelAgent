@@ -2,7 +2,7 @@
 // Same API and JSON document shape as the JSON file store, persisted as one
 // document row in SQLite (node:sqlite, Node >= 22.5). Swapping to a fully
 // relational Postgres schema later only changes this file's internals.
-// Select with IRONBEAT_STORE=sqlite (file: IRONBEAT_DB with .sqlite suffix).
+// Select with ANGELAGENT_STORE=sqlite (file: ANGELAGENT_DB with .sqlite suffix).
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import { Store } from './store.js';
@@ -12,8 +12,8 @@ export class SqliteStore extends Store {
     super(null); // do not let the JSON loader/saver touch the sqlite file
     this.file = file;
     this.sqlite = new DatabaseSync(file);
-    this.sqlite.exec('CREATE TABLE IF NOT EXISTS ironbeat_db (key TEXT PRIMARY KEY, value TEXT)');
-    const row = this.sqlite.prepare('SELECT value FROM ironbeat_db WHERE key = ?').get('db');
+    this.sqlite.exec('CREATE TABLE IF NOT EXISTS angelagent_db (key TEXT PRIMARY KEY, value TEXT)');
+    const row = this.sqlite.prepare('SELECT value FROM angelagent_db WHERE key = ?').get('db');
     if (row?.value) {
       try { this.db = { tenants: {}, sessions: {}, messages: {}, tasks: {}, approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {}, agents: {}, channels: {}, secureMessages: [], nonces: {}, settings: {}, pushSubs: [], spaces: {}, ...JSON.parse(row.value) }; }
       catch { /* keep the empty db from super */ }
@@ -22,7 +22,7 @@ export class SqliteStore extends Store {
 
   save() {
     if (!this.sqlite) return;
-    this.sqlite.prepare('INSERT INTO ironbeat_db (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    this.sqlite.prepare('INSERT INTO angelagent_db (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run('db', JSON.stringify(this.db));
   }
 

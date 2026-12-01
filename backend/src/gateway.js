@@ -8,7 +8,7 @@ export class MockProvider {
   constructor() { this.kind = 'mock'; }
   async complete({ system, messages }) {
     const last = [...messages].reverse().find(m => m.role === 'user');
-    const text = `[mock] IronBeat agent reply to: "${(last?.content || '').slice(0, 140)}" ` +
+    const text = `[mock] AngelAgent agent reply to: "${(last?.content || '').slice(0, 140)}" ` +
       `(system prompt ${system ? system.length : 0} chars, ${messages.length} messages). ` +
       'Configure an openai-compatible provider with a tenant key for live replies.';
     return { text, usage: { inputTokens: estimate(system) + estimate(messages.map(m => m.content).join(' ')), outputTokens: estimate(text) } };
@@ -85,7 +85,7 @@ export class OpenAICompatibleProvider {
 export function providerForTenant(tenant, env = process.env) {
   const p = tenant?.provider || { kind: 'mock' };
   if (p.kind === 'kernel') {
-    return new KernelClient({ baseUrl: p.baseUrl || env.IRONBEAT_KERNEL_URL, model: p.model || env.IRONBEAT_KERNEL_MODEL });
+    return new KernelClient({ baseUrl: p.baseUrl || env.ANGELAGENT_KERNEL_URL, model: p.model || env.ANGELAGENT_KERNEL_MODEL });
   }
   if (p.kind === 'litellm') {
     // LiteLLM proxy (SPEC B2): OpenAI-compatible front for every provider,
@@ -100,9 +100,9 @@ export function providerForTenant(tenant, env = process.env) {
   }
   if (p.kind === 'openai-compatible') {
     return new OpenAICompatibleProvider({
-      baseUrl: p.baseUrl || env.IRONBEAT_PROVIDER_BASE_URL,
-      apiKey: p.apiKey || env.IRONBEAT_PROVIDER_API_KEY || '',
-      model: p.model || env.IRONBEAT_PROVIDER_MODEL,
+      baseUrl: p.baseUrl || env.ANGELAGENT_PROVIDER_BASE_URL,
+      apiKey: p.apiKey || env.ANGELAGENT_PROVIDER_API_KEY || '',
+      model: p.model || env.ANGELAGENT_PROVIDER_MODEL,
     });
   }
   return new MockProvider();

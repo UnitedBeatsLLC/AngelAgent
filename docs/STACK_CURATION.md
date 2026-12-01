@@ -1,6 +1,6 @@
 # Muse-Like Stack Curation — Summary (thread-reported)
 
-**Source caveat (Bobbi, 2026-11-24):** the deep stack curation (86 projects, 11 layers) was developed in Robert's separate IronBeat thread and lives on the muse.ai VM at `~/workspace/bobbybookmarks-curation/muse-like-custom-stack-curation.md`. It is **not** a document in the United Beats thread and Bobbi is not its source — headline picks below are as reported by her, to be verified against that file before any adoption.
+**Source caveat (Bobbi, 2026-11-24):** the deep stack curation (86 projects, 11 layers) was developed in Robert's separate AngelAgent thread and lives on the muse.ai VM at `~/workspace/bobbybookmarks-curation/muse-like-custom-stack-curation.md`. It is **not** a document in the United Beats thread and Bobbi is not its source — headline picks below are as reported by her, to be verified against that file before any adoption.
 
 ## Headline picks (as reported)
 

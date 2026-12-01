@@ -1,4 +1,4 @@
-# IronBeat — TODO
+# AngelAgent — TODO
 
 - [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, LiteLLM/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
 - [x] B1 (part 1): HyperNexus submodule initialized; kernel provider + SSE chat/stream + /api/kernel, live-verified vs kernel :7778 (13/13 tests)
@@ -9,7 +9,7 @@
 - [x] B4 config-file workspace surface + fail-closed manifest + connector registry hardening; B5 scheduler hardening (v0.8.0)
 - [x] Eager background compaction, per-topic flow-rules surface, gateway auth token gate (v0.9.0)
 - [x] Secure agent messaging: registry/discovery, signed envelopes, coordinator + group channels, hierarchy observation, kernel-bus bridge (v0.10.0, docs/MESSAGING.md)
-- [ ] HyperNexus lanes: register in the IronBeat agent registry (public key + bus transportId) — proposal sent on bus, adoption pending their reply
+- [ ] HyperNexus lanes: register in the AngelAgent agent registry (public key + bus transportId) — proposal sent on bus, adoption pending their reply
 - [x] Client push notifications: Web Push (VAPID + RFC 8291), approvals interrupt subscribers (v0.11.0)
 - [x] Multi-model council with reconciliation UI (v0.17.0)
 - [x] RS256/JWKS SSO verification (generic OIDC JWKS URL, v0.19.0)
@@ -18,7 +18,7 @@
 - [x] Actual guest boot verified (WSL kvm group via root, PVH kernel + initramfs, API lifecycle) (v0.22.0)
 - [x] Windows backend drives WSL Cloud Hypervisor (TCP relay + systemd services); persistent guest disk proven across reboots (v0.23.0)
 - [x] Guest-agent in-guest exec over vsock from the Windows backend (v0.24.0)
-- [x] Multi-VM concurrency: per-user VMM supervisor + disks + snapshots through the IronBeat API (v0.25.0)
+- [x] Multi-VM concurrency: per-user VMM supervisor + disks + snapshots through the AngelAgent API (v0.25.0)
 - [x] VM snapshot restore/rollback through the API (live RAM-state proof) (v0.26.0)
 - [ ] Rest: per-VM Postgres placement inside the VM (needs a Postgres-capable guest rootfs) (docs/SPEC.md)
 - [ ] P0: tenant config model + model-gateway interface
@@ -29,6 +29,6 @@
 - [ ] P3: web frontend parity checklist vs muse.ai
 - [ ] P4: whitelabel admin (brand, domain, persona, RBAC)
 - [ ] P4: visible per-topic information-flow rules in-app (Robert-confirmed 2026-11-24; see PLAN.md P4)
-- [ ] HyperNexus harness integration: route IronBeat tool gateway through HyperNexus harnesses/MCP gateway (submodule `HyperNexus/` @83a5582 already added; heavy — init on demand)
+- [ ] HyperNexus harness integration: route AngelAgent tool gateway through HyperNexus harnesses/MCP gateway (submodule `HyperNexus/` @83a5582 already added; heavy — init on demand)
 - [ ] P5: phone app shells (iOS/Android)
 - [ ] P6: pilot tenant decision + deploy

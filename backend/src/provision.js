@@ -1,5 +1,5 @@
 // UnitedCore hierarchy provisioning (R3): accept the hierarchy JSON the
-// UnitedCore dashboard exports and turn it into a live IronBeat tenant -
+// UnitedCore dashboard exports and turn it into a live AngelAgent tenant -
 // roles with scoped tools and prompt overlays, flow rules, and one
 // secure-messaging identity per layer (coordinatorId = parent layer).
 // Validation mirrors hierarchy/hierarchy.schema.json plus the coordination
@@ -82,7 +82,7 @@ export function provisionHierarchy(store, messaging, h, { generateIdentities = t
       const agentId = `${h.tenantId}-${layer.id}`;
       const agent = messaging.registerAgent({
         id: agentId,
-        platform: 'ironbeat',
+        platform: 'angelagent',
         machine: '',
         role: layer.kind === 'owner' || layer.kind === 'coordinator' ? 'coordinator' : 'worker',
         capabilities: layer.tools || [],

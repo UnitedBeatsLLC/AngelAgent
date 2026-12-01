@@ -1,10 +1,10 @@
-# Secure Agent-to-Agent Messaging (IronBeat + HyperNexus)
+# Secure Agent-to-Agent Messaging (AngelAgent + HyperNexus)
 
-Status: implemented in IronBeat `backend/src/messaging.js` (v0.10.0). Proposed as the shared protocol for HyperNexus lanes; the kernel session bus remains a transport, not the trust layer.
+Status: implemented in AngelAgent `backend/src/messaging.js` (v0.10.0). Proposed as the shared protocol for HyperNexus lanes; the kernel session bus remains a transport, not the trust layer.
 
 ## Problem
 
-Agents run on many surfaces — IronBeat web/PWA/phone, HyperNexus kernel sessions (muse-code, codex, pi, gemini, chatgpt lanes), other machines. They must discover each other and exchange messages without trusting the transport, with a main coordinator channel, hierarchical observation, and group chats.
+Agents run on many surfaces — AngelAgent web/PWA/phone, HyperNexus kernel sessions (muse-code, codex, pi, gemini, chatgpt lanes), other machines. They must discover each other and exchange messages without trusting the transport, with a main coordinator channel, hierarchical observation, and group chats.
 
 ## Identity and discovery (registry)
 
@@ -31,13 +31,13 @@ Server verification on `POST /api/messages`: sender registered, exactly one of `
 
 ## Transports
 
-- `ironbeat-local`: the registry/store in this repo (authoritative, signed originals kept).
-- `hypernexus-bus`: agents registered with a `transportId` (their kernel bus id) also receive a bridged copy via `POST {kernel}/api/sessions/bus/send` from `ironbeat-bridge`; `deliveredVia` records it. The signed envelope here stays authoritative; the bus copy is a notification.
+- `angelagent-local`: the registry/store in this repo (authoritative, signed originals kept).
+- `hypernexus-bus`: agents registered with a `transportId` (their kernel bus id) also receive a bridged copy via `POST {kernel}/api/sessions/bus/send` from `angelagent-bridge`; `deliveredVia` records it. The signed envelope here stays authoritative; the bus copy is a notification.
 - Future platform adapters (WhatsApp/Telegram/Slack/etc.) deliver the same envelope text and register with `platform` set accordingly; verification rules do not change.
 
 ## HyperNexus coordination ask
 
-Lanes on the kernel bus should register here (or mirror this registry) with their bus id as `transportId`, heartbeat at task boundaries (the leader already requires DONE/BLOCKED heartbeats), and treat unsigned bus messages as unauthenticated hints — decisions move on signed envelopes. IronBeat reports DONE on the bus as `muse-wonder-ironbeat` and mirrors this doc's releases there.
+Lanes on the kernel bus should register here (or mirror this registry) with their bus id as `transportId`, heartbeat at task boundaries (the leader already requires DONE/BLOCKED heartbeats), and treat unsigned bus messages as unauthenticated hints — decisions move on signed envelopes. AngelAgent reports DONE on the bus as `muse-wonder-angelagent` and mirrors this doc's releases there.
 
 ## API summary
 

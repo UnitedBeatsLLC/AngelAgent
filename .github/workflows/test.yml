@@ -11,6 +11,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run IronBeat backend tests
+      - name: Run AngelAgent backend tests
         working-directory: backend
         run: npm test

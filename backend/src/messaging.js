@@ -1,6 +1,6 @@
 // Secure agent-to-agent messaging (docs/MESSAGING.md).
 //
-// Why: IronBeat agents run on many surfaces (web, phone, HyperNexus kernel
+// Why: AngelAgent agents run on many surfaces (web, phone, HyperNexus kernel
 // sessions, other machines). They need to find each other and talk without
 // trusting the transport: every message is an Ed25519-signed envelope,
 // verified against the sender's registered public key, with replay
@@ -144,7 +144,7 @@ export class MessagingService {
     const message = {
       id: randomUUID(), ...envelope, signature,
       recipients: channel ? channel.members.filter(m => m !== sender) : [to],
-      deliveredVia: ['ironbeat-local'],
+      deliveredVia: ['angelagent-local'],
       at: new Date(this.now()).toISOString(),
     };
     this.store.addSecureMessage(message);

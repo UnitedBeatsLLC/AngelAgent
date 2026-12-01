@@ -222,7 +222,7 @@ test('sqlite store round-trips tenants, sessions, and facts', async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const file = join(mkdtempSync(join(tmpdir(), 'ironbeat-sqlite-')), 'db.sqlite');
+  const file = join(mkdtempSync(join(tmpdir(), 'angelagent-sqlite-')), 'db.sqlite');
   const a = new SqliteStore(file);
   a.putTenant({ id: 't1', brand: { displayName: 'T1' } });
   const s = a.createSession({ tenantId: 't1', userId: 'u1' });
@@ -295,21 +295,21 @@ test('sandbox workspace driver executes, snapshots, rolls back, pauses', async (
   assert.equal(off.capabilities().available, false);
 });
 
-test('litellm deploy config routes ironbeat-kernel to the kernel', async () => {
+test('litellm deploy config routes angelagent-kernel to the kernel', async () => {
   const { readFileSync } = await import('node:fs');
   const yaml = readFileSync(new URL('../../deploy/litellm/config.yaml', import.meta.url), 'utf8');
-  assert.match(yaml, /model_name: ironbeat-kernel/);
+  assert.match(yaml, /model_name: angelagent-kernel/);
   assert.match(yaml, /127\.0\.0\.1:7778/);
 });
 
-process.env.IRONBEAT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'ironbeat-kconfig-')), 'config');
+process.env.ANGELAGENT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'angelagent-kconfig-')), 'config');
 
 test('workspace config: defaults seeded, file round-trip, traversal rejected', async () => {
   const { WorkspaceConfig } = await import('../src/workspace.js');
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const ws = new WorkspaceConfig(join(mkdtempSync(join(tmpdir(), 'ironbeat-ws-')), 'cfg'));
+  const ws = new WorkspaceConfig(join(mkdtempSync(join(tmpdir(), 'angelagent-ws-')), 'cfg'));
   const files = ws.listFiles('acme');
   assert.ok(files.includes('AGENTS.md') && files.includes('config/skills-manifest.json') && files.includes('cron.d/.gitkeep') === false);
   ws.writeFile('acme', 'IDENTITY.md', '# Identity\n\nAcme Assistant');
@@ -412,17 +412,17 @@ test('gateway auth: open by default, token required when configured', async () =
   const b = `http://localhost:${server.address().port}`;
   try {
     assert.equal((await fetch(b + '/api/tenant')).status, 200);
-    process.env.IRONBEAT_AUTH_TOKEN = 'test-gateway-secret';
+    process.env.ANGELAGENT_AUTH_TOKEN = 'test-gateway-secret';
     try {
       assert.equal((await fetch(b + '/api/tenant')).status, 401);
       assert.equal((await fetch(b + '/api/health')).status, 200);
       const ok = await fetch(b + '/api/tenant', { headers: { authorization: 'Bearer test-gateway-secret' } });
       assert.equal(ok.status, 200);
-      const ok2 = await fetch(b + '/api/tenant', { headers: { 'x-ironbeat-gateway-token': 'test-gateway-secret' } });
+      const ok2 = await fetch(b + '/api/tenant', { headers: { 'x-angelagent-gateway-token': 'test-gateway-secret' } });
       assert.equal(ok2.status, 200);
       const status = await (await fetch(b + '/api/auth/status')).json();
       assert.equal(status.required, true);
-    } finally { delete process.env.IRONBEAT_AUTH_TOKEN; }
+    } finally { delete process.env.ANGELAGENT_AUTH_TOKEN; }
   } finally { server.close(); }
 });
 
@@ -544,7 +544,7 @@ test('export/import round-trip is secret-free and merges without duplicates', as
     await post('/api/tenants', { id: 'xp', brand: { displayName: 'XP' }, provider: { kind: 'openai-compatible', apiKey: 'sk-should-not-export' } });
     await post('/api/memory?tenant=xp', { tenantId: 'xp', key: 'k1', value: 'v1' });
     const bundle = await (await fetch(b + '/api/export?tenant=xp')).json();
-    assert.equal(bundle.kind, 'ironbeat-export');
+    assert.equal(bundle.kind, 'angelagent-export');
     assert.equal(JSON.stringify(bundle).includes('sk-should-not-export'), false);
     assert.equal(JSON.stringify(bundle).includes('embedding'), false);
     delete store.db.facts['xp:*:k1']; store.save(); // simulate importing into a fresh install
@@ -559,7 +559,7 @@ test('export/import round-trip is secret-free and merges without duplicates', as
 
 test('MCP stdio server answers initialize, tools/list, tools/call', async () => {
   const { spawn } = await import('node:child_process');
-  const proc = spawn(process.execPath, [new URL('../mcp-server.js', import.meta.url).pathname.replace(/^\//, '')], { env: { ...process.env, IRONBEAT_DB: process.env.IRONBEAT_DB }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [new URL('../mcp-server.js', import.meta.url).pathname.replace(/^\//, '')], { env: { ...process.env, ANGELAGENT_DB: process.env.ANGELAGENT_DB }, stdio: ['pipe', 'pipe', 'pipe'] });
   const ask = obj => proc.stdin.write(JSON.stringify(obj) + '\n');
   const lines = [];
   proc.stdout.setEncoding('utf8');
@@ -567,12 +567,12 @@ test('MCP stdio server answers initialize, tools/list, tools/call', async () => 
   ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } });
   ask({ jsonrpc: '2.0', method: 'notifications/initialized' });
   ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  ask({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ironbeat_aggregates', arguments: {} } });
+  ask({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'angelagent_aggregates', arguments: {} } });
   await new Promise(r => setTimeout(r, 1200));
   proc.kill();
   const parsed = lines.map(l => JSON.parse(l));
-  assert.equal(parsed.find(m => m.id === 1)?.result?.serverInfo?.name, 'ironbeat');
-  assert.ok(parsed.find(m => m.id === 2)?.result?.tools?.some(t => t.name === 'ironbeat_memory_search'));
+  assert.equal(parsed.find(m => m.id === 1)?.result?.serverInfo?.name, 'angelagent');
+  assert.ok(parsed.find(m => m.id === 2)?.result?.tools?.some(t => t.name === 'angelagent_memory_search'));
   assert.ok(parsed.find(m => m.id === 3)?.result?.content?.[0]?.text?.includes('sessions'));
 });
 
@@ -680,7 +680,7 @@ test('SSO RS256 via JWKS: real RSA keys verify, tampering rejected', async () =>
   const { server } = await import('../src/server.js');
   await new Promise(r => server.listen(0, r));
   const b = `http://localhost:${server.address().port}`;
-  process.env.IRONBEAT_SSO_JWKS_URL = `http://localhost:${jwksServer.address().port}/jwks.json`;
+  process.env.ANGELAGENT_SSO_JWKS_URL = `http://localhost:${jwksServer.address().port}/jwks.json`;
   try {
     const mint = claims => {
       const h = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'RS256', kid: 'test-rsa-1' })).toString('base64url');
@@ -695,7 +695,7 @@ test('SSO RS256 via JWKS: real RSA keys verify, tampering rejected', async () =>
     assert.equal((await fetch(b + '/api/tenant', { headers: { authorization: `Bearer ${tampered}` } })).status, 401);
     const status = await (await fetch(b + '/api/auth/status')).json();
     assert.equal(status.mode, 'sso-jwks-rs256');
-  } finally { delete process.env.IRONBEAT_SSO_JWKS_URL; server.close(); jwksServer.close(); }
+  } finally { delete process.env.ANGELAGENT_SSO_JWKS_URL; server.close(); jwksServer.close(); }
 });
 
 test('pgvector store: schema, index, hybrid search via psql transport (stubbed)', async () => {
@@ -704,7 +704,7 @@ test('pgvector store: schema, index, hybrid search via psql transport (stubbed)'
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const dir = mkdtempSync(join(tmpdir(), 'ironbeat-pgstub-'));
+  const dir = mkdtempSync(join(tmpdir(), 'angelagent-pgstub-'));
   const stub = join(dir, 'psql-stub.mjs');
   const rows = [{ tenant_id: 'demo', role: '*', key: 'supplier', value: 'Acme plumbing supplier pricing', embedding: embedText('supplier Acme plumbing supplier pricing') }];
   writeFileSync(stub, `import fs from 'node:fs';
@@ -718,8 +718,8 @@ else console.log('');`);
   await pg.ensureSchema();
   await pg.indexFact({ tenantId: 'demo', key: 'supplier', value: 'Acme plumbing' });
   const calls = (await import('node:fs')).readFileSync(join(dir, 'calls.log'), 'utf8');
-  assert.match(calls, /CREATE TABLE IF NOT EXISTS ironbeat_facts/);
-  assert.match(calls, /INSERT INTO ironbeat_facts/);
+  assert.match(calls, /CREATE TABLE IF NOT EXISTS angelagent_facts/);
+  assert.match(calls, /INSERT INTO angelagent_facts/);
   const hits = await pg.search('demo', 'plumbing supplier');
   assert.equal(hits[0].key, 'supplier');
   assert.ok(hits[0].score > 0);
@@ -788,8 +788,8 @@ test('supervisor client: create returns guest port and API calls are per-user pr
   } finally { stub.close(); }
 });
 
-// End-to-end: a kernel-backed tenant streams through the IronBeat API (SSE).
-process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-k-')), 'db.json');
+// End-to-end: a kernel-backed tenant streams through the AngelAgent API (SSE).
+process.env.ANGELAGENT_DB = join(mkdtempSync(join(tmpdir(), 'angelagent-k-')), 'db.json');
 const { server } = await import('../src/server.js');
 let base;
 test('SSE chat/stream endpoint streams kernel deltas and persists the turn', async () => {

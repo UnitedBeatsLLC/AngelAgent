@@ -3,14 +3,14 @@
 // USER.md, MEMORY.md, HEARTBEAT.md, TOOLS.md, PROACTIVE_PREFERENCES.md,
 // SUBAGENTS_MONITORING.md) plus config/, hooks/, prompts/, memory/,
 // goals/<slug>/, and cron.d-style schedules. Files live under
-// IRONBEAT_CONFIG_ROOT (default backend/data/config/<tenantId>/).
+// ANGELAGENT_CONFIG_ROOT (default backend/data/config/<tenantId>/).
 // The skills/tools manifest is fail-closed: an unknown scope reveals nothing.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const BASE = process.env.IRONBEAT_CONFIG_ROOT || join(ROOT, 'backend', 'data', 'config');
+const BASE = process.env.ANGELAGENT_CONFIG_ROOT || join(ROOT, 'backend', 'data', 'config');
 
 export const WORKSPACE_FILES = [
   'AGENTS.md', 'SOUL.md', 'IDENTITY.md', 'USER.md', 'MEMORY.md',

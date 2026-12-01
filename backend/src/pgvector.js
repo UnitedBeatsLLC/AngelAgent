@@ -3,14 +3,14 @@
 // embeddings in a REAL[] column so this works on a stock Postgres 18
 // without the pgvector extension, and migrates to `vector(384)` + `<=>`
 // distance unchanged when pgvector is installed (same table/columns).
-// Enable with IRONBEAT_PSQL (path to psql) + IRONBEAT_PG_* connection env.
+// Enable with ANGELAGENT_PSQL (path to psql) + ANGELAGENT_PG_* connection env.
 import { execFile } from 'node:child_process';
 import { embedText, cosine } from './store.js';
 
 const quote = s => `'${String(s).replace(/'/g, "''")}'`;
 
 export class PgVectorStore {
-  constructor({ psql = process.env.IRONBEAT_PSQL || 'psql', host = process.env.IRONBEAT_PG_HOST || '127.0.0.1', port = Number(process.env.IRONBEAT_PG_PORT || 55433), user = process.env.IRONBEAT_PG_USER || 'ironbeat', db = process.env.IRONBEAT_PG_DB || 'ironbeat' } = {}) {
+  constructor({ psql = process.env.ANGELAGENT_PSQL || 'psql', host = process.env.ANGELAGENT_PG_HOST || '127.0.0.1', port = Number(process.env.ANGELAGENT_PG_PORT || 55433), user = process.env.ANGELAGENT_PG_USER || 'angelagent', db = process.env.ANGELAGENT_PG_DB || 'angelagent' } = {}) {
     this.psql = psql;
     this.args = ['-h', host, '-p', String(port), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-At'];
   }
@@ -27,7 +27,7 @@ export class PgVectorStore {
   }
 
   async ensureSchema() {
-    await this.run(`CREATE TABLE IF NOT EXISTS ironbeat_facts (
+    await this.run(`CREATE TABLE IF NOT EXISTS angelagent_facts (
       tenant_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT '*', key TEXT NOT NULL, value TEXT NOT NULL,
       embedding REAL[] NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (tenant_id, role, key))`);
@@ -42,7 +42,7 @@ export class PgVectorStore {
     const text = `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`;
     const emb = embedText(text);
     const arr = `ARRAY[${emb.join(',')}]::real[]`;
-    await this.run(`INSERT INTO ironbeat_facts (tenant_id, role, key, value, embedding, updated_at)
+    await this.run(`INSERT INTO angelagent_facts (tenant_id, role, key, value, embedding, updated_at)
       VALUES (${quote(tenantId)}, ${quote(role)}, ${quote(key)}, ${quote(typeof value === 'string' ? value : JSON.stringify(value))}, ${arr}, now())
       ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
   }
@@ -50,7 +50,7 @@ export class PgVectorStore {
   // Hybrid search, same scoring contract as Store.searchFacts.
   async search(tenantId, query, role = '*', limit = 10) {
     const rowsJson = await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
-      SELECT tenant_id, role, key, value, embedding FROM ironbeat_facts WHERE tenant_id = ${quote(tenantId)}) t`);
+      SELECT tenant_id, role, key, value, embedding FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)}) t`);
     const rows = JSON.parse(rowsJson || '[]');
     const q = embedText(query);
     const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));

@@ -1,7 +1,7 @@
 // Tenant service (ARCHITECTURE.md #1): whitelabel config, provisioning, per-tenant
-// model/provider selection. SwitchBeat sells/onboards tenants; IronBeat runs them.
+// model/provider selection. SwitchBeat sells/onboards tenants; AngelAgent runs them.
 export const PLATFORM_CORE_PROMPT = [
-  'You are an IronBeat agent: a governed member of the tenant\'s agentic hierarchy.',
+  'You are an AngelAgent agent: a governed member of the tenant\'s agentic hierarchy.',
   'Act only within your role scope. Never send, purchase, or delete anything without a named human\'s approval.',
   'Log what you do. Escalate exceptions to the coordinator. Never present a third-party model name as the product.',
 ].join(' ');
@@ -46,7 +46,7 @@ export function validateTenant(t) {
 export function seedDemoTenant(store) {
   if (!store.getTenant('demo')) {
     store.putTenant(defaultTenant());
-    store.putFact({ tenantId: 'demo', role: '*', key: 'company', value: 'Demo Business - IronBeat demo tenant' });
+    store.putFact({ tenantId: 'demo', role: '*', key: 'company', value: 'Demo Business - AngelAgent demo tenant' });
   }
   return store.getTenant('demo');
 }

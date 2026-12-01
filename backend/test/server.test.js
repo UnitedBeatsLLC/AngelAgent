@@ -4,8 +4,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.IRONBEAT_DB = join(mkdtempSync(join(tmpdir(), 'ironbeat-')), 'db.json');
-process.env.IRONBEAT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'ironbeat-config-')), 'config');
+process.env.ANGELAGENT_DB = join(mkdtempSync(join(tmpdir(), 'angelagent-')), 'db.json');
+process.env.ANGELAGENT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'angelagent-config-')), 'config');
 const { server } = await import('../src/server.js');
 
 let base, sessionId;
@@ -40,7 +40,7 @@ test('prompt stack composes platform > tenant > workspace > role in order', asyn
 test('chat turn returns mock reply and persists messages', async () => {
   const s = await call('/api/sessions', { method: 'POST', body: JSON.stringify({}) });
   assert.equal(s.status, 201); sessionId = s.body.id;
-  const out = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'hello ironbeat' }) });
+  const out = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'hello angelagent' }) });
   assert.equal(out.status, 200);
   assert.match(out.body.message.content, /mock/);
   const detail = await call(`/api/sessions/${sessionId}`);

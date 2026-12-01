@@ -1,4 +1,4 @@
-// IronBeat guest agent: the smallest possible in-guest exec endpoint.
+// AngelAgent guest agent: the smallest possible in-guest exec endpoint.
 // Listens on AF_VSOCK port 1025, reads one line (a shell command), runs it
 // with /bin/sh -c, streams combined output back, closes. No auth of its own:
 // the host reaches it only through the VM's vsock socket file, which is the

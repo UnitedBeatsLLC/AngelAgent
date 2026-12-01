@@ -1,9 +1,9 @@
-# Start the LiteLLM sidecar for IronBeat (below-normal priority; heavy process).
+# Start the LiteLLM sidecar for AngelAgent (below-normal priority; heavy process).
 # Usage: .\deploy\litellm\start-litellm.ps1 [-Port 4000]
 param([int]$Port = 4000)
 $ErrorActionPreference = 'Stop'
-if (-not $env:IRONBEAT_KERNEL_API_KEY) { $env:IRONBEAT_KERNEL_API_KEY = 'ironbeat-local-dev' }
-if (-not $env:LITELLM_MASTER_KEY) { $env:LITELLM_MASTER_KEY = 'ironbeat-local-dev' }
+if (-not $env:ANGELAGENT_KERNEL_API_KEY) { $env:ANGELAGENT_KERNEL_API_KEY = 'angelagent-local-dev' }
+if (-not $env:LITELLM_MASTER_KEY) { $env:LITELLM_MASTER_KEY = 'angelagent-local-dev' }
 $p = Start-Process litellm -ArgumentList '--config', "$PSScriptRoot\config.yaml", '--port', $Port -PassThru -WindowStyle Hidden
 $p.PriorityClass = 'BelowNormal'
 for ($i = 0; $i -lt 30; $i++) {

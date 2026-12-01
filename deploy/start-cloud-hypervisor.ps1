@@ -1,11 +1,11 @@
-# Start Cloud Hypervisor inside WSL2 for IronBeat's B3 sandbox driver.
+# Start Cloud Hypervisor inside WSL2 for AngelAgent's B3 sandbox driver.
 # This Windows host has no native KVM, but WSL2 exposes /dev/kvm and the
 # hyper user is in its kvm group. Systemd user services keep the hypervisor
 # and TCP relay alive across individual `wsl` invocations (linger enabled).
 #
 # Usage: .\deploy\start-cloud-hypervisor.ps1
-# Then configure IronBeat (paths are inside WSL):
-#   $env:IRONBEAT_SANDBOX_DRIVER='cloud-hypervisor'
+# Then configure AngelAgent (paths are inside WSL):
+#   $env:ANGELAGENT_SANDBOX_DRIVER='cloud-hypervisor'
 #   $env:CH_API_URL='http://127.0.0.1:8088'
 #   $env:CH_KERNEL='/home/hyper/vmtest/vmlinux-ch'
 #   $env:CH_INITRAMFS='/home/hyper/vmtest/initramfs-persistent.cpio.gz'

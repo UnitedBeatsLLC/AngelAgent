@@ -3,7 +3,7 @@
 // (Windows, no KVM), so execution drivers are explicit:
 //   - driver 'none' (default): contract only, execution disabled. Production
 //     full-VM driver plugs in here on a Linux/KVM host.
-//   - driver 'workspace' (IRONBEAT_SANDBOX_DRIVER=workspace): DEV driver.
+//   - driver 'workspace' (ANGELAGENT_SANDBOX_DRIVER=workspace): DEV driver.
 //     Each sandbox is an isolated workspace directory; commands run with a
 //     timeout and a scrubbed environment inside it. This is a cell, not a VM:
 //     never enable it for untrusted tenants.
@@ -17,10 +17,10 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const BASE = process.env.IRONBEAT_WORKSPACES || join(ROOT, 'backend', 'data', 'workspaces');
+const BASE = process.env.ANGELAGENT_WORKSPACES || join(ROOT, 'backend', 'data', 'workspaces');
 
 export class SandboxManager {
-  constructor(driver = process.env.IRONBEAT_SANDBOX_DRIVER || 'none') {
+  constructor(driver = process.env.ANGELAGENT_SANDBOX_DRIVER || 'none') {
     this.driver = driver;
     this.sessions = new Map();
   }
@@ -35,7 +35,7 @@ export class SandboxManager {
         ? 'workspace dev driver: per-user isolated directory cell (NOT a VM; dev only)'
         : this.driver === 'cloud-hypervisor'
           ? 'Cloud Hypervisor driver (lifecycle via its REST API; in-guest exec needs a guest agent/sshd in the image)'
-          : 'Sandbox execution disabled - set IRONBEAT_SANDBOX_DRIVER=workspace (dev cell) or cloud-hypervisor (real VM)',
+          : 'Sandbox execution disabled - set ANGELAGENT_SANDBOX_DRIVER=workspace (dev cell) or cloud-hypervisor (real VM)',
       contract: ['create(userId)', 'exec(sessionId, cmd)', 'snapshot(sessionId)', 'rollback(sessionId, snap)', 'pause(sessionId)', 'destroy(sessionId)'],
     };
   }
@@ -116,7 +116,7 @@ export class SandboxManager {
       const name = `snap-${Date.now()}`;
       const destination = session.supervisorUserId
         ? `file:///home/hyper/vmtest/users/${session.userId}-snaps/${name}`
-        : `file:///var/lib/ironbeat/snapshots/${session.userId}/${name}`;
+        : `file:///var/lib/angelagent/snapshots/${session.userId}/${name}`;
       // Cloud Hypervisor snapshots a paused VM; resume afterwards either way.
       await ch.pause();
       try { await ch.snapshot(destination); }
@@ -145,7 +145,7 @@ export class SandboxManager {
         return { status: 'restored', snapshot: snapName, destination: result.destination };
       }
       const ch = this.chFor(session);
-      const sourceUrl = snap.destination || `file:///var/lib/ironbeat/snapshots/${session.userId}/${snapName}`;
+      const sourceUrl = snap.destination || `file:///var/lib/angelagent/snapshots/${session.userId}/${snapName}`;
       await ch.shutdown().catch(() => {});
       await ch.deleteVm().catch(() => {});
       await ch.restore(sourceUrl);

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IronBeat</title>
+<title>AngelAgent</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#6d28d9">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
-  <div id="brand"><span id="logo">I</span><strong id="brandName">IronBeat</strong><span id="tenantName"></span></div>
+  <div id="brand"><span id="logo">I</span><strong id="brandName">AngelAgent</strong><span id="tenantName"></span></div>
   <nav>
     <button data-view="chat" class="nav active">Chat</button>
     <button data-view="tasks" class="nav">Tasks</button>
@@ -30,7 +30,7 @@
   <section id="view-chat" class="view">
     <div id="messages"></div>
     <form id="composer">
-      <textarea id="input" rows="2" placeholder="Message your IronBeat agent..." aria-label="Message"></textarea>
+      <textarea id="input" rows="2" placeholder="Message your AngelAgent agent..." aria-label="Message"></textarea>
       <button type="submit">Send</button>
     </form>
     <label title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval (Approvals tab)"><input type="checkbox" id="toolMode"> Agent tools (kernel MCP, approvals gate effects)</label>
@@ -141,9 +141,9 @@
     <ul id="connectors"></ul>
   </section>
   <section id="view-system" class="view hidden">
-    <h2 title="Read-only status from the IronBeat backend API">Backend stack</h2>
+    <h2 title="Read-only status from the AngelAgent backend API">Backend stack</h2>
     <div id="systemStatus">Loading...</div>
-    <h3 title="Spaces are small web apps published by the tenant/agent and served by IronBeat at /spaces/<id>">Spaces (published web apps)</h3>
+    <h3 title="Spaces are small web apps published by the tenant/agent and served by AngelAgent at /spaces/<id>">Spaces (published web apps)</h3>
     <form id="spaceForm">
       <input id="spaceName" placeholder="Space name" required>
       <button>Publish space</button>

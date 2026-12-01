@@ -20,7 +20,7 @@ function hkdfExpand(prk, info, len) {
 }
 
 export class PushService {
-  constructor(store, { subject = 'mailto:ironbeat@localhost' } = {}) {
+  constructor(store, { subject = 'mailto:angelagent@localhost' } = {}) {
     this.store = store;
     this.subject = subject;
   }

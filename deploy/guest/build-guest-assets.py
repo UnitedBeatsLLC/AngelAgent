@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build IronBeat's dev guest assets inside WSL and optionally boot-test them.
+"""Build AngelAgent's dev guest assets inside WSL and optionally boot-test them.
 
 Creates in ~/vmtest:
   - cloud-hypervisor (Cloud Hypervisor v50 static binary)
@@ -9,8 +9,8 @@ Creates in ~/vmtest:
   - persistent.img (32 MiB ext4 per-dev persistent disk)
 
 The init mounts devtmpfs (required for /dev/vda to appear), mounts the
-virtio disk, increments /ironbeat-count on it, prints
-IRONBEAT_PERSISTENT_COUNT=<n>, and powers off. Booting twice therefore
+virtio disk, increments /angelagent-count on it, prints
+ANGELAGENT_PERSISTENT_COUNT=<n>, and powers off. Booting twice therefore
 proves persistence when the count reaches 2.
 
 Usage (inside WSL):
@@ -36,7 +36,7 @@ mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 mkdir -p /mnt
 mdev -s
-echo IRONBEAT_VM_BOOT_OK
+echo ANGELAGENT_VM_BOOT_OK
 mounted=""
 for d in /dev/vda /dev/vdb /dev/sda; do
   if [ -b "$d" ]; then
@@ -44,11 +44,11 @@ for d in /dev/vda /dev/vdb /dev/sda; do
   fi
 done
 count=0
-if [ -f /mnt/ironbeat-count ]; then count=$(cat /mnt/ironbeat-count); fi
+if [ -f /mnt/angelagent-count ]; then count=$(cat /mnt/angelagent-count); fi
 count=$((count + 1))
-echo "$count" > /mnt/ironbeat-count
+echo "$count" > /mnt/angelagent-count
 sync
-echo IRONBEAT_PERSISTENT_COUNT=$count
+echo ANGELAGENT_PERSISTENT_COUNT=$count
 umount /mnt 2>/dev/null
 poweroff -f
 """
@@ -83,7 +83,7 @@ mdev -s
 for d in /dev/vda /dev/vdb /dev/sda; do
   if [ -b "$d" ]; then mount "$d" /mnt && break; fi
 done
-echo IRONBEAT_AGENT_READY
+echo ANGELAGENT_AGENT_READY
 uname -a
 /bin/guest-agent &
 while true; do sleep 3600; done
@@ -131,9 +131,9 @@ def boot_once(hypervisor, kernel, initramfs, disk, number):
     ]
     result = subprocess.run(command, timeout=30, capture_output=True, text=True)
     text = open(serial).read() if os.path.exists(serial) else ""
-    markers = [line for line in text.splitlines() if "IRONBEAT_" in line or "MOUNTED=" in line]
+    markers = [line for line in text.splitlines() if "ANGELAGENT_" in line or "MOUNTED=" in line]
     print(f"boot {number}: exit={result.returncode} markers={markers}")
-    return "IRONBEAT_VM_BOOT_OK" in text
+    return "ANGELAGENT_VM_BOOT_OK" in text
 
 
 def main():

@@ -10,9 +10,9 @@ SUPERVISOR_PATH="${3:-}"
 UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
 
-cat > "$UNIT_DIR/ironbeat-ch.service" <<'UNIT'
+cat > "$UNIT_DIR/angelagent-ch.service" <<'UNIT'
 [Unit]
-Description=Cloud Hypervisor for IronBeat
+Description=Cloud Hypervisor for AngelAgent
 After=network.target
 
 [Service]
@@ -25,11 +25,11 @@ RestartSec=2
 WantedBy=default.target
 UNIT
 
-cat > "$UNIT_DIR/ironbeat-ch-relay.service" <<UNIT
+cat > "$UNIT_DIR/angelagent-ch-relay.service" <<UNIT
 [Unit]
-Description=IronBeat Cloud Hypervisor TCP relay
-After=ironbeat-ch.service
-Requires=ironbeat-ch.service
+Description=AngelAgent Cloud Hypervisor TCP relay
+After=angelagent-ch.service
+Requires=angelagent-ch.service
 
 [Service]
 Environment=CH_API_SOCKET=%h/vmtest/ch-api.sock
@@ -42,10 +42,10 @@ WantedBy=default.target
 UNIT
 
 if [[ -n "$VSOCK_RELAY_PATH" ]]; then
-cat > "$UNIT_DIR/ironbeat-vsock-relay.service" <<UNIT
+cat > "$UNIT_DIR/angelagent-vsock-relay.service" <<UNIT
 [Unit]
-Description=IronBeat guest-agent vsock relay
-After=ironbeat-ch.service
+Description=AngelAgent guest-agent vsock relay
+After=angelagent-ch.service
 
 [Service]
 Environment=CH_VSOCK_SOCKET=%h/vmtest/vsock.sock
@@ -59,10 +59,10 @@ UNIT
 fi
 
 if [[ -n "$SUPERVISOR_PATH" ]]; then
-cat > "$UNIT_DIR/ironbeat-vm-supervisor.service" <<UNIT
+cat > "$UNIT_DIR/angelagent-vm-supervisor.service" <<UNIT
 [Unit]
-Description=IronBeat per-user VM supervisor
-After=ironbeat-ch.service
+Description=AngelAgent per-user VM supervisor
+After=angelagent-ch.service
 
 [Service]
 ExecStart=/usr/bin/python3 $SUPERVISOR_PATH
@@ -75,7 +75,7 @@ UNIT
 fi
 
 systemctl --user daemon-reload
-systemctl --user enable --now ironbeat-ch.service ironbeat-ch-relay.service ${VSOCK_RELAY_PATH:+ironbeat-vsock-relay.service} ${SUPERVISOR_PATH:+ironbeat-vm-supervisor.service}
+systemctl --user enable --now angelagent-ch.service angelagent-ch-relay.service ${VSOCK_RELAY_PATH:+angelagent-vsock-relay.service} ${SUPERVISOR_PATH:+angelagent-vm-supervisor.service}
 sleep 1
 curl -s http://127.0.0.1:8088/api/v1/vmm.ping
 printf '\n'

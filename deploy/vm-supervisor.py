@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IronBeat VM supervisor (runs inside WSL).
+"""AngelAgent VM supervisor (runs inside WSL).
 
 One Cloud Hypervisor process per user: its own API socket, vsock socket,
 serial log, and persistent ext4 disk under ~/vmtest/users/. This service
@@ -22,20 +22,85 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+
+def _int(value, default=0):
+    """Tolerant integer parse: malformed input falls back instead of raising."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _open_log(path):
+    """Open a log file, or fall back to discarding output if that fails."""
+    try:
+        return open(path, "w")
+    except OSError:
+        return subprocess.DEVNULL
+
+
+# POSIX-only script (runs inside WSL); resolve AF_UNIX via getattr so strict
+# type checkers do not reject it, and fail loudly if it is genuinely absent.
+_AF_UNIX: int = getattr(socket, "AF_UNIX", -1)
+if _AF_UNIX < 0:
+    raise SystemExit("vm-supervisor requires POSIX AF_UNIX sockets (run inside WSL)")
+
 BASE = os.path.expanduser("~/vmtest")
 USERS_DIR = os.path.join(BASE, "users")
 KERNEL = os.path.join(BASE, "vmlinux-ch")
 INITRAMFS = os.path.join(BASE, "initramfs-agent.cpio.gz")
 HYPERVISOR = os.path.join(BASE, "cloud-hypervisor")
-RELAY = "/mnt/c/Users/hyper/workspace/ironbeat/deploy/vsock-relay.py"
-PORT = int(os.environ.get("VM_SUPERVISOR_PORT", "8090"))
+RELAY = "/mnt/c/Users/hyper/workspace/AngelAgent/deploy/vsock-relay.py"
+PORT = _int(os.environ.get("VM_SUPERVISOR_PORT"), 8090)
 FIRST_GUEST_PORT = 19000
 
 vms = {}  # userId -> record dict
 lock = threading.Lock()
 
+# Every value below arrives from an HTTP request body or URL on a socket bound to
+# 0.0.0.0, so none of them may address a path outside their own cell. Two
+# snapshot layouts are legitimate and whitelisted: this supervisor's own
+# ~/vmtest/users/<user>-snaps tree, and the backend's /var/lib/angelagent tree.
+SNAPSHOT_ROOTS = (os.path.expanduser("~/vmtest"), "/var/lib/angelagent")
+
+
+def safe_segment(value, what):
+    """Accept a single path segment only: no separators, no '.', no '..'."""
+    value = str(value or "")
+    if (not value or value in (".", "..") or os.path.basename(value) != value
+            or "/" in value or "\\" in value):
+        raise RuntimeError(f"invalid {what}: {value!r}")
+    return value
+
+
+def safe_snapshot_path(paths, snapshot, what="snapshot"):
+    """Resolve a snapshot reference that is guaranteed to stay in its root.
+
+    `snapshot` is either a bare name (kept under the per-user snaps dir) or a
+    `file://` URL (kept under SNAPSHOT_ROOTS). The resolved path is checked
+    against its root after normalisation, so a value like '../../etc' or
+    'file:///etc' cannot escape and become an arbitrary directory create or
+    an arbitrary restore source.
+    """
+    if snapshot.startswith("file://"):
+        raw = snapshot[len("file://"):]
+        # This supervisor is POSIX-only (WSL), so require a POSIX-absolute path
+        # explicitly rather than os.path.isabs, whose answer varies by host.
+        if not raw.startswith("/") or "\x00" in raw:
+            raise RuntimeError(f"invalid {what}: {snapshot!r}")
+        candidate = os.path.realpath(raw)
+        roots = tuple(os.path.realpath(r) for r in SNAPSHOT_ROOTS)
+    else:
+        name = safe_segment(snapshot, what)
+        candidate = os.path.realpath(os.path.join(paths["snaps"], name))
+        roots = (os.path.realpath(paths["snaps"]),)
+    if not any(candidate == root or candidate.startswith(root + os.sep) for root in roots):
+        raise RuntimeError(f"{what} escapes its snapshot root: {snapshot!r}")
+    return candidate
+
 
 def user_paths(user_id):
+    user_id = safe_segment(user_id, "userId")
     return {
         "api_sock": os.path.join(USERS_DIR, f"{user_id}.sock"),
         "vsock_sock": os.path.join(USERS_DIR, f"{user_id}-vsock.sock"),
@@ -53,7 +118,7 @@ def ensure_disk(path):
 
 
 def unix_http(sock_path, method, path, body=None):
-    conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    conn = socket.socket(_AF_UNIX, socket.SOCK_STREAM)
     conn.settimeout(20)
     conn.connect(sock_path)
     payload = json.dumps(body).encode() if body is not None else b""
@@ -76,11 +141,11 @@ def unix_http(sock_path, method, path, body=None):
             break
         data += chunk
     head, _, rest = data.partition(b"\r\n\r\n")
-    status = int(head.split(b" ")[1]) if b" " in head else 502
+    status = _int(head.split(b" ")[1], 502) if b" " in head else 502
     length = 0
     for line in head.decode(errors="replace").split("\r\n")[1:]:
         if line.lower().startswith("content-length:"):
-            length = int(line.split(":", 1)[1].strip())
+            length = _int(line.split(":", 1)[1].strip(), 0)
     body = rest
     while len(body) < length:
         chunk = conn.recv(65536)
@@ -99,15 +164,21 @@ def create_vm(user_id, cpus=1, memory_mb=512):
     with lock:
         if user_id in vms:
             return public_record(vms[user_id])
-        os.makedirs(USERS_DIR, exist_ok=True)
+        try:
+            os.makedirs(USERS_DIR, exist_ok=True)
+        except OSError as exc:
+            raise RuntimeError(f"cannot create {USERS_DIR}: {exc}") from exc
         paths = user_paths(user_id)
         ensure_disk(paths["disk"])
         for key in ("api_sock", "vsock_sock"):
             if os.path.exists(paths[key]):
-                os.remove(paths[key])
+                try:
+                    os.remove(paths[key])
+                except OSError:
+                    pass
         process = subprocess.Popen(
             [HYPERVISOR, "--api-socket", paths["api_sock"]],
-            stdout=open(os.path.join(USERS_DIR, f"{user_id}-vmm.log"), "w"),
+            stdout=_open_log(os.path.join(USERS_DIR, f"{user_id}-vmm.log")),
             stderr=subprocess.STDOUT,
         )
         # allocate a guest relay port deterministically above the base
@@ -117,7 +188,7 @@ def create_vm(user_id, cpus=1, memory_mb=512):
         relay_env = {**os.environ, "CH_VSOCK_SOCKET": paths["vsock_sock"], "VSOCK_RELAY_PORT": str(guest_port)}
         relay = subprocess.Popen(
             ["python3", RELAY], env=relay_env,
-            stdout=open(os.path.join(USERS_DIR, f"{user_id}-relay.log"), "w"),
+            stdout=_open_log(os.path.join(USERS_DIR, f"{user_id}-relay.log")),
             stderr=subprocess.STDOUT,
         )
         record = {
@@ -158,9 +229,8 @@ def restore_vm(user_id, snapshot):
     if not record:
         return None
     paths = record["_paths"]
-    destination = snapshot if snapshot.startswith("file://") else os.path.join(paths["snaps"], snapshot)
-    source_url = destination if destination.startswith("file://") else f"file://{destination}"
-    snapshot_dir = source_url[len("file://"):]
+    snapshot_dir = safe_snapshot_path(paths, snapshot)
+    source_url = f"file://{snapshot_dir}"
     if not os.path.isdir(snapshot_dir):
         raise RuntimeError(f"snapshot not found: {snapshot_dir}")
     # Restore replaces the VM inside the same VMM: shut down and delete the
@@ -207,7 +277,7 @@ def delete_vm(user_id):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
     def _json(self, status, obj):
@@ -219,11 +289,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _body(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        length = _int(self.headers.get("Content-Length"), 0)
         raw = self.rfile.read(length) if length else b""
         # Empty stays None (not {}): Cloud Hypervisor rejects a JSON body on
         # bodyless lifecycle calls like vm.pause (400 where curl succeeds).
-        return json.loads(raw) if raw else None
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            raise RuntimeError("invalid JSON body")
 
     def do_GET(self):
         if self.path == "/vms":
@@ -272,7 +345,12 @@ class Handler(BaseHTTPRequestHandler):
             if api_path.endswith("/vm.snapshot") and body and body.get("destination_url", "").startswith("file://"):
                 # Cloud Hypervisor requires the snapshot destination to be an
                 # existing directory; create it host-side before forwarding.
-                os.makedirs(body["destination_url"][len("file://"):], exist_ok=True)
+                # The destination is request-controlled, so resolve it through
+                # safe_snapshot_path before touching the filesystem.
+                try:
+                    os.makedirs(safe_snapshot_path(record["_paths"], body["destination_url"], "destination_url"), exist_ok=True)
+                except OSError as exc:
+                    raise RuntimeError(f"cannot create snapshot dir: {exc}") from exc
             try:
                 status, response = unix_http(record["apiSocket"], self.command, api_path, body)
                 self.send_response(status)
@@ -287,6 +365,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    os.makedirs(USERS_DIR, exist_ok=True)
+    try:
+        os.makedirs(USERS_DIR, exist_ok=True)
+    except OSError as exc:
+        raise SystemExit(f"cannot create {USERS_DIR}: {exc}")
     print(f"vm-supervisor listening on 0.0.0.0:{PORT} (assets {BASE})", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

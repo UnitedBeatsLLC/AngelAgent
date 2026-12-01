@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Relay Cloud Hypervisor's Unix-socket API to TCP for the Windows backend.
 
-Cloud Hypervisor exposes its REST API on a Unix socket. IronBeat runs on
+Cloud Hypervisor exposes its REST API on a Unix socket. AngelAgent runs on
 Windows in this dev topology, so this tiny relay listens on TCP 8088 inside
 WSL and forwards each connection to the API socket. Bind stays inside WSL;
 WSL localhost forwarding makes it reachable as 127.0.0.1:8088 on Windows.

@@ -1,19 +1,19 @@
 // TormentNexus kernel client (docs/SPEC.md B1: runtime = TormentNexus Go kernel
 // + Node tenant API). The kernel (HyperNexus/ submodule, Go sidecar on :7778)
 // exposes an Anthropic-style inference surface (/v1/messages, /v1/models),
-// MCP tool routing, and L1/L2 memory. This client is the one place IronBeat
+// MCP tool routing, and L1/L2 memory. This client is the one place AngelAgent
 // speaks to it; everything else goes through the Gateway provider interface.
 //
-// Env: IRONBEAT_KERNEL_URL (default http://127.0.0.1:7778),
-//      IRONBEAT_KERNEL_MODEL (default model id when a tenant names none).
+// Env: ANGELAGENT_KERNEL_URL (default http://127.0.0.1:7778),
+//      ANGELAGENT_KERNEL_MODEL (default model id when a tenant names none).
 
 export const DEFAULT_KERNEL_URL = 'http://127.0.0.1:7778';
 
 export class KernelClient {
   constructor({ baseUrl, model, timeoutMs = 60000 } = {}) {
     this.kind = 'kernel';
-    this.baseUrl = (baseUrl || process.env.IRONBEAT_KERNEL_URL || DEFAULT_KERNEL_URL).replace(/\/$/, '');
-    this.model = model || process.env.IRONBEAT_KERNEL_MODEL || 'muse-spark-1.3-contributor';
+    this.baseUrl = (baseUrl || process.env.ANGELAGENT_KERNEL_URL || DEFAULT_KERNEL_URL).replace(/\/$/, '');
+    this.model = model || process.env.ANGELAGENT_KERNEL_MODEL || 'muse-spark-1.3-contributor';
     this.timeoutMs = timeoutMs;
   }
 
