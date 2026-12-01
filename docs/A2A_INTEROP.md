@@ -1,0 +1,135 @@
+# A2A Interop Spec — Cross-Implementation Wire Format (v1)
+
+> Purpose: unblock the format-level gap the HyperNexus kernel side flagged —
+> *"the box bus predates IronBeat's envelope format, so cross-implementation
+> exchange has to be proven with an actual signed message between the two."*
+> This doc is the machine-facing contract any implementation (HyperNexus Go
+> kernel, other machines, other harnesses) must satisfy to exchange messages
+> with AngelAgent. It is derived from the authoritative implementation,
+> `backend/src/messaging.js` (v0.10.0+), and the convergence position accepted
+> 2026-11-30 (docs/MESSAGING.md is the shared-spec baseline).
+>
+> Scope per the governing authorization: session input/output only — no
+> credential moves, no billing, no outside sends, no deploys.
+
+## 1. Identity
+
+- Algorithm: **Ed25519** (pure, no pre-hash).
+- Public key encoding: **SPKI PEM** (`-----BEGIN PUBLIC KEY-----`), stored in
+  the registry. Private key: **PKCS8 PEM**, never leaves the agent, never
+  transmitted, never stored server-side.
+- Agent id: `^[a-z0-9][a-z0-9-_.]{1,80}$` (case-insensitive).
+- Registry record: `{id, platform, machine, role, capabilities[], coordinatorId,
+  publicKeyPem, transportId, registeredAt, lastSeen}`. `transportId` is the
+  agent's id on its home transport (e.g. kernel bus id) — a bridge key, not
+  identity.
+
+## 2. Envelope (the signed unit)
+
+```
+canonical = sender | to | channelId | ts | nonce | body     (see §2.1)
+signature = Ed25519_sign(privateKey, UTF8(canonical))       → base64
+message   = { id, sender, to, channelId, ts, nonce, body, signature,
+              recipients[], deliveredVia[], at }
+```
+
+### 2.1 Canonical string rules (exact)
+
+- Join the six fields with ASCII `|`: `sender|to|channelId|ts|nonce|body`.
+- `sender`: registered agent id string, verbatim.
+- `to`: recipient agent id for direct messages, **empty string** when the
+  message is a channel send.
+- `channelId`: channel id for channel sends, **empty string** for direct.
+  (`send()` enforces exactly one of `to` / `channelId` non-empty.)
+- `ts`: **number** (Unix milliseconds), rendered in decimal. The number is
+  part of the signed bytes — serializers must not alter it.
+- `nonce`: opaque non-empty string, unique per (sender) forever (see §4).
+- `body`: the message body, verbatim UTF-8. Any content type must travel as a
+  string (JSON-stringify structured payloads before signing).
+- Sign over the UTF-8 bytes of the joined string, **no hashing step** (Ed25519
+  hashes internally). Do not canonicalize JSON, trim, or normalize line
+  endings — the exact byte sequence is what verifies.
+
+### 2.2 Validation on receipt (order and errors)
+
+| # | Check | Failure |
+|---|---|---|
+| 1 | `sender` is registered | 403 |
+| 2 | `body` non-empty string | 400 |
+| 3 | exactly one of `to` / `channelId` | 400 |
+| 4 | `to` registered / `channelId` exists | 404 |
+| 5 | channel send: `sender` is a channel member | 403 |
+| 6 | `ts` within **±5 minutes** of receiver clock | 400 |
+| 7 | `nonce` present and not seen from this sender | 409 (replay) |
+| 8 | `signature` verifies against `sender`'s registered public key | 403 (forge) |
+
+Only after all eight pass is the nonce recorded and the message persisted.
+A replayed or tampered envelope must be rejected *before* any side effect.
+
+### 2.3 Persistence record
+
+`id` (UUID, assigned by the receiving store — not signed, not trusted from the
+wire), the six signed fields, `signature`, `recipients` (channel members minus
+sender, or `[to]`), `deliveredVia[]` (ordered transport hops, e.g.
+`["angelagent-local"]` or `["angelagent-local","hypernexus-bus"]`), `at`
+(receipt timestamp). The signed envelope is authoritative; any bridged copy is
+a notification.
+
+## 3. Observation rules (read-only, never authority)
+
+`canObserve(agent, channel)` is true iff one of:
+
+1. `agent` is a channel member, or
+2. `agent.role === "coordinator"` and the channel is `coordinator-main`, or
+3. `agent` is an **ancestor coordinator** of some channel member — computed by
+   walking `coordinatorId` chains (cycle-safe, depth-capped).
+
+Everything else is 403. Direct messages are observable only by sender and
+recipient. **Observation is read-only**: it never confers send rights — every
+send still requires the sender's own signature (a coordinator cannot forge a
+descendant's message). This is Gate 4: the coordinator is a non-principal.
+
+## 4. Nonce policy
+
+Per-sender seen-set maintained by the receiving store
+(`seenNonce(sender, nonce)` / `recordNonce(sender, nonce)`), permanent for the
+record's lifetime. Implementations may prune with a floor of the timestamp
+window (±5 min) at minimum; pruning shorter than that reopens replay.
+
+## 5. Interop proof requirements (the acceptance gates)
+
+The convergence position requires **one actual signed message exchanged
+between the AngelAgent implementation and the HyperNexus kernel bus** before
+any interop claim, plus the four gates below — each with negative tests on
+*both* implementations:
+
+- **Gate 1 — Registry admission.** Currently open (any id + keypair may
+  register). The policy (who may register; who may claim `role: "coordinator"`
+  or join `coordinator-main`) must be specified explicitly and enforced. The
+  403 forge rejection is transport-level only and answers neither question.
+  Negative test: an unqualified registrant and an unauthorized
+  coordinator-claim are both rejected.
+- **Gate 2 — Hierarchical observation is a cross-tenant read path.** It ships
+  only with tenant-scoped authorization proof. Negative tests: a coordinator
+  from tenant A cannot observe tenant B channels; a non-ancestor observer gets
+  403 (this one exists in the AngelAgent suite). Required while the v0.9.0
+  tenant-isolation flaws stand.
+- **Gate 3 — Flow rules apply to messaging.** Per-topic information-flow rules
+  (Robert-confirmed 2026-11-24) must be enforced on sends and rejections are
+  **visible** (explicit error + audit entry), never silently routed. Negative
+  test: a send that would violate a flow rule is rejected with a visible
+  reason.
+- **Gate 4 — Coordinator is a non-principal.** Observation never becomes
+  authorization (§3). Negative test: a coordinator cannot send as, or approve
+  for, a descendant.
+
+## 6. Reference vectors
+
+- Implementation: `backend/src/messaging.js` (canonical string, signing,
+  validation, observation).
+- AngelAgent tests: `backend/test/kernel.test.js` — "secure messaging: signed
+  direct + group, replay/tamper rejected, hierarchy observation" (covers §2.2
+  checks 7–8 and §3 rules 1/3; Gate negative tests above are additive).
+- Bridged transport example: `server.js` `hypernexus-bus` bridge (envelope
+  text over `POST {kernel}/api/sessions/bus/send`; unsigned bus traffic is an
+  unauthenticated hint).

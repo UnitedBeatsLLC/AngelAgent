@@ -105,3 +105,15 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `PLATFORM_CORE_PROMPT` rewritten as the invariant governance layer distilled from the baseline (principals, approval scope, fencing, discipline, delegation, security, safety).
 - Workspace seed files enriched into compact operating contracts (AGENTS/SOUL/USER/MEMORY/TOOLS/HEARTBEAT/PROACTIVE/SUBAGENTS conventions).
 - **All 9 workspace files now compose into the system prompt** (was 5 — the baseline promised injection of every runtime file); `PROMPT_VERSION` 2.0.0.
+
+## [0.32.0] — 2026-12-01
+
+### Added
+
+- **`docs/A2A_INTEROP.md`**: cross-implementation wire spec for agent-to-agent messaging — exact canonical-string bytes, Ed25519 details, validation order + error semantics (400/403/404/409), nonce policy, observation rules (non-principal coordinator), and the four acceptance gates (registry admission, tenant-scoped observation, flow-rule enforcement, non-principal coordinator) with required negative tests. Unblocks the format-level gap the HyperNexus kernel side flagged.
+- HyperNexus submodule registered (`HyperNexus/` @ 83a5582).
+
+### Changed
+
+- `docs/MESSAGING.md`: status upgraded from lane-reported to **verified in-repo** (implementation + test coverage named), interop pointer added, decision gates listed.
+- TODO.md: interop-proof items + the "rule once, on paper" Robert rulings sheet (sampling disposition, admission policy, Gate 2/3 approaches, Hermes-fork role, PWA/Core Console scope, harness submodules).

@@ -1,6 +1,33 @@
 # Secure Agent-to-Agent Messaging (AngelAgent + HyperNexus)
 
-Status: implemented in AngelAgent `backend/src/messaging.js` (v0.10.0). Proposed as the shared protocol for HyperNexus lanes; the kernel session bus remains a transport, not the trust layer.
+Status: implemented in AngelAgent `backend/src/messaging.js` (v0.10.0, coordinator
+chains v0.15.0) — **verified in-repo 2026-12-01** against the convergence
+position accepted 2026-11-30: signed direct + group sends, replay (409) and
+tamper (403) rejection, registry/discovery with staleness, coordinator channel,
+hierarchical observation (cycle-safe chain walk), and layered per-hierarchy
+identities are all present and covered by the suite
+(`backend/test/kernel.test.js`, "secure messaging: signed direct + group,
+replay/tamper rejected, hierarchy observation" + the hierarchy-provisioning
+test). Proposed as the shared protocol for HyperNexus lanes; the kernel session
+bus remains a transport, not the trust layer.
+
+**Cross-implementation contract:** see `docs/A2A_INTEROP.md` for the exact wire
+format (canonical string bytes, validation order + error semantics, nonce
+policy, observation rules) and the four acceptance gates with their required
+negative tests. The HyperNexus side flagged a format-level gap (their bus
+predates this envelope); interop requires one actual signed message exchanged
+between the two implementations before any claim.
+
+## Decision gates pending Robert ("rule once, on paper")
+
+Per the convergence position, the design report covers these before building
+beyond bus interop: (1) registry admission policy — who may register and who
+may claim `coordinator` (currently open; see A2A_INTEROP §5 Gate 1); (2)
+tenant-scoped authorization proof for hierarchical observation (Gate 2); (3)
+flow-rule enforcement on sends with visible rejections (Gate 3 — currently
+not enforced in `send()`); (4) plus the lane's open items: observation-writer
+sampling disposition, Hermes-fork role, PWA/Core Console scope, harness
+submodules.
 
 ## Problem
 
