@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Build the Postgres-capable guest rootfs (run inside WSL as root).
+
+Creates ~/vmtest/pg-rootfs.img: an ext4 disk rootfs with busybox, the
+AngelAgent guest agent, and PostgreSQL 16 binaries + shared libraries copied
+from the WSL host (apt postgresql-16). The guest boots from this disk
+(root=/dev/vda), initializes a cluster on the same disk on first boot,
+and serves SQL through the guest agent (vsock) - the per-VM Postgres
+placement for the pre-networking topology.
+
+Usage (WSL):  wsl -u root -e python3 build-pg-rootfs.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+BASE = os.environ.get("ANGELAGENT_VMTEST") or ("/home/hyper/vmtest" if os.geteuid() == 0 else os.path.expanduser("~/vmtest"))
+IMG = os.path.join(BASE, "pg-rootfs.img")
+MNT = os.path.join(BASE, "pg-mnt")
+PG_BIN = "/usr/lib/postgresql/16/bin"
+PG_SHARE = "/usr/lib/postgresql/16/share"
+PG_UID = 1001
+
+INIT = """#!/bin/busybox sh
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+export PATH=/usr/lib/postgresql/16/bin:/bin
+export LD_LIBRARY_PATH=/usr/lib/postgresql/16/lib:/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+mkdir -p /tmp /var/lib/pgdata
+chown 1001 /var/lib/pgdata /tmp
+if [ ! -f /var/lib/pgdata/PG_VERSION ]; then
+  su pg -c '/usr/lib/postgresql/16/bin/initdb -D /var/lib/pgdata -U angelagent --auth=trust -E UTF8' > /tmp/initdb.log 2>&1
+fi
+# Socket/port options go on the command line, never appended to
+# postgresql.conf: repeated boots must not mutate the config file.
+su pg -c '/usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/pgdata -l /tmp/pg.log -o "-p 5433 -c unix_socket_directories=/tmp -c listen_addresses=" start' > /tmp/pgstart.log 2>&1
+su pg -c '/usr/lib/postgresql/16/bin/createdb -h /tmp -p 5433 -U angelagent angelagent' 2>/dev/null
+echo ANGELAGENT_PG_READY
+/bin/guest-agent &
+while true; do sleep 3600; done
+"""
+
+
+def run(*args, **kw):
+    subprocess.run(args, check=True, **kw)
+
+
+def copy_with_libs(binary, dest_root):
+    """Copy a binary plus every shared library ldd reports for it."""
+    out = subprocess.run(["ldd", binary], capture_output=True, text=True).stdout
+    libs = []
+    for line in out.splitlines():
+        parts = line.split("=>")
+        if len(parts) == 2:
+            path = parts[1].strip().split(" ")[0]
+            if path.startswith("/"):
+                libs.append(path)
+        elif line.strip().startswith("/"):
+            libs.append(line.strip().split(" ")[0])
+    for path in [binary, *libs]:
+        dest = dest_root + path
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        if not os.path.exists(dest):
+            shutil.copy2(path, dest)
+    return libs
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("must run as root inside WSL (loop mount + library staging)")
+    os.makedirs(BASE, exist_ok=True)
+    os.makedirs(MNT, exist_ok=True)
+    if not os.path.exists(IMG):
+        run("dd", "if=/dev/zero", f"of={IMG}", "bs=1M", "count=1024")
+        run("mkfs.ext4", "-F", IMG)
+    run("mount", "-o", "loop", IMG, MNT)
+    try:
+        for d in ["bin", "sbin", "etc", "tmp", "dev", "proc", "sys", "var/lib/pgdata", "usr/lib/postgresql", "mnt"]:
+            os.makedirs(os.path.join(MNT, d), exist_ok=True)
+        shutil.copy2(os.path.join(BASE, "busybox"), os.path.join(MNT, "bin/busybox"))
+        shutil.copy2(os.path.join(BASE, "guest-agent"), os.path.join(MNT, "bin/guest-agent"))
+        for name in os.listdir(PG_BIN):
+            copy_with_libs(os.path.join(PG_BIN, name), MNT)
+        if os.path.isdir(PG_SHARE):
+            shutil.copytree(PG_SHARE, os.path.join(MNT, "usr/lib/postgresql/16/share"), dirs_exist_ok=True)
+        # Ubuntu layout also keeps timezonesets etc. under /usr/share/postgresql
+        host_share = "/usr/share/postgresql"
+        if os.path.isdir(host_share):
+            shutil.copytree(host_share, os.path.join(MNT, "usr/share/postgresql"), dirs_exist_ok=True)
+        # postgres also needs its lib dir (pkglib) next to bin
+        pg_lib = "/usr/lib/postgresql/16/lib"
+        if os.path.isdir(pg_lib):
+            shutil.copytree(pg_lib, os.path.join(MNT, "usr/lib/postgresql/16/lib"), dirs_exist_ok=True)
+        with open(os.path.join(MNT, "etc/passwd"), "w") as f:
+            f.write("root:x:0:0:root:/root:/bin/sh\n")
+            f.write(f"pg:x:{PG_UID}:{PG_UID}:pg:/var/lib/pgdata:/bin/sh\n")
+        with open(os.path.join(MNT, "etc/group"), "w") as f:
+            f.write("root:x:0:\n")
+            f.write(f"pg:x:{PG_UID}:\n")
+        with open(os.path.join(MNT, "init"), "w") as f:
+            f.write(INIT)
+        os.chmod(os.path.join(MNT, "init"), 0o755)
+        os.chown(os.path.join(MNT, "var/lib/pgdata"), PG_UID, PG_UID)
+        os.chmod(os.path.join(MNT, "tmp"), 0o1777)
+        print("rootfs populated:", IMG)
+    finally:
+        run("umount", MNT)
+        # The hypervisor runs as the WSL user, not root: hand the image over.
+        uid = int(os.environ.get("SUDO_UID") or 1000)
+        os.chown(IMG, uid, uid)
+
+
+if __name__ == "__main__":
+    main()
