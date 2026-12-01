@@ -33,6 +33,12 @@ export class OpenAICompatibleProvider {
 		this.apiKey = apiKey || "";
 		this.model = model || "gpt-4o-mini";
 	}
+	_headers() {
+		return {
+			"content-type": "application/json",
+			...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
+		};
+	}
 	async complete({ system, messages }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
@@ -64,14 +70,128 @@ export class OpenAICompatibleProvider {
 		};
 	}
 
-	// OpenAI-style SSE streaming (chat/completions with stream:true).
+	// One model turn with tool calling (OpenAI function-calling wire format).
+	// Internal history is Anthropic-shaped (see KernelClient); convert on the
+	// way in and normalize tool calls on the way out so the agent tool loop can
+	// drive ANY provider, not only the kernel ("use with any LLM service").
+	async completeTurn({ system, messages, tools = null }) {
+		const res = await fetch(`${this.baseUrl}/chat/completions`, {
+			method: "POST",
+			headers: this._headers(),
+			body: JSON.stringify({
+				model: this.model,
+				messages: [
+					...(system ? [{ role: "system", content: system }] : []),
+					...toOpenAIMessages(messages),
+				],
+				...(tools?.length ? { tools: toOpenAITools(tools) } : {}),
+			}),
+		});
+		if (!res.ok)
+			throw new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
+		const data = await res.json();
+		const msg = data.choices?.[0]?.message || {};
+		return {
+			text: msg.content || "",
+			toolCalls: parseOpenAIToolCalls(msg),
+			content: msg.content ? [{ type: "text", text: msg.content }] : [],
+			stopReason: data.choices?.[0]?.finish_reason || null,
+			usage: {
+				inputTokens: data.usage?.prompt_tokens ?? 0,
+				outputTokens: data.usage?.completion_tokens ?? 0,
+			},
+		};
+	}
+
+	// Streaming tool-call turn: text deltas as they arrive, tool_calls
+	// fragments accumulated from `delta.tool_calls`, one final {type:'turn'}.
+	async *streamTurn({ system, messages, tools = null }) {
+		const res = await fetch(`${this.baseUrl}/chat/completions`, {
+			method: "POST",
+			headers: this._headers(),
+			body: JSON.stringify({
+				model: this.model,
+				stream: true,
+				stream_options: { include_usage: true },
+				messages: [
+					...(system ? [{ role: "system", content: system }] : []),
+					...toOpenAIMessages(messages),
+				],
+				...(tools?.length ? { tools: toOpenAITools(tools) } : {}),
+			}),
+		});
+		if (!res.ok || !res.body)
+			throw new Error(`provider ${res.status}: stream unavailable`);
+		const reader = res.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = "";
+		let text = "";
+		const callAcc = new Map(); // index -> { id, name, args }
+		let usage = {
+			inputTokens: estimate(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ")),
+			outputTokens: 0,
+		};
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			const frames = buffer.split("\n\n");
+			buffer = frames.pop() || "";
+			for (const frame of frames) {
+				for (const line of frame.split("\n")) {
+					if (!line.startsWith("data:")) continue;
+					const payload = line.slice(5).trim();
+					if (payload === "[DONE]") continue;
+					let evt;
+					try {
+						evt = JSON.parse(payload);
+					} catch {
+						continue;
+					}
+					const delta = evt.choices?.[0]?.delta || {};
+					if (delta.content) {
+						text += delta.content;
+						usage.outputTokens += estimate(delta.content);
+						yield { type: "delta", text: delta.content };
+					}
+					for (const tc of delta.tool_calls || []) {
+						const slot = callAcc.get(tc.index ?? 0) || { id: "", name: "", args: "" };
+						if (tc.id) slot.id = tc.id;
+						if (tc.function?.name) slot.name += tc.function.name;
+						if (tc.function?.arguments) slot.args += tc.function.arguments;
+						callAcc.set(tc.index ?? 0, slot);
+					}
+					if (evt.usage)
+						usage = {
+							inputTokens: evt.usage.prompt_tokens ?? usage.inputTokens,
+							outputTokens: evt.usage.completion_tokens ?? usage.outputTokens,
+						};
+				}
+			}
+		}
+		const toolCalls = [...callAcc.values()].map((c, i) => ({
+			id: c.id || `call_${i}`,
+			name: c.name,
+			input: safeJson(c.args),
+		}));
+		yield {
+			type: "turn",
+			text,
+			toolCalls,
+			content: [
+				...(text ? [{ type: "text", text }] : []),
+				...toolCalls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input })),
+			],
+			usage,
+		};
+	}
+
+	// OpenAI-style SSE streaming (chat/completions with stream:true) - plain
+	// text chat without tools; the tool-call variant is streamTurn above.
 	async *streamComplete({ system, messages }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
-			},
+			headers: this._headers(),
 			body: JSON.stringify({
 				model: this.model,
 				stream: true,
@@ -87,7 +207,7 @@ export class OpenAICompatibleProvider {
 		const decoder = new TextDecoder();
 		let buffer = "";
 		let usage = {
-			inputTokens: estimate(messages.map((m) => m.content).join(" ")),
+			inputTokens: estimate(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ")),
 			outputTokens: 0,
 		};
 		for (;;) {
@@ -121,6 +241,106 @@ export class OpenAICompatibleProvider {
 			}
 		}
 		yield { type: "done", usage };
+	}
+}
+
+// ---- internal (Anthropic-shaped) <-> OpenAI wire conversion ----
+
+function safeJson(s) {
+	try {
+		return JSON.parse(s || "{}");
+	} catch {
+		return {};
+	}
+}
+
+// Kernel-shaped tools (name/description/input_schema) -> OpenAI function tools.
+export function toOpenAITools(tools) {
+	return tools.map((t) => ({
+		type: "function",
+		function: {
+			name: t.name,
+			description: t.description || "",
+			parameters: t.input_schema || t.inputSchema || { type: "object", properties: {} },
+		},
+	}));
+}
+
+// Internal history -> OpenAI messages. Handles: string content; assistant
+// block arrays with tool_use (merged into ONE assistant message with content
+// + tool_calls); user tool_result blocks (-> role 'tool').
+export function toOpenAIMessages(messages) {
+	const out = [];
+	for (const m of messages) {
+		if (typeof m.content === "string" || m.content == null) {
+			out.push({ role: m.role, content: m.content ?? "" });
+			continue;
+		}
+		const blocks = Array.isArray(m.content) ? m.content : [];
+		for (const b of blocks) {
+			if (b.type === "tool_result") {
+				out.push({
+					role: "tool",
+					tool_call_id: b.tool_use_id,
+					content: typeof b.content === "string" ? b.content : JSON.stringify(b.content ?? ""),
+				});
+			}
+		}
+		const text = blocks
+			.filter((b) => b.type === "text" && b.text)
+			.map((b) => b.text)
+			.join("");
+		const calls = blocks
+			.filter((b) => b.type === "tool_use")
+			.map((b) => ({
+				id: b.id,
+				type: "function",
+				function: { name: b.name, arguments: JSON.stringify(b.input || {}) },
+			}));
+		if (text || calls.length) {
+			out.push({
+				role: m.role,
+				content: text || null,
+				...(calls.length ? { tool_calls: calls } : {}),
+			});
+		}
+	}
+	return out;
+}
+
+export function parseOpenAIToolCalls(message) {
+	return (message.tool_calls || []).map((tc, i) => ({
+		id: tc.id || `call_${i}`,
+		name: tc.function?.name || "",
+		input: safeJson(tc.function?.arguments),
+	}));
+}
+
+// Turn client for NON-kernel providers: generation through the tenant's
+// provider (litellm/openai-compatible/local), tool inventory + execution
+// through the kernel's MCP surface. Same interface as KernelClient so the
+// agent tool loop is provider-agnostic.
+export class GatewayTurnClient {
+	constructor({ provider, toolHost, gateway = null, tenantId = "" }) {
+		this.provider = provider;
+		this.toolHost = toolHost; // KernelClient for listTools/callTool
+		this.gateway = gateway;
+		this.tenantId = tenantId;
+		this.kind = provider.kind;
+	}
+	async listTools(limit = 32) {
+		return this.toolHost.listTools(limit);
+	}
+	async callTool(name, args = {}) {
+		return this.toolHost.callTool(name, args);
+	}
+	async completeTurn({ system, messages, tools = null }) {
+		// Metering happens once at the tool-loop level (agent.js runToolLoop);
+		// recording here too would double-count every turn.
+		return this.provider.completeTurn({ system, messages, tools });
+	}
+	async *streamTurn({ system, messages, tools = null }) {
+		yield* this.provider.streamTurn({ system, messages, tools });
 	}
 }
 

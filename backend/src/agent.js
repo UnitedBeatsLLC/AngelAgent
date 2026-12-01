@@ -3,6 +3,7 @@
 import { composePrompt } from './prompts.js';
 import { toolAllowed, classifyKernelTool } from './tools.js';
 import { KernelClient } from './kernel.js';
+import { GatewayTurnClient, providerForTenant } from './gateway.js';
 import { nextRun } from './store.js';
 import { WorkspaceConfig } from './workspace.js';
 
@@ -12,7 +13,7 @@ import { WorkspaceConfig } from './workspace.js';
 const MAX_HISTORY_MESSAGES = 40;
 const MAX_HISTORY_CHARS = 120_000;
 export function trimHistory(messages) {
-  let out = messages.slice(-MAX_HISTORY_MESSAGES);
+  const out = messages.slice(-MAX_HISTORY_MESSAGES);
   let chars = out.reduce((n, m) => n + String(m.content || '').length, 0);
   while (out.length > 1 && chars > MAX_HISTORY_CHARS) chars -= String(out.shift().content || '').length;
   return out;
@@ -241,10 +242,18 @@ export class AgentRuntime {
     return ran;
   }
 
+  // Tool-loop turn client: kernel-native when the tenant uses the kernel
+  // provider; otherwise a gateway-backed client (litellm/openai-compatible/
+  // local providers with tool calling) that keeps tool inventory + execution
+  // on the kernel's MCP surface. The tool loop therefore works with ANY
+  // provider, not only the kernel.
   kernelFor(tenant) {
-    return tenant.provider?.kind === 'kernel'
-      ? new KernelClient({ baseUrl: tenant.provider.baseUrl, model: tenant.provider.model })
-      : this.kernel;
+    if (tenant.provider?.kind === 'kernel')
+      return new KernelClient({ baseUrl: tenant.provider.baseUrl, model: tenant.provider.model });
+    const provider = providerForTenant(tenant);
+    if (typeof provider.completeTurn === 'function')
+      return new GatewayTurnClient({ provider, toolHost: this.kernel, gateway: this.gateway, tenantId: tenant.id });
+    return this.kernel;
   }
 
   async chatWithTools({ tenant, session, userText }) {
@@ -286,13 +295,13 @@ export class AgentRuntime {
       } else {
         turn = await kernel.completeTurn({ system: prompt.text, messages, tools });
       }
-      this.gateway.record(tenant.id, 'kernel', turn.usage, true);
+      this.gateway.record(tenant.id, kernel.kind || "kernel", turn.usage, true);
       messages = [...messages, { role: 'assistant', content: turn.content }];
       this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
       if (!turn.toolCalls.length) {
         const msg = this.store.addMessage(session.id, {
           role: 'assistant', content: turn.text,
-          meta: { provider: 'kernel', promptVersion: prompt.version, toolLoop: true, iterations: iteration },
+          meta: { provider: kernel.kind || "kernel", promptVersion: prompt.version, toolLoop: true, iterations: iteration },
         });
         this.store.updateCheckpoint(checkpoint.id, { status: 'done', finalMessageId: msg.id, messages });
         this.store.audit(tenant.id, session.userId, 'chat.tool_loop.done', { sessionId: session.id, checkpointId: checkpoint.id, iterations: iteration });

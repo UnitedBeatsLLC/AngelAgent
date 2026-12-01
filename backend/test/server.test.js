@@ -269,4 +269,22 @@ test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", asyn
 	assert.equal(badRoles.status, 400);
 	assert.match(badRoles.body.error, /broken: persona/);
 	assert.match(badRoles.body.error, /broken: tools/);
+	// Provider is updatable (mock -> live channels) and fails closed on shape.
+	const putProvider = await call("/api/tenant/provider", {
+		method: "PUT",
+		body: JSON.stringify({
+			provider: { kind: "litellm", model: "gpt-5.4" },
+		}),
+	});
+	assert.equal(putProvider.status, 200);
+	assert.equal(
+		(await call("/api/tenant/provider")).body.provider.model,
+		"gpt-5.4",
+	);
+	const badProvider = await call("/api/tenant/provider", {
+		method: "PUT",
+		body: JSON.stringify({ provider: { model: "gpt-5.4" } }),
+	});
+	assert.equal(badProvider.status, 400);
+	assert.match(badProvider.body.error, /provider.kind required/);
 });

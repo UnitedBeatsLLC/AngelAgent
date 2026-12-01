@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store } from "./store.js";
 import { SqliteStore } from "./sqlite-store.js";
@@ -196,7 +196,7 @@ const server = createServer(async (req, res) => {
 		// error list comes back on 400; roles get shape validation on top (a role
 		// is a persona string + a tool allowlist). Changes are audited like every
 		// other admin mutation (owner-visible per the flow rules).
-		const brandMatch = p.match(/^\/api\/tenant\/(brand|persona|roles)$/);
+		const brandMatch = p.match(/^\/api\/tenant\/(brand|persona|roles|provider)$/);
 		if (brandMatch && req.method === "GET") {
 			const t = tenantOf(req);
 			if (!t) return json(res, 404, { error: "tenant not found" });
@@ -1310,11 +1310,22 @@ if (schedulerMs > 0) {
 	}, schedulerMs);
 	timer.unref();
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Listen only when this file is the entry script (tests import it without
+// binding). Compare RESOLVED paths: process managers (pm2) may pass argv[1]
+// as a path relative to cwd, which a literal comparison rejects.
+// Listen unless this module was imported by the test runner (tests bind their
+// own ephemeral port). Blocklist, not allowlist: process managers (pm2's
+// fork-mode ProcessContainer wrapper) and future launchers import this module
+// as argv[1] !== self while still expecting the server to bind.
+const entry = process.argv[1] ? resolve(process.argv[1]) : "";
+const entryIsTest = /\.test\.(js|mjs|cjs)$/.test(entry);
+if (!entryIsTest) {
 	server.listen(port, () =>
 		console.log(
 			`AngelAgent backend on http://localhost:${port} (tenant: demo, provider: mock)`,
 		),
 	);
+} else {
+	console.log("[boot] listen gate closed (test entry)");
 }
 export { server, store, runtime };

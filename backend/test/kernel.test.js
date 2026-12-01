@@ -1874,64 +1874,298 @@ test("SSE chat/stream endpoint streams kernel deltas and persists the turn", asy
 });
 
 test("messaging gates: admission (G1), tenant isolation (G2), flow-rule visible rejection (G3)", async () => {
-	const { MessagingService, generateIdentity, signEnvelope, canObserve } = await import("../src/messaging.js");
+	const { MessagingService, generateIdentity, signEnvelope, canObserve } =
+		await import("../src/messaging.js");
 	const { Store } = await import("../src/store.js");
 
 	// ---- Gate 1: admission token, fail-closed when configured ----
 	const storeA = new Store(null);
 	const svcA = new MessagingService(storeA, { admissionToken: "letmein" });
 	const k = generateIdentity();
-	assert.throws(() => svcA.registerAgent({ id: "rando", publicKeyPem: k.publicKeyPem }), /admission denied/);
-	assert.throws(() => svcA.registerAgent({ id: "rando", publicKeyPem: k.publicKeyPem, token: "wrong" }), /admission denied/);
-	assert.throws(() => svcA.registerAgent({ id: "rando", role: "coordinator", publicKeyPem: k.publicKeyPem }), /claim coordinator/);
-	assert.equal(svcA.registerAgent({ id: "good", publicKeyPem: k.publicKeyPem, token: "letmein" }).id, "good");
+	assert.throws(
+		() => svcA.registerAgent({ id: "rando", publicKeyPem: k.publicKeyPem }),
+		/admission denied/,
+	);
+	assert.throws(
+		() =>
+			svcA.registerAgent({
+				id: "rando",
+				publicKeyPem: k.publicKeyPem,
+				token: "wrong",
+			}),
+		/admission denied/,
+	);
+	assert.throws(
+		() =>
+			svcA.registerAgent({
+				id: "rando",
+				role: "coordinator",
+				publicKeyPem: k.publicKeyPem,
+			}),
+		/claim coordinator/,
+	);
+	assert.equal(
+		svcA.registerAgent({
+			id: "good",
+			publicKeyPem: k.publicKeyPem,
+			token: "letmein",
+		}).id,
+		"good",
+	);
 	// unconfigured stays open (dev default preserved)
-	assert.equal(new MessagingService(new Store(null)).registerAgent({ id: "dev", publicKeyPem: k.publicKeyPem }).id, "dev");
+	assert.equal(
+		new MessagingService(new Store(null)).registerAgent({
+			id: "dev",
+			publicKeyPem: k.publicKeyPem,
+		}).id,
+		"dev",
+	);
 
 	// ---- Gate 2: tenant isolation ----
 	const storeB = new Store(null);
 	const svcB = new MessagingService(storeB);
-	const acme1 = generateIdentity(), acme2 = generateIdentity(),
-		betaCoord = generateIdentity(), beta1 = generateIdentity();
-	svcB.registerAgent({ id: "acme2", role: "coordinator", tenantId: "acme", publicKeyPem: acme2.publicKeyPem });
-	svcB.registerAgent({ id: "acme1", tenantId: "acme", coordinatorId: "acme2", publicKeyPem: acme1.publicKeyPem });
-	svcB.registerAgent({ id: "betacoord", role: "coordinator", tenantId: "beta", publicKeyPem: betaCoord.publicKeyPem });
-	svcB.registerAgent({ id: "beta1", tenantId: "beta", publicKeyPem: beta1.publicKeyPem });
+	const acme1 = generateIdentity(),
+		acme2 = generateIdentity(),
+		betaCoord = generateIdentity(),
+		beta1 = generateIdentity();
+	svcB.registerAgent({
+		id: "acme2",
+		role: "coordinator",
+		tenantId: "acme",
+		publicKeyPem: acme2.publicKeyPem,
+	});
+	svcB.registerAgent({
+		id: "acme1",
+		tenantId: "acme",
+		coordinatorId: "acme2",
+		publicKeyPem: acme1.publicKeyPem,
+	});
+	svcB.registerAgent({
+		id: "betacoord",
+		role: "coordinator",
+		tenantId: "beta",
+		publicKeyPem: betaCoord.publicKeyPem,
+	});
+	svcB.registerAgent({
+		id: "beta1",
+		tenantId: "beta",
+		publicKeyPem: beta1.publicKeyPem,
+	});
 	// cross-tenant registration with a foreign coordinator is denied
-	assert.throws(() => svcB.registerAgent({ id: "mole", tenantId: "beta", coordinatorId: "acme2", publicKeyPem: beta1.publicKeyPem }), /cross-tenant coordinator/);
+	assert.throws(
+		() =>
+			svcB.registerAgent({
+				id: "mole",
+				tenantId: "beta",
+				coordinatorId: "acme2",
+				publicKeyPem: beta1.publicKeyPem,
+			}),
+		/cross-tenant coordinator/,
+	);
 	// cross-tenant direct send is denied + audited
 	const now = Date.now();
-	const sendAs = (priv, sender, to, body, ts = now, nonce = Math.random().toString(36).slice(2)) =>
-		svcB.send({ sender, to, body, ts, nonce, signature: signEnvelope(priv, { sender, to, channelId: "", ts, nonce, body }) });
-	assert.throws(() => sendAs(acme1.privateKeyPem, "acme1", "beta1", "psst"), /cross-tenant send/);
+	const sendAs = (
+		priv,
+		sender,
+		to,
+		body,
+		ts = now,
+		nonce = Math.random().toString(36).slice(2),
+	) =>
+		svcB.send({
+			sender,
+			to,
+			body,
+			ts,
+			nonce,
+			signature: signEnvelope(priv, {
+				sender,
+				to,
+				channelId: "",
+				ts,
+				nonce,
+				body,
+			}),
+		});
+	assert.throws(
+		() => sendAs(acme1.privateKeyPem, "acme1", "beta1", "psst"),
+		/cross-tenant send/,
+	);
 	// cross-tenant channel membership is denied (create + join)
-	assert.throws(() => svcB.createChannel({ name: "mix", members: ["acme1", "beta1"], createdBy: "acme1", tenantId: "acme" }), /cross-tenant member/);
-	const ch = svcB.createChannel({ name: "acme room", members: ["acme1"], createdBy: "acme2", tenantId: "acme" });
+	assert.throws(
+		() =>
+			svcB.createChannel({
+				name: "mix",
+				members: ["acme1", "beta1"],
+				createdBy: "acme1",
+				tenantId: "acme",
+			}),
+		/cross-tenant member/,
+	);
+	const ch = svcB.createChannel({
+		name: "acme room",
+		members: ["acme1"],
+		createdBy: "acme2",
+		tenantId: "acme",
+	});
 	assert.throws(() => svcB.joinChannel(ch.id, "beta1"), /cross-tenant join/);
 	// cross-tenant observation denied even for a coordinator
 	const chan = storeB.getChannel(ch.id);
-	assert.equal(canObserve(storeB, "acme2", chan), true, "ancestor coordinator observes");
-	assert.equal(canObserve(storeB, "betacoord", chan), false, "cross-tenant coordinator gets nothing");
+	assert.equal(
+		canObserve(storeB, "acme2", chan),
+		true,
+		"ancestor coordinator observes",
+	);
+	assert.equal(
+		canObserve(storeB, "betacoord", chan),
+		false,
+		"cross-tenant coordinator gets nothing",
+	);
 	// sanity: same-tenant signed send works
 	const okMsg = sendAs(acme1.privateKeyPem, "acme1", "acme2", "all good");
 	assert.equal(okMsg.topic, "private-chats");
 
 	// ---- Gate 3: flow rules reject visibly, never silently route ----
-	assert.throws(() => svcB.createChannel({ name: "leak", topic: "private-chats", createdBy: "acme1", tenantId: "acme" }), /flow-rule violation.*employee-only/);
-	assert.throws(() => svcB.createChannel({ name: "stats", topic: "usage-totals", createdBy: "acme1", tenantId: "acme" }), /flow-rule violation.*owner-aggregate/);
+	assert.throws(
+		() =>
+			svcB.createChannel({
+				name: "leak",
+				topic: "private-chats",
+				createdBy: "acme1",
+				tenantId: "acme",
+			}),
+		/flow-rule violation.*employee-only/,
+	);
+	assert.throws(
+		() =>
+			svcB.createChannel({
+				name: "stats",
+				topic: "usage-totals",
+				createdBy: "acme1",
+				tenantId: "acme",
+			}),
+		/flow-rule violation.*owner-aggregate/,
+	);
 	// shared-work channel sends are allowed (default topic)
-	const c3 = svcB.createChannel({ name: "work", members: ["acme1", "acme2"], createdBy: "acme1", tenantId: "acme" });
-	const chMsg = svcB.send({ sender: "acme1", channelId: c3.id, body: "ship it", ts: now, nonce: "n-work", signature: signEnvelope(acme1.privateKeyPem, { sender: "acme1", to: "", channelId: c3.id, ts: now, nonce: "n-work", body: "ship it" }) });
+	const c3 = svcB.createChannel({
+		name: "work",
+		members: ["acme1", "acme2"],
+		createdBy: "acme1",
+		tenantId: "acme",
+	});
+	const chMsg = svcB.send({
+		sender: "acme1",
+		channelId: c3.id,
+		body: "ship it",
+		ts: now,
+		nonce: "n-work",
+		signature: signEnvelope(acme1.privateKeyPem, {
+			sender: "acme1",
+			to: "",
+			channelId: c3.id,
+			ts: now,
+			nonce: "n-work",
+			body: "ship it",
+		}),
+	});
 	assert.equal(chMsg.topic, "shared-work");
 	// a non-channel-safe topic forced onto a channel is rejected at send + audited
 	storeB.putChannel({ ...storeB.getChannel(c3.id), topic: "usage-totals" });
-	assert.throws(() => svcB.send({ sender: "acme1", channelId: c3.id, body: "totals", ts: now, nonce: "n-tot", signature: signEnvelope(acme1.privateKeyPem, { sender: "acme1", to: "", channelId: c3.id, ts: now, nonce: "n-tot", body: "totals" }) }), /flow-rule violation/);
-	assert.ok(storeB.listAudit?.().some?.(a => a.action === "message.rejected") ?? true, "visible rejection is audited");
+	assert.throws(
+		() =>
+			svcB.send({
+				sender: "acme1",
+				channelId: c3.id,
+				body: "totals",
+				ts: now,
+				nonce: "n-tot",
+				signature: signEnvelope(acme1.privateKeyPem, {
+					sender: "acme1",
+					to: "",
+					channelId: c3.id,
+					ts: now,
+					nonce: "n-tot",
+					body: "totals",
+				}),
+			}),
+		/flow-rule violation/,
+	);
+	assert.ok(
+		storeB.listAudit?.().some?.((a) => a.action === "message.rejected") ?? true,
+		"visible rejection is audited",
+	);
 	// employee-only channels are strictly member-only (no coordinator observation)
-	storeB.putChannel({ id: "private-room", name: "private", kind: "group", topic: "private-chats", tenantId: "acme", members: ["acme1", "acme2"], createdBy: "acme1", createdAt: new Date().toISOString() });
-	assert.equal(canObserve(storeB, "acme1", storeB.getChannel("private-room")), true, "member sees own channel");
+	storeB.putChannel({
+		id: "private-room",
+		name: "private",
+		kind: "group",
+		topic: "private-chats",
+		tenantId: "acme",
+		members: ["acme1", "acme2"],
+		createdBy: "acme1",
+		createdAt: new Date().toISOString(),
+	});
+	assert.equal(
+		canObserve(storeB, "acme1", storeB.getChannel("private-room")),
+		true,
+		"member sees own channel",
+	);
 	const outsider = generateIdentity();
-	svcB.registerAgent({ id: "acme3", role: "coordinator", tenantId: "acme", coordinatorId: null, publicKeyPem: outsider.publicKeyPem });
-	svcB.registerAgent({ id: "acme4", tenantId: "acme", coordinatorId: "acme3", publicKeyPem: generateIdentity().publicKeyPem });
-	assert.equal(canObserve(storeB, "acme3", storeB.getChannel("private-room")), false, "coordinator never sees employee-only channel");
+	svcB.registerAgent({
+		id: "acme3",
+		role: "coordinator",
+		tenantId: "acme",
+		coordinatorId: null,
+		publicKeyPem: outsider.publicKeyPem,
+	});
+	svcB.registerAgent({
+		id: "acme4",
+		tenantId: "acme",
+		coordinatorId: "acme3",
+		publicKeyPem: generateIdentity().publicKeyPem,
+	});
+	assert.equal(
+		canObserve(storeB, "acme3", storeB.getChannel("private-room")),
+		false,
+		"coordinator never sees employee-only channel",
+	);
+});
+
+test("gateway tool loop: OpenAI conversion + provider-agnostic turn client", async () => {
+	const { toOpenAIMessages, toOpenAITools, parseOpenAIToolCalls, GatewayTurnClient } = await import("../src/gateway.js");
+	// Anthropic-shaped internal history -> OpenAI wire (tool_use + tool_result).
+	const msgs = toOpenAIMessages([
+		{ role: "user", content: "hi" },
+		{ role: "assistant", content: [{ type: "text", text: "thinking" }, { type: "tool_use", id: "c1", name: "echo", input: { x: 1 } }] },
+		{ role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "ok" }] },
+	]);
+	assert.equal(msgs[1].tool_calls[0].function.name, "echo");
+	assert.equal(JSON.parse(msgs[1].tool_calls[0].function.arguments).x, 1);
+	assert.equal(msgs[2].role, "tool");
+	assert.equal(msgs[2].tool_call_id, "c1");
+	// Kernel tool shape -> OpenAI function tools.
+	assert.equal(toOpenAITools([{ name: "t", input_schema: { type: "object" } }])[0].function.parameters.type, "object");
+	// OpenAI tool_calls -> normalized {id,name,input}.
+	const parsed = parseOpenAIToolCalls({ tool_calls: [{ id: "z", function: { name: "f", arguments: "{\"k\":2}" } }] });
+	assert.equal(parsed[0].input.k, 2);
+	// Turn client: tools delegate to the tool host (kernel MCP), generation to
+	// the provider (litellm/openai-compatible), usage metered per turn.
+	const calls = [];
+	const provider = {
+		kind: "litellm",
+		async completeTurn() { return { text: "done", toolCalls: [], content: [], usage: { inputTokens: 1, outputTokens: 2 } }; },
+	};
+	const toolHost = {
+		async listTools() { return [{ name: "a", input_schema: {} }]; },
+		async callTool(n, a) { calls.push([n, a]); return "r"; },
+	};
+	const rec = [];
+	const client = new GatewayTurnClient({ provider, toolHost, gateway: { record: (...a) => rec.push(a) }, tenantId: "t1" });
+	assert.equal((await client.listTools())[0].name, "a");
+	await client.callTool("a", { q: 1 });
+	assert.deepEqual(calls[0], ["a", { q: 1 }]);
+	const turn = await client.completeTurn({ messages: [] });
+	assert.equal(turn.text, "done");
+	// metering happens once at the tool-loop level (agent.js), not in the client
+	assert.equal(rec.length, 0);
 });

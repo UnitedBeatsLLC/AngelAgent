@@ -49,6 +49,28 @@ Per-tenant `provider.kind`:
 
 HyperNexus gateway in front (tenancy/auth/keys/rate limits/audit) -> Node tenant API (`backend/`) -> TormentNexus kernel -> per-user full VM (Cloud Hypervisor candidate) with in-VM Postgres/pgvector memory. Secrets live only in the deployment secret store / connector `credentialsRef` vault names — never in this repo.
 
+## Production: Hetzner (unitedbeats.net)
+
+```bash
+./deploy/deploy-hetzner.sh unitedbeats.net     # HOST=hetzner DEST=/var/www/angelagent PORT=4173
+```
+
+What it does: tar-over-ssh source sync -> pm2 app `angelagent` (prod env,
+gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
+-> Nginx vhost (SSE/stream-friendly proxy, existing SAN cert) -> smoke check.
+
+- **Inference**: provider.kind `litellm` -> FreeLLM proxy (`aimm-freellm.service`
+  on 127.0.0.1:4000) which fronts BOTH channels: ChatGPT (OpenAI models,
+  `gpt-5.x`) and OpenRouter (`openrouter/*`). Switch channels per tenant with
+  `PUT /api/tenant/provider {"provider":{"kind":"litellm","model":"gpt-5.4"}}`.
+  The tool loop works with any of these (gateway tool-calls + kernel MCP
+  execution + approval gates).
+- **Sandbox**: this host has no KVM, so `ANGELAGENT_SANDBOX_DRIVER=workspace`
+  (dev cell, honestly labeled). Real per-user microVMs (Cloud Hypervisor, the
+  locked tech) need a KVM-capable host - the driver contract is identical.
+- **Host layout**: app /var/www/angelagent, data backend/data (SQLite),
+  env /etc/angelagent.env (600), FreeLLM unit /etc/systemd/system/aimm-freellm.service.
+
 ## Migration note: IronBeat -> AngelAgent rename (2026-11-30)
 
 The project was renamed `IronBeat` -> `AngelAgent` and moved to

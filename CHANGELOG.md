@@ -131,3 +131,23 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
+
+## [0.34.0] — 2026-12-02
+
+### Added
+
+- **Hetzner production deploy** (`deploy/deploy-hetzner.sh`): tar-over-ssh sync → pm2 `angelagent` → Nginx SSE-friendly vhost for unitedbeats.net (existing SAN cert), secrets minted/read on-host only. Documented in DEPLOY.md.
+- **Provider-agnostic tool loop**: `OpenAICompatibleProvider.completeTurn/streamTurn` (OpenAI function-calling) + Anthropic↔OpenAI history/tool conversion + `GatewayTurnClient` (generation via tenant provider, tools via kernel MCP). The tool loop now works on litellm/openai-compatible/local providers, not just the kernel — proven live on both ChatGPT (gpt-5.4) and OpenRouter (openrouter/fusion) channels with approval-gated real tool execution.
+- `PUT /api/tenant/provider` section route (provider was creation-only before) + test.
+
+### Fixed
+
+- Listen gate broke under process managers (pm2's fork wrapper is argv[1]); now test-entry based — server binds under any launcher.
+- Tool-loop metering double-recorded (kernel+litellm labels) and message meta hardcoded `provider:"kernel"`; now single record keyed by the actual client kind.
+
+### Tested (live, <https://unitedbeats.net>)
+
+- Website: PWA shell/manifest/sw.js/API health/gateway auth enforcement.
+- Inference: chat + SSE stream + tool loops on both channels (real tool.executed audit chain: approval_requested → approved → executed → done).
+- VM: sandbox lifecycle create/exec/snapshot/rollback/pause/resume/destroy (workspace driver; host lacks KVM - full microVMs need a KVM host).
+- App: PWA installable (manifest + SW + HTTPS), UI chat end-to-end.
