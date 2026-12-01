@@ -61,7 +61,8 @@ test("mcp client: HTTP transport speaks plain-JSON JSON-RPC", async () => {
 				};
 			else if (msg.method === "tools/list")
 				result = { tools: [{ name: "ping", inputSchema: { type: "object" } }] };
-			else if (msg.method === "tools/call") result = { content: [{ type: "text", text: "pong" }] };
+			else if (msg.method === "tools/call")
+				result = { content: [{ type: "text", text: "pong" }] };
 			res.writeHead(200, { "content-type": "application/json" });
 			res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id ?? null, result }));
 		});
@@ -95,7 +96,9 @@ test("mcp client: streamable-HTTP SSE frames resolve the matching id", async () 
 			const msg = JSON.parse(body);
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			// A decoy frame first (different id) then ours: id matching is the contract.
-			res.write(`data: ${JSON.stringify({ jsonrpc: "2.0", id: 9999, result: { tools: [] } })}\n\n`);
+			res.write(
+				`data: ${JSON.stringify({ jsonrpc: "2.0", id: 9999, result: { tools: [] } })}\n\n`,
+			);
 			res.end(
 				`data: ${JSON.stringify({
 					jsonrpc: "2.0",
@@ -121,11 +124,18 @@ test("mcp client: streamable-HTTP SSE frames resolve the matching id", async () 
 
 test("mcp probe never throws and reports honest failure", async () => {
 	// Dead command: probeMcp degrades to { ok: false, error }.
-	const dead = await probeMcp({ kind: "mcp-stdio", command: "definitely-not-a-real-mcp-server" });
+	const dead = await probeMcp({
+		kind: "mcp-stdio",
+		command: "definitely-not-a-real-mcp-server",
+	});
 	assert.equal(dead.ok, false);
 	assert.ok(dead.error);
 	// Live stub: probe reports server + tools.
-	const live = await probeMcp({ kind: "mcp-stdio", command: process.execPath, args: [stubPath] });
+	const live = await probeMcp({
+		kind: "mcp-stdio",
+		command: process.execPath,
+		args: [stubPath],
+	});
 	assert.equal(live.ok, true);
 	assert.equal(live.server, "stub-mcp");
 	assert.equal(live.toolCount, 2);
@@ -185,11 +195,19 @@ test("connector registry: mcp-stdio shape validation and normalization", async (
 	// HTTP connectors still require a URL, and the secret scan still bites.
 	assert.ok(validateConnector({ name: "web", url: "not-a-url" }).length > 0);
 	assert.ok(
-		validateConnector({ name: "web", url: "http://x.test", apiKey: "sneaky" }).some(
-			(e) => e.includes("secret field"),
-		),
+		validateConnector({
+			name: "web",
+			url: "http://x.test",
+			apiKey: "sneaky",
+		}).some((e) => e.includes("secret field")),
 	);
 	// clientForConnector picks the transport from the record shape.
-	assert.equal(clientForConnector({ kind: "mcp-stdio", command: "node" }).command, "node");
-	assert.equal(clientForConnector({ url: "http://x.test" }).url, "http://x.test");
+	assert.equal(
+		clientForConnector({ kind: "mcp-stdio", command: "node" }).command,
+		"node",
+	);
+	assert.equal(
+		clientForConnector({ url: "http://x.test" }).url,
+		"http://x.test",
+	);
 });

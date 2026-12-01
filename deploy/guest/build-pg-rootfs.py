@@ -10,6 +10,7 @@ placement for the pre-networking topology.
 
 Usage (WSL):  wsl -u root -e python3 build-pg-rootfs.py
 """
+
 import os
 import shutil
 import subprocess
@@ -21,7 +22,9 @@ import sys
 _geteuid = getattr(os, "geteuid", lambda: -1)
 _chown = getattr(os, "chown", lambda *a: None)
 
-BASE = os.environ.get("ANGELAGENT_VMTEST") or ("/home/hyper/vmtest" if _geteuid() == 0 else os.path.expanduser("~/vmtest"))
+BASE = os.environ.get("ANGELAGENT_VMTEST") or (
+    "/home/hyper/vmtest" if _geteuid() == 0 else os.path.expanduser("~/vmtest")
+)
 IMG = os.path.join(BASE, "pg-rootfs.img")
 MNT = os.path.join(BASE, "pg-mnt")
 PG_BIN = "/usr/lib/postgresql/16/bin"
@@ -90,22 +93,47 @@ def main():
         run("mkfs.ext4", "-F", IMG)
     run("mount", "-o", "loop", IMG, MNT)
     try:
-        for d in ["bin", "sbin", "etc", "tmp", "dev", "proc", "sys", "var/lib/pgdata", "usr/lib/postgresql", "mnt"]:
+        for d in [
+            "bin",
+            "sbin",
+            "etc",
+            "tmp",
+            "dev",
+            "proc",
+            "sys",
+            "var/lib/pgdata",
+            "usr/lib/postgresql",
+            "mnt",
+        ]:
             os.makedirs(os.path.join(MNT, d), exist_ok=True)
         shutil.copy2(os.path.join(BASE, "busybox"), os.path.join(MNT, "bin/busybox"))
-        shutil.copy2(os.path.join(BASE, "guest-agent"), os.path.join(MNT, "bin/guest-agent"))
+        shutil.copy2(
+            os.path.join(BASE, "guest-agent"), os.path.join(MNT, "bin/guest-agent")
+        )
         for name in os.listdir(PG_BIN):
             copy_with_libs(os.path.join(PG_BIN, name), MNT)
         if os.path.isdir(PG_SHARE):
-            shutil.copytree(PG_SHARE, os.path.join(MNT, "usr/lib/postgresql/16/share"), dirs_exist_ok=True)
+            shutil.copytree(
+                PG_SHARE,
+                os.path.join(MNT, "usr/lib/postgresql/16/share"),
+                dirs_exist_ok=True,
+            )
         # Ubuntu layout also keeps timezonesets etc. under /usr/share/postgresql
         host_share = "/usr/share/postgresql"
         if os.path.isdir(host_share):
-            shutil.copytree(host_share, os.path.join(MNT, "usr/share/postgresql"), dirs_exist_ok=True)
+            shutil.copytree(
+                host_share,
+                os.path.join(MNT, "usr/share/postgresql"),
+                dirs_exist_ok=True,
+            )
         # postgres also needs its lib dir (pkglib) next to bin
         pg_lib = "/usr/lib/postgresql/16/lib"
         if os.path.isdir(pg_lib):
-            shutil.copytree(pg_lib, os.path.join(MNT, "usr/lib/postgresql/16/lib"), dirs_exist_ok=True)
+            shutil.copytree(
+                pg_lib,
+                os.path.join(MNT, "usr/lib/postgresql/16/lib"),
+                dirs_exist_ok=True,
+            )
         with open(os.path.join(MNT, "etc/passwd"), "w") as f:
             f.write("root:x:0:0:root:/root:/bin/sh\n")
             f.write(f"pg:x:{PG_UID}:{PG_UID}:pg:/var/lib/pgdata:/bin/sh\n")

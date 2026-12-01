@@ -3,9 +3,15 @@
 // within platform guardrails and every composed prompt is auditable.
 import { PLATFORM_CORE_PROMPT } from './tenant.js';
 
-export const PROMPT_VERSION = '1.0.0';
+export const PROMPT_VERSION = '2.0.0'; // v2: baseline rewrite (docs/SYSTEM_PROMPT.md v1) + all workspace files composed
 
-const WORKSPACE_LAYER_ORDER = ['IDENTITY.md', 'SOUL.md', 'AGENTS.md', 'USER.md', 'PROACTIVE_PREFERENCES.md'];
+// Every seeded workspace file composes into the prompt (docs/SYSTEM_PROMPT.md
+// promises all of them are injected): identity/voice/ops first, then the
+// working conventions (memory, tools, heartbeat, proactive, subagents).
+const WORKSPACE_LAYER_ORDER = [
+  'IDENTITY.md', 'SOUL.md', 'AGENTS.md', 'USER.md', 'MEMORY.md',
+  'TOOLS.md', 'HEARTBEAT.md', 'PROACTIVE_PREFERENCES.md', 'SUBAGENTS_MONITORING.md',
+];
 
 export function composePrompt({ tenant, role = 'owner', sessionOverlay = '', workspaceFiles = {} }) {
   const roleCfg = tenant?.roles?.[role] || {};

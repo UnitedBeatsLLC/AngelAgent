@@ -1334,12 +1334,14 @@ async function loadConfig() {
 					const toolIn = h("input", {
 						placeholder: "tool name",
 						size: "18",
-						title: "Exact MCP tool name to invoke (see the Tools button for the live inventory)",
+						title:
+							"Exact MCP tool name to invoke (see the Tools button for the live inventory)",
 					});
 					const argsIn = h("input", {
 						placeholder: 'JSON arguments, e.g. {"a": 1}',
 						size: "30",
-						title: "Arguments object passed to the tool as MCP JSON - must be valid JSON",
+						title:
+							"Arguments object passed to the tool as MCP JSON - must be valid JSON",
 					});
 					return h(
 						"li",
@@ -1409,7 +1411,10 @@ async function loadConfig() {
 												: {};
 											const r = await api(`/api/connectors/${c.name}/call`, {
 												method: "POST",
-												body: JSON.stringify({ tool: toolIn.value.trim(), arguments: args }),
+												body: JSON.stringify({
+													tool: toolIn.value.trim(),
+													arguments: args,
+												}),
 											});
 											connOut.textContent = JSON.stringify(r.result, null, 2);
 										} catch (err) {
@@ -1478,14 +1483,17 @@ $("#connForm").onsubmit = async (e) => {
 		};
 		if (kind === "mcp-stdio") {
 			payload.command = $("#connCommand").value.trim();
-			payload.args = $("#connArgs").value
-				.split(",")
+			payload.args = $("#connArgs")
+				.value.split(",")
 				.map((s) => s.trim())
 				.filter(Boolean);
 		} else {
 			payload.url = $("#connUrl").value.trim();
 		}
-		await api("/api/connectors", { method: "POST", body: JSON.stringify(payload) });
+		await api("/api/connectors", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
 		$("#connName").value = "";
 		$("#connUrl").value = "";
 		$("#connCommand").value = "";

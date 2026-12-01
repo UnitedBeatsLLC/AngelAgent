@@ -1652,10 +1652,15 @@ test("pgvector store: guest transport runs SQL inside the VM via the agent", asy
 		exec: async (cmd) => {
 			const m = cmd.match(/echo ([A-Za-z0-9+/=]+) \| base64 -d/);
 			assert.ok(m, `command must carry a base64 payload: ${cmd}`);
-			assert.match(cmd, /2>&1$/, "errors must be captured into the agent stream");
+			assert.match(
+				cmd,
+				/2>&1$/,
+				"errors must be captured into the agent stream",
+			);
 			const sql = Buffer.from(m[1], "base64").toString("utf8");
 			seen.push(sql);
-			if (sql.startsWith("SELECT 1")) return { code: 0, stdout: "1\n", stderr: "" };
+			if (sql.startsWith("SELECT 1"))
+				return { code: 0, stdout: "1\n", stderr: "" };
 			if (sql.includes("COALESCE"))
 				return {
 					code: 0,

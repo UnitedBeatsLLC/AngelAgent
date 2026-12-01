@@ -9,100 +9,166 @@
 // the user's VM through the vsock guest agent (ANGELAGENT_PG_AGENT_PORT points
 // at the agent's TCP relay) — that is the per-VM Postgres placement from
 // docs/SPEC.md: the tenant's L2 memory physically lives in their own VM.
-import { execFile } from 'node:child_process';
-import { embedText, cosine } from './store.js';
-import { GuestAgentClient } from './guest-agent.js';
+import { execFile } from "node:child_process";
+import { embedText, cosine } from "./store.js";
+import { GuestAgentClient } from "./guest-agent.js";
 
-const quote = s => `'${String(s).replace(/'/g, "''")}'`;
+const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 export class PgVectorStore {
-  constructor({
-    psql = process.env.ANGELAGENT_PSQL || 'psql',
-    host = process.env.ANGELAGENT_PG_HOST || '127.0.0.1',
-    port = Number(process.env.ANGELAGENT_PG_PORT || 55433),
-    user = process.env.ANGELAGENT_PG_USER || 'angelagent',
-    db = process.env.ANGELAGENT_PG_DB || 'angelagent',
-    // Guest-transport knobs (ignored by the host transport):
-    agentPort = process.env.ANGELAGENT_PG_AGENT_PORT ? Number(process.env.ANGELAGENT_PG_AGENT_PORT) : null,
-    guestAgent = null, // test injection seam; defaults to a real vsock client
-    guestPsql = process.env.ANGELAGENT_PG_GUEST_PSQL || '/usr/lib/postgresql/16/bin/psql',
-    guestHost = process.env.ANGELAGENT_PG_GUEST_HOST || '/tmp', // in-guest unix socket dir
-    guestPort = Number(process.env.ANGELAGENT_PG_GUEST_PORT || 5433),
-  } = {}) {
-    this.psql = psql;
-    this.args = ['-h', host, '-p', String(port), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-At'];
-    this.transport = agentPort || guestAgent ? 'guest' : 'psql';
-    this.guestAgent = guestAgent || (agentPort ? new GuestAgentClient({ port: agentPort }) : null);
-    this.guestPsql = guestPsql;
-    this.guestPsqlArgs = ['-h', guestHost, '-p', String(guestPort), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-tA'];
-  }
+	constructor({
+		psql = process.env.ANGELAGENT_PSQL || "psql",
+		host = process.env.ANGELAGENT_PG_HOST || "127.0.0.1",
+		port = Number(process.env.ANGELAGENT_PG_PORT || 55433),
+		user = process.env.ANGELAGENT_PG_USER || "angelagent",
+		db = process.env.ANGELAGENT_PG_DB || "angelagent",
+		// Guest-transport knobs (ignored by the host transport):
+		agentPort = process.env.ANGELAGENT_PG_AGENT_PORT
+			? Number(process.env.ANGELAGENT_PG_AGENT_PORT)
+			: null,
+		guestAgent = null, // test injection seam; defaults to a real vsock client
+		guestPsql = process.env.ANGELAGENT_PG_GUEST_PSQL ||
+			"/usr/lib/postgresql/16/bin/psql",
+		guestHost = process.env.ANGELAGENT_PG_GUEST_HOST || "/tmp", // in-guest unix socket dir
+		guestPort = Number(process.env.ANGELAGENT_PG_GUEST_PORT || 5433),
+	} = {}) {
+		this.psql = psql;
+		this.args = [
+			"-h",
+			host,
+			"-p",
+			String(port),
+			"-U",
+			user,
+			"-d",
+			db,
+			"-v",
+			"ON_ERROR_STOP=1",
+			"-At",
+		];
+		this.transport = agentPort || guestAgent ? "guest" : "psql";
+		this.guestAgent =
+			guestAgent ||
+			(agentPort ? new GuestAgentClient({ port: agentPort }) : null);
+		this.guestPsql = guestPsql;
+		this.guestPsqlArgs = [
+			"-h",
+			guestHost,
+			"-p",
+			String(guestPort),
+			"-U",
+			user,
+			"-d",
+			db,
+			"-v",
+			"ON_ERROR_STOP=1",
+			"-tA",
+		];
+	}
 
-  run(sql) {
-    if (this.transport === 'guest') return this.runInGuest(sql);
-    return new Promise((resolve, reject) => {
-      // A .mjs psql path runs through node (used by tests with a stub psql).
-      const [cmd, prefix] = this.psql.endsWith('.mjs') ? [process.execPath, [this.psql]] : [this.psql, []];
-      execFile(cmd, [...prefix, ...this.args, '-c', sql], { timeout: 15000, windowsHide: true, maxBuffer: 4_000_000 }, (err, stdout, stderr) => {
-        if (err) return reject(new Error(`psql failed: ${String(stderr || err.message).slice(0, 300)}`));
-        resolve(String(stdout).trim());
-      });
-    });
-  }
+	run(sql) {
+		if (this.transport === "guest") return this.runInGuest(sql);
+		return new Promise((resolve, reject) => {
+			// A .mjs psql path runs through node (used by tests with a stub psql).
+			const [cmd, prefix] = this.psql.endsWith(".mjs")
+				? [process.execPath, [this.psql]]
+				: [this.psql, []];
+			execFile(
+				cmd,
+				[...prefix, ...this.args, "-c", sql],
+				{ timeout: 15000, windowsHide: true, maxBuffer: 4_000_000 },
+				(err, stdout, stderr) => {
+					if (err)
+						return reject(
+							new Error(
+								`psql failed: ${String(stderr || err.message).slice(0, 300)}`,
+							),
+						);
+					resolve(String(stdout).trim());
+				},
+			);
+		});
+	}
 
-  // runInGuest: ship SQL into the VM as base64 and pipe it through psql there.
-  // base64 (busybox has it) sidesteps shell quoting entirely — the guest agent
-  // executes the line through a shell, so an inline SQL literal would need
-  // double-layer escaping; the encoding removes that whole hazard class.
-  async runInGuest(sql) {
-    const b64 = Buffer.from(sql, 'utf8').toString('base64');
-    const cmd = `echo ${b64} | base64 -d | ${this.guestPsql} ${this.guestPsqlArgs.join(' ')} -f - 2>&1`;
-    const r = await this.guestAgent.exec(cmd);
-    if (r.code !== 0) throw new Error(`guest psql failed: ${String(r.stdout || '').slice(0, 300)}`);
-    return String(r.stdout).trim();
-  }
+	// runInGuest: ship SQL into the VM as base64 and pipe it through psql there.
+	// base64 (busybox has it) sidesteps shell quoting entirely — the guest agent
+	// executes the line through a shell, so an inline SQL literal would need
+	// double-layer escaping; the encoding removes that whole hazard class.
+	async runInGuest(sql) {
+		const b64 = Buffer.from(sql, "utf8").toString("base64");
+		const cmd = `echo ${b64} | base64 -d | ${this.guestPsql} ${this.guestPsqlArgs.join(" ")} -f - 2>&1`;
+		const r = await this.guestAgent.exec(cmd);
+		if (r.code !== 0)
+			throw new Error(
+				`guest psql failed: ${String(r.stdout || "").slice(0, 300)}`,
+			);
+		return String(r.stdout).trim();
+	}
 
-  async ensureSchema() {
-    await this.run(`CREATE TABLE IF NOT EXISTS angelagent_facts (
+	async ensureSchema() {
+		await this.run(`CREATE TABLE IF NOT EXISTS angelagent_facts (
       tenant_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT '*', key TEXT NOT NULL, value TEXT NOT NULL,
       embedding REAL[] NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (tenant_id, role, key))`);
-  }
+	}
 
-  async health() {
-    try { return { ok: (await this.run('SELECT 1')) === '1' }; }
-    catch (err) { return { ok: false, error: String(err?.message || err) }; }
-  }
+	async health() {
+		try {
+			return { ok: (await this.run("SELECT 1")) === "1" };
+		} catch (err) {
+			return { ok: false, error: String(err?.message || err) };
+		}
+	}
 
-  async indexFact({ tenantId, role = '*', key, value }) {
-    const text = `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`;
-    const emb = embedText(text);
-    const arr = `ARRAY[${emb.join(',')}]::real[]`;
-    await this.run(`INSERT INTO angelagent_facts (tenant_id, role, key, value, embedding, updated_at)
-      VALUES (${quote(tenantId)}, ${quote(role)}, ${quote(key)}, ${quote(typeof value === 'string' ? value : JSON.stringify(value))}, ${arr}, now())
+	async indexFact({ tenantId, role = "*", key, value }) {
+		const text = `${key} ${typeof value === "string" ? value : JSON.stringify(value)}`;
+		const emb = embedText(text);
+		const arr = `ARRAY[${emb.join(",")}]::real[]`;
+		await this.run(`INSERT INTO angelagent_facts (tenant_id, role, key, value, embedding, updated_at)
+      VALUES (${quote(tenantId)}, ${quote(role)}, ${quote(key)}, ${quote(typeof value === "string" ? value : JSON.stringify(value))}, ${arr}, now())
       ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
-  }
+	}
 
-  // Hybrid search, same scoring contract as Store.searchFacts.
-  async search(tenantId, query, role = '*', limit = 10) {
-    const rowsJson = await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
+	// Hybrid search, same scoring contract as Store.searchFacts.
+	async search(tenantId, query, role = "*", limit = 10) {
+		const rowsJson =
+			await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
       SELECT tenant_id, role, key, value, embedding FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)}) t`);
-    // Guarded parse: a truncated/garbled response (host psql or guest agent)
-    // must surface as a descriptive error, not a raw SyntaxError.
-    let rows;
-    try { rows = JSON.parse(rowsJson || '[]'); }
-    catch (err) { throw new Error(`fact rows were not valid JSON (${String(err.message)}): ${String(rowsJson).slice(0, 120)}`); }
-    const q = embedText(query);
-    const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
-    return rows
-      .filter(f => f.role === role || f.role === '*' || role === '*')
-      .map(f => {
-        const text = `${f.key} ${f.value}`.toLowerCase();
-        const keyword = [...terms].filter(t => text.includes(t)).length / Math.max(1, terms.size);
-        const vector = cosine(q, f.embedding || []);
-        return { tenantId: f.tenant_id, role: f.role, key: f.key, value: f.value, score: Number((0.5 * keyword + 0.5 * Math.max(0, vector)).toFixed(4)) };
-      })
-      .filter(f => f.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
-  }
+		// Guarded parse: a truncated/garbled response (host psql or guest agent)
+		// must surface as a descriptive error, not a raw SyntaxError.
+		let rows;
+		try {
+			rows = JSON.parse(rowsJson || "[]");
+		} catch (err) {
+			throw new Error(
+				`fact rows were not valid JSON (${String(err.message)}): ${String(rowsJson).slice(0, 120)}`,
+			);
+		}
+		const q = embedText(query);
+		const terms = new Set(
+			String(query)
+				.toLowerCase()
+				.split(/[^a-z0-9]+/)
+				.filter(Boolean),
+		);
+		return rows
+			.filter((f) => f.role === role || f.role === "*" || role === "*")
+			.map((f) => {
+				const text = `${f.key} ${f.value}`.toLowerCase();
+				const keyword =
+					[...terms].filter((t) => text.includes(t)).length /
+					Math.max(1, terms.size);
+				const vector = cosine(q, f.embedding || []);
+				return {
+					tenantId: f.tenant_id,
+					role: f.role,
+					key: f.key,
+					value: f.value,
+					score: Number((0.5 * keyword + 0.5 * Math.max(0, vector)).toFixed(4)),
+				};
+			})
+			.filter((f) => f.score > 0)
+			.sort((a, b) => b.score - a.score)
+			.slice(0, limit);
+	}
 }

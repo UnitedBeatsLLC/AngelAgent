@@ -24,6 +24,13 @@
 - [x] Ops layer: system tray, start-all/stop-all orchestrators, deploy/README.md (v0.27.0)
 - [x] Per-VM Postgres placement: pg-rootfs boots, SQL + L2 vector memory run inside the user's VM via the vsock agent (`postgres-in-vm`) (v0.28.0)
 - [ ] Per-tenant routing of in-VM Postgres (map each tenant's memory to its sandbox session's guestPort) + pgvector `vector(384)` in the guest
+- [ ] From the Muse-prompt analysis (docs/MUSE_INTERNALS.md §2) — prompt-adoption follow-through:
+  - [ ] Context envelope: prepend `[Day YYYY-MM-DD HH:MM:SS TZ]` time tags on inbound turns (trust chain for "now")
+  - [ ] Memory provenance: source/supersede chain on facts + a `memory_explain`-style endpoint
+  - [ ] Background result delivery into later turns (subagent/scheduled results arrive as context, never polled) + restart-recovery contract
+  - [ ] Per-channel discretion policy for the messaging layer (DISCRETION.md analog per channel)
+  - [ ] Staff/people profile files with a cut-down injected index (two-tier relationship memory)
+  - [ ] "Download composed prompt" affordance in the System panel (transparency contract; `/api/prompt` already serves it)
 - [x] P0: tenant config model + model-gateway interface (built since v0.2.0: `tenant.js`, `gateway.js` — see docs/ai/planning/SUBAGENT_PLAN.md §0)
 - [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + litellm
 - [x] P1: session/side-chat core, scheduled tasks, heartbeat (v0.2.0 / v0.8.0)

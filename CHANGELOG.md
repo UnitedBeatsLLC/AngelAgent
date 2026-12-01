@@ -92,3 +92,16 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 ### Fixed
 
 - **PWA staleness bug**: the service worker served the shell cache-first, freezing clients on old `app.js` with no update path — now network-first with cache fallback and old-cache purge (found live when a UI change never appeared).
+
+## [0.31.0] — 2026-12-01
+
+### Added
+
+- **`docs/MUSE_INTERNALS.md`**: deep analysis of Muse's published system prompt — 16 inferred internal mechanisms (push-based result bus, disclosed compaction, deferred tool namespaces, memory provenance, per-chat discretion files, worker etiquette, approval scope semantics, time-tag envelope, background self-improvement, delivery-verified promises, injection fencing + non-delegation security, in-place deliverables) mapped to AngelAgent with adoption actions.
+- **`docs/SYSTEM_PROMPT.md`**: our own system-prompt baseline v1 — original wording covering identity, principles, principal/governance model, injection fence, approvals contract, memory/context discipline, delegation + agent-to-agent etiquette, scheduled-work discipline, writing style, security, safety hard stops, runtime-file conventions.
+
+### Changed
+
+- `PLATFORM_CORE_PROMPT` rewritten as the invariant governance layer distilled from the baseline (principals, approval scope, fencing, discipline, delegation, security, safety).
+- Workspace seed files enriched into compact operating contracts (AGENTS/SOUL/USER/MEMORY/TOOLS/HEARTBEAT/PROACTIVE/SUBAGENTS conventions).
+- **All 9 workspace files now compose into the system prompt** (was 5 — the baseline promised injection of every runtime file); `PROMPT_VERSION` 2.0.0.

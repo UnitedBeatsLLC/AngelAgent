@@ -208,23 +208,37 @@ const server = createServer(async (req, res) => {
 				// invariants (fail closed on BOTH layers).
 				const roleErrors = [];
 				if (!next || typeof next !== "object" || Array.isArray(next))
-					roleErrors.push("tenant.roles must be an object of role -> {persona, tools}");
+					roleErrors.push(
+						"tenant.roles must be an object of role -> {persona, tools}",
+					);
 				else
 					for (const [name, r] of Object.entries(next)) {
-						if (!r || typeof r !== "object") roleErrors.push(`role ${name} must be an object`);
+						if (!r || typeof r !== "object")
+							roleErrors.push(`role ${name} must be an object`);
 						else {
 							if (typeof r.persona !== "string" || !r.persona.trim())
-								roleErrors.push(`role ${name}: persona must be a non-empty string`);
-							if (!Array.isArray(r.tools) || r.tools.some((x) => typeof x !== "string"))
-								roleErrors.push(`role ${name}: tools must be an array of strings`);
+								roleErrors.push(
+									`role ${name}: persona must be a non-empty string`,
+								);
+							if (
+								!Array.isArray(r.tools) ||
+								r.tools.some((x) => typeof x !== "string")
+							)
+								roleErrors.push(
+									`role ${name}: tools must be an array of strings`,
+								);
 						}
 					}
 				if (roleErrors.length)
-					return json(res, 400, { error: roleErrors.join("; "), errors: roleErrors });
+					return json(res, 400, {
+						error: roleErrors.join("; "),
+						errors: roleErrors,
+					});
 			}
 			const merged = { ...t, [section]: next };
 			const errs = validateTenant(merged);
-			if (errs.length) return json(res, 400, { error: errs.join("; "), errors: errs });
+			if (errs.length)
+				return json(res, 400, { error: errs.join("; "), errors: errs });
 			const updated = store.putTenant(merged);
 			store.audit(t.id, b.by || "owner", `tenant.${section}.updated`, {
 				section,
@@ -938,15 +952,13 @@ const server = createServer(async (req, res) => {
 			return json(
 				res,
 				200,
-				store
-					.listCheckpoints(s.id)
-					.map((c) => ({
-						id: c.id,
-						status: c.status,
-						iteration: c.iteration,
-						pending: c.pending?.toolCall?.name || null,
-						updatedAt: c.updatedAt,
-					})),
+				store.listCheckpoints(s.id).map((c) => ({
+					id: c.id,
+					status: c.status,
+					iteration: c.iteration,
+					pending: c.pending?.toolCall?.name || null,
+					updatedAt: c.updatedAt,
+				})),
 			);
 		}
 		const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
@@ -1045,16 +1057,15 @@ const server = createServer(async (req, res) => {
 			return json(
 				res,
 				200,
-					pg
-						? {
-								// Honest label: when the psql transport runs inside the user's
-								// VM (per-VM Postgres placement), say so — the dashboard and
-								// operators should know WHERE memory physically lives.
-								backend:
-									pg.transport === "guest" ? "postgres-in-vm" : "postgres",
-								...(await pg.health()),
-							}
-						: { backend: "local-store", ok: true },
+				pg
+					? {
+							// Honest label: when the psql transport runs inside the user's
+							// VM (per-VM Postgres placement), say so — the dashboard and
+							// operators should know WHERE memory physically lives.
+							backend: pg.transport === "guest" ? "postgres-in-vm" : "postgres",
+							...(await pg.health()),
+						}
+					: { backend: "local-store", ok: true },
 			);
 		}
 		if (p === "/api/memory/search" && req.method === "GET") {

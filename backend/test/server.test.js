@@ -226,14 +226,20 @@ test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", asyn
 		JSON.stringify(badBrand.body),
 	);
 	// The failed PUT must not have mutated the tenant (fail closed).
-	assert.equal((await call("/api/tenant/brand")).body.brand.displayName, "Acme Ops");
+	assert.equal(
+		(await call("/api/tenant/brand")).body.brand.displayName,
+		"Acme Ops",
+	);
 	// Persona round-trip + non-empty-string gate.
 	const putPersona = await call("/api/tenant/persona", {
 		method: "PUT",
 		body: JSON.stringify({ persona: "You are the Acme operations assistant." }),
 	});
 	assert.equal(putPersona.status, 200);
-	assert.match((await call("/api/tenant/persona")).body.persona, /Acme operations/);
+	assert.match(
+		(await call("/api/tenant/persona")).body.persona,
+		/Acme operations/,
+	);
 	const badPersona = await call("/api/tenant/persona", {
 		method: "PUT",
 		body: JSON.stringify({ persona: "  " }),
@@ -250,7 +256,10 @@ test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", asyn
 		}),
 	});
 	assert.equal(putRoles.status, 200);
-	assert.equal((await call("/api/tenant/roles")).body.roles.intake.tools[0], "memory.read");
+	assert.equal(
+		(await call("/api/tenant/roles")).body.roles.intake.tools[0],
+		"memory.read",
+	);
 	const badRoles = await call("/api/tenant/roles", {
 		method: "PUT",
 		body: JSON.stringify({
