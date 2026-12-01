@@ -24,14 +24,15 @@
 - [x] Ops layer: system tray, start-all/stop-all orchestrators, deploy/README.md (v0.27.0)
 - [x] Per-VM Postgres placement: pg-rootfs boots, SQL + L2 vector memory run inside the user's VM via the vsock agent (`postgres-in-vm`) (v0.28.0)
 - [ ] Per-tenant routing of in-VM Postgres (map each tenant's memory to its sandbox session's guestPort) + pgvector `vector(384)` in the guest
-- [ ] P0: tenant config model + model-gateway interface
-- [ ] P0: provider adapters (2: one hosted API, one local)
-- [ ] P1: session/side-chat core, scheduled tasks, heartbeat
-- [ ] P1: tool gateway with approval gates + audit log
-- [ ] P2: sandbox VM spike (isolation tech comparison)
-- [ ] P3: web frontend parity checklist vs muse.ai
-- [ ] P4: whitelabel admin (brand, domain, persona, RBAC)
-- [ ] P4: visible per-topic information-flow rules in-app (Robert-confirmed 2026-11-24; see PLAN.md P4)
-- [ ] HyperNexus harness integration: route AngelAgent tool gateway through HyperNexus harnesses/MCP gateway (submodule `HyperNexus/` @83a5582 already added; heavy — init on demand)
-- [ ] P5: phone app shells (iOS/Android)
-- [ ] P6: pilot tenant decision + deploy
+- [x] P0: tenant config model + model-gateway interface (built since v0.2.0: `tenant.js`, `gateway.js` — see docs/ai/planning/SUBAGENT_PLAN.md §0)
+- [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + litellm
+- [x] P1: session/side-chat core, scheduled tasks, heartbeat (v0.2.0 / v0.8.0)
+- [x] P1: tool gateway with approval gates + audit log (v0.5.0; audit across the API)
+- [x] P2: sandbox VM spike — done in full: real Cloud Hypervisor microVMs (v0.21.0–v0.26.0)
+- [x] P3: web frontend parity checklist vs muse.ai (docs/ai/testing/PARITY.md, v0.29.0: 23 done / 6 partial / 5 missing)
+- [x] P4: whitelabel admin (brand, persona, roles CRUD — v0.29.0; domain editing + full RBAC enforcement remain on the partial list)
+- [x] P4: visible per-topic information-flow rules in-app (Robert-confirmed 2026-11-24) — rendered in the dashboard Admin area since v0.27.0
+- [ ] Agent-initiated connector calls through approval intents (A9 follow-up: owner-driven calls exist; wire the tool loop to `mcp-client` with fail-closed classification)
+- [ ] HyperNexus harness integration: route AngelAgent tool gateway through HyperNexus harnesses/MCP gateway (A4 — blocked on the HyperNexus lane's registry adoption)
+- [ ] P5: phone app shells (iOS/Android) — gated on Robert's store accounts
+- [ ] P6: pilot tenant decision + deploy — Robert decision (hosting/first tenant)

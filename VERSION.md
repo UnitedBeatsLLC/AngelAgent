@@ -69,3 +69,5 @@
 **0.2.0** — 2026-11-24. P0/P1 build: zero-dependency Node backend (tenant service, agent runtime, model gateway with mock + OpenAI-compatible adapters, prompt stack, approval gates, L1/L2 memory, audit, sandbox contract), PWA frontend (chat/side chats/tasks/approvals, per-tenant branding), employee-private session default. Bobbi's branded-app discussion doc folded in at `docs/BRANDED_APP_DISCUSSION.md`; stack-curation summary at `docs/STACK_CURATION.md`. Tests: `npm --prefix backend test` (9).
 
 **0.1.0** — 2026-11-23. Seed: brief, architecture, plan (Robert's muse.ai-clone brief).
+
+**0.30.1** — 2026-12-01. Plan close-out: A3 marked CLOSED (satisfied by v0.27.0's flow-rules UI), TODO.md's stale P0–P4 claims corrected in-place per SUBAGENT_PLAN §0 (all built items checked with artifact pointers), and coordination status posted to the three lanes (muse.ai Bobbi, ChatGPT messaging-UX thread, Gemini lifecycle-review thread).
