@@ -429,7 +429,11 @@ const server = createServer(async (req, res) => {
       const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
       const fact = store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value });
       if (pg) await pg.indexFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }).catch(() => {});
-      return json(res, 201, fact);
+      // Embeddings are internal index data: never leave the API (contract with
+      // GET /api/memory and export). Found live in v0.27.1 when the POST
+      // response echoed the full 384-dim vector back to the client.
+      const { embedding, ...safeFact } = fact;
+      return json(res, 201, safeFact);
     }
     if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
     if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));

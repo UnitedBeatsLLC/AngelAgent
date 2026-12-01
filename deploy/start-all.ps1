@@ -37,6 +37,14 @@ if ($Backend) {
       if (-not $env:CH_SUPERVISOR_URL) { $env:CH_SUPERVISOR_URL = 'http://127.0.0.1:8090' }
       Write-Host '[backend] VM supervisor detected on :8090 - sandbox driver=cloud-hypervisor'
     }
+    # Same idea for Postgres vector memory: the dev cluster on :55433 is the
+    # documented deployment shape (v0.20.0), so enable it whenever the cluster
+    # is up and the operator hasn't chosen explicitly (ANGELAGENT_PG=off wins).
+    if (-not $env:ANGELAGENT_PG -and (Test-Port 55433)) {
+      $env:ANGELAGENT_PG = 'on'
+      if (-not $env:ANGELAGENT_PSQL) { $env:ANGELAGENT_PSQL = 'C:\Program Files\PostgreSQL\18\bin\psql.exe' }
+      Write-Host '[backend] Postgres detected on :55433 - ANGELAGENT_PG=on (vector memory)'
+    }
     $node = (Get-Command node -ErrorAction SilentlyContinue).Source
     if (-not $node) { $node = 'C:\Users\hyper\AppData\Local\node22\node.exe' }
     $p = Start-Process $node -ArgumentList 'backend\src\server.js' -WorkingDirectory $root -WindowStyle Hidden `

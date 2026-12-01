@@ -109,7 +109,10 @@ test('invalid JSON body is a 400, oversized chat text is a 413', async () => {
 test('tasks + memory round-trip', async () => {
   const task = await call('/api/tasks', { method: 'POST', body: JSON.stringify({ title: 'follow up leads', schedule: { everyMinutes: 60 } }) });
   assert.equal(task.status, 201); assert.ok(task.body.nextRunAt);
-  await call('/api/memory', { method: 'POST', body: JSON.stringify({ key: 'pilot', value: 'excel-legacy' }) });
+  const wrote = await call('/api/memory', { method: 'POST', body: JSON.stringify({ key: 'pilot', value: 'excel-legacy' }) });
+  // Embeddings are internal index data and must never leave the API
+  // (regression: the POST response echoed the 384-dim vector in v0.27.0).
+  assert.equal(wrote.body.embedding, undefined);
   const facts = await call('/api/memory');
   assert.ok(facts.body.some(f => f.key === 'pilot'));
 });

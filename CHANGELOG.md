@@ -8,6 +8,16 @@ it carries the authoritative, full-detail entry for every release (it feeds
 Format: newest first. Dates are build dates; every entry here corresponds to a
 git commit whose message carries the exact version number.
 
+## [0.27.2] — 2026-11-30
+
+### Changed
+
+- `deploy/start-all.ps1` auto-wires `ANGELAGENT_PG=on` when the Postgres dev cluster (:55433) is up — vector memory live by default (explicit `ANGELAGENT_PG=off` wins).
+
+### Fixed
+
+- `POST /api/memory` leaked the raw 384-dim embedding in its response (contract: embeddings never leave the API) — stripped + regression test.
+
 ## [0.27.1] — 2026-11-30
 
 ### Added
