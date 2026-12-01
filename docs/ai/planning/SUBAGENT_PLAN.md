@@ -101,3 +101,14 @@ blocked:                   A4 (external), A7, A8 (owner)
 ```
 
 **Two writers max** on `backend/` at once, and never A2+A3 together.
+
+---
+
+## Status annotations (2026-12-01, pi lane)
+
+- **A1 DONE** — parallel lane commit `69c35f2` (`LocalProvider`, kind `local`/`ollama`, 2 tests) merged into v0.28.0.
+- **A5 DONE** — v0.28.0 exceeded the acceptance bar: pg-rootfs boots under CH (postgres 16 + guest agent live in-guest), `pgvector.js` guest transport (`ANGELAGENT_PG_AGENT_PORT`) proven E2E (fact written through the API, physically verified in the VM), plus the boot fix (/sbin/init + /init both installed — plain-disk boots never try `/init`, see MEMORY.md sharp edges).
+- **A6 DONE** — `docs/ai/testing/PARITY.md` (34 rows, every row cites a real endpoint or is marked missing) + `docs/ai/testing/README.md` template with suite status.
+- **A3** — largely satisfied already: `GET /api/flow-rules` exists since v0.9.0 and the consolidated dashboard (v0.27.0) renders one row per rule in the Admin area. Remaining delta is only if a `/api/tenant/flow-rules` alias is desired; recommend closing A3 after A2 lands.
+- **A2 CLAIMED** — this lane is writing `server.js` + `server.test.js` now (single writer as of this annotation).
+- A4/A7/A8 remain blocked as described.

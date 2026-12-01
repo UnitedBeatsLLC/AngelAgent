@@ -582,6 +582,45 @@
         </div>
         <div class="panel">
           <h2
+            title="Whitelabel identity: how this tenant presents itself - brand, assistant persona, and role personas with tool allowlists (fail-closed admin CRUD, every change audited)"
+          >
+            Whitelabel identity
+          </h2>
+          <form id="wlBrandForm" class="row">
+            <input id="wlDisplayName" placeholder="display name" required title="Brand display name shown in the dashboard header and exports" />
+            <input id="wlColor" placeholder="#6d28d9" size="9" title="Primary brand color (hex) applied to the dashboard theme" />
+            <input id="wlLogo" placeholder="logo letter" size="3" title="One-or-two letter logo mark shown in the header badge" />
+            <button title="Save the brand (validated server-side; a brand without a display name is rejected 400)">Save brand</button>
+          </form>
+          <label
+            title="The tenant-level assistant persona - layered into the system prompt between the platform core and workspace config files"
+            >Assistant persona</label
+          >
+          <textarea
+            id="wlPersona"
+            rows="3"
+            title="What the tenant's agents are, at the tenant level (role personas below refine per role)"
+          ></textarea>
+          <div class="row">
+            <button id="wlPersonaSave" type="button" title="Save the tenant persona (must be non-empty)">Save persona</button>
+            <span id="wlStatus" class="status"></span>
+          </div>
+          <h3
+            title="Each role gets its own persona and an explicit tool allowlist - a role never sees tools outside its list"
+          >
+            Roles (persona + tool allowlist)
+          </h3>
+          <ul
+            id="wlRoles"
+            title="Role editors - tools are comma-separated names or * for all; changes validate fail-closed server-side"
+          ></ul>
+          <div class="row">
+            <button id="wlAddRole" type="button" title="Add a new role row (fill it in, then Save roles)">Add role</button>
+            <button id="wlRolesSave" type="button" title="Save all roles - rejected 400 if any role lacks a persona or has a malformed tools list">Save roles</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2
             title="Per-tenant workspace config files (AGENTS/SOUL/IDENTITY/USER/MEMORY/HEARTBEAT/TOOLS-style layers wired into the prompt stack)"
           >
             Workspace config

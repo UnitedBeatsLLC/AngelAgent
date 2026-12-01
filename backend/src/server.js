@@ -177,6 +177,59 @@ const server = createServer(async (req, res) => {
 				providerKind: provider?.kind || "mock",
 			});
 		}
+		// A2 whitelabel admin CRUD (docs/ai/planning/SUBAGENT_PLAN.md A2):
+		// brand/persona/roles are the tenant's user-facing identity. Every PUT is
+		// fail-closed: the merged tenant must pass validateTenant and the exact
+		// error list comes back on 400; roles get shape validation on top (a role
+		// is a persona string + a tool allowlist). Changes are audited like every
+		// other admin mutation (owner-visible per the flow rules).
+		const brandMatch = p.match(/^\/api\/tenant\/(brand|persona|roles)$/);
+		if (brandMatch && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, { [brandMatch[1]]: t[brandMatch[1]] });
+		}
+		if (brandMatch && req.method === "PUT") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const b = await body(req);
+			const section = brandMatch[1];
+			const next = b?.[section] !== undefined ? b[section] : b; // accept {brand:{...}} or the bare object
+			if (section === "persona") {
+				if (typeof next !== "string" || !next.trim())
+					return json(res, 400, {
+						error: "persona must be a non-empty string",
+						errors: ["tenant.persona must be a non-empty string"],
+					});
+			} else if (section === "roles") {
+				// Shape gate first so role typos never reach the store; then the
+				// whole-tenant validation below still runs for the id/brand/provider
+				// invariants (fail closed on BOTH layers).
+				const roleErrors = [];
+				if (!next || typeof next !== "object" || Array.isArray(next))
+					roleErrors.push("tenant.roles must be an object of role -> {persona, tools}");
+				else
+					for (const [name, r] of Object.entries(next)) {
+						if (!r || typeof r !== "object") roleErrors.push(`role ${name} must be an object`);
+						else {
+							if (typeof r.persona !== "string" || !r.persona.trim())
+								roleErrors.push(`role ${name}: persona must be a non-empty string`);
+							if (!Array.isArray(r.tools) || r.tools.some((x) => typeof x !== "string"))
+								roleErrors.push(`role ${name}: tools must be an array of strings`);
+						}
+					}
+				if (roleErrors.length)
+					return json(res, 400, { error: roleErrors.join("; "), errors: roleErrors });
+			}
+			const merged = { ...t, [section]: next };
+			const errs = validateTenant(merged);
+			if (errs.length) return json(res, 400, { error: errs.join("; "), errors: errs });
+			const updated = store.putTenant(merged);
+			store.audit(t.id, b.by || "owner", `tenant.${section}.updated`, {
+				section,
+			});
+			return json(res, 200, { [section]: updated[section] });
+		}
 		if (p === "/api/tenants/provision" && req.method === "POST") {
 			const b = await body(req);
 			const hierarchy = b.hierarchy || b;

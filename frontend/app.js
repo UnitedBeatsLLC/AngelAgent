@@ -1160,6 +1160,126 @@ $("#provisionBtn").onclick = async () => {
 	}
 };
 
+// ---- Admin: whitelabel identity (brand / persona / roles) -------------------
+// A2 admin CRUD: each section saves independently and reports server-side
+// validation inline (the API is fail-closed and returns the exact error list).
+function wlRoleRow(name = "", role = { persona: "", tools: [] }) {
+	const nameIn = h("input", {
+		placeholder: "role id (e.g. intake)",
+		size: "14",
+		value: name,
+		title: "Role id used in the hierarchy and tool scoping",
+	});
+	const personaIn = h("input", {
+		placeholder: "role persona",
+		size: "36",
+		value: role.persona || "",
+		title: "What this role's agents are - layered into the system prompt",
+	});
+	const toolsIn = h("input", {
+		placeholder: "tools (comma-separated, or *)",
+		size: "28",
+		value: (role.tools || []).join(", "),
+		title: "Explicit tool allowlist for this role - * grants everything",
+	});
+	return h(
+		"li",
+		{},
+		h(
+			"div",
+			{ class: "row" },
+			nameIn,
+			personaIn,
+			toolsIn,
+			h(
+				"button",
+				{
+					onclick: (e) => e.target.closest("li").remove(),
+					title: "Remove this role row (takes effect when you Save roles)",
+				},
+				"Remove",
+			),
+		),
+	);
+}
+async function loadWhitelabel() {
+	try {
+		const [brand, persona, roles] = await Promise.all([
+			api("/api/tenant/brand"),
+			api("/api/tenant/persona"),
+			api("/api/tenant/roles"),
+		]);
+		$("#wlDisplayName").value = brand.brand?.displayName || "";
+		$("#wlColor").value = brand.brand?.primaryColor || "";
+		$("#wlLogo").value = brand.brand?.logoText || "";
+		$("#wlPersona").value = persona.persona || "";
+		fill(
+			"#wlRoles",
+			Object.entries(roles.roles || {}).map(([name, role]) =>
+				wlRoleRow(name, role),
+			),
+		);
+	} catch (e) {
+		$("#wlStatus").textContent = "load failed: " + e.message;
+	}
+}
+$("#wlBrandForm").onsubmit = async (e) => {
+	e.preventDefault();
+	try {
+		await api("/api/tenant/brand", {
+			method: "PUT",
+			body: JSON.stringify({
+				brand: {
+					displayName: $("#wlDisplayName").value.trim(),
+					primaryColor: $("#wlColor").value.trim() || "#6d28d9",
+					logoText: $("#wlLogo").value.trim() || "A",
+				},
+			}),
+		});
+		$("#wlStatus").textContent = "brand saved";
+		loadTenant(); // header branding updates immediately
+	} catch (err) {
+		$("#wlStatus").textContent = "brand rejected: " + err.message;
+	}
+};
+$("#wlPersonaSave").onclick = async () => {
+	try {
+		await api("/api/tenant/persona", {
+			method: "PUT",
+			body: JSON.stringify({ persona: $("#wlPersona").value }),
+		});
+		$("#wlStatus").textContent = "persona saved";
+	} catch (err) {
+		$("#wlStatus").textContent = "persona rejected: " + err.message;
+	}
+};
+$("#wlAddRole").onclick = () => $("#wlRoles").append(wlRoleRow());
+$("#wlRolesSave").onclick = async () => {
+	const roles = {};
+	for (const li of document.querySelectorAll("#wlRoles > li")) {
+		const [nameIn, personaIn, toolsIn] = li.querySelectorAll("input");
+		const name = nameIn.value.trim();
+		if (!name) continue;
+		roles[name] = {
+			persona: personaIn.value,
+			tools: toolsIn.value
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean),
+		};
+	}
+	try {
+		await api("/api/tenant/roles", {
+			method: "PUT",
+			body: JSON.stringify({ roles }),
+		});
+		$("#wlStatus").textContent = "roles saved";
+		loadWhitelabel();
+	} catch (err) {
+		$("#wlStatus").textContent = "roles rejected: " + err.message;
+	}
+};
+
 // ---- Admin: workspace config, flow rules, manifest ---------------------------
 let wsCurrentFile = null;
 async function loadConfig() {
@@ -1418,6 +1538,7 @@ document.querySelectorAll(".nav").forEach(
 			}
 			if (view === "admin") {
 				loadSystem();
+				loadWhitelabel();
 				loadConfig();
 			}
 		}),

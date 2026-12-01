@@ -197,3 +197,67 @@ test("CORS: cross-origin dashboards (incl. file:// Origin: null) can call the AP
 		"no origin → no CORS header",
 	);
 });
+
+test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", async () => {
+	// Round-trip: PUT brand -> GET returns it.
+	const putBrand = await call("/api/tenant/brand", {
+		method: "PUT",
+		body: JSON.stringify({
+			brand: {
+				displayName: "Acme Ops",
+				primaryColor: "#123456",
+				logoText: "A",
+			},
+		}),
+	});
+	assert.equal(putBrand.status, 200);
+	assert.equal(putBrand.body.brand.displayName, "Acme Ops");
+	const gotBrand = await call("/api/tenant/brand");
+	assert.deepEqual(gotBrand.body.brand, putBrand.body.brand);
+	// Invalid: a brand without displayName must 400 with the exact
+	// validateTenant error list (acceptance bar in SUBAGENT_PLAN.md A2).
+	const badBrand = await call("/api/tenant/brand", {
+		method: "PUT",
+		body: JSON.stringify({ brand: { primaryColor: "#000" } }),
+	});
+	assert.equal(badBrand.status, 400);
+	assert.ok(
+		badBrand.body.errors.includes("tenant.brand.displayName required"),
+		JSON.stringify(badBrand.body),
+	);
+	// The failed PUT must not have mutated the tenant (fail closed).
+	assert.equal((await call("/api/tenant/brand")).body.brand.displayName, "Acme Ops");
+	// Persona round-trip + non-empty-string gate.
+	const putPersona = await call("/api/tenant/persona", {
+		method: "PUT",
+		body: JSON.stringify({ persona: "You are the Acme operations assistant." }),
+	});
+	assert.equal(putPersona.status, 200);
+	assert.match((await call("/api/tenant/persona")).body.persona, /Acme operations/);
+	const badPersona = await call("/api/tenant/persona", {
+		method: "PUT",
+		body: JSON.stringify({ persona: "  " }),
+	});
+	assert.equal(badPersona.status, 400);
+	// Roles round-trip + shape gate (persona string + tools string array).
+	const putRoles = await call("/api/tenant/roles", {
+		method: "PUT",
+		body: JSON.stringify({
+			roles: {
+				owner: { persona: "You advise the owner.", tools: ["*"] },
+				intake: { persona: "You greet leads.", tools: ["memory.read"] },
+			},
+		}),
+	});
+	assert.equal(putRoles.status, 200);
+	assert.equal((await call("/api/tenant/roles")).body.roles.intake.tools[0], "memory.read");
+	const badRoles = await call("/api/tenant/roles", {
+		method: "PUT",
+		body: JSON.stringify({
+			roles: { broken: { persona: "", tools: "memory.read" } },
+		}),
+	});
+	assert.equal(badRoles.status, 400);
+	assert.match(badRoles.body.error, /broken: persona/);
+	assert.match(badRoles.body.error, /broken: tools/);
+});

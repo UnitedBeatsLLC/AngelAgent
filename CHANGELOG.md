@@ -70,3 +70,12 @@ git commit whose message carries the exact version number.
 
 See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 (2026-11-23), including test counts and live-verification notes for each.
+
+## [0.29.0] — 2026-12-01
+
+### Added
+
+- **Whitelabel admin API** (plan A2): `GET/PUT /api/tenant/brand|persona|roles`, fail-closed via `validateTenant` (400 returns the exact error list) with role shape gating and audit on every change.
+- **Whitelabel identity panel** in the dashboard Admin area: brand form (live re-theme), tenant persona, role editors with tool allowlists.
+- `docs/ai/testing/PARITY.md` (A6): muse.ai parity table — 22 done / 6 partial / 6 missing, every row citing a real endpoint.
+- `docs/ai/testing/README.md` testing-doc template + suite status record.
