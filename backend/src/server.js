@@ -19,6 +19,7 @@ import {
 	normalizeConnector,
 	probeConnector,
 } from "./connectors.js";
+import { clientForConnector, probeMcp } from "./mcp-client.js";
 import { seedDemoTenant, validateTenant } from "./tenant.js";
 import { composePrompt } from "./prompts.js";
 import { Gateway } from "./gateway.js";
@@ -358,24 +359,82 @@ const server = createServer(async (req, res) => {
 			});
 			return json(res, 201, c);
 		}
-		const connMatch = p.match(/^\/api\/connectors\/([\w-]+)(\/test)?$/);
+		const connMatch = p.match(
+			/^\/api\/connectors\/([\w-]+)(\/(test|tools|call))?$/,
+		);
 		if (connMatch && req.method === "DELETE" && !connMatch[2]) {
 			const t = tenantOf(req);
 			return store.deleteConnector(t.id, connMatch[1])
 				? json(res, 200, { deleted: connMatch[1] })
 				: json(res, 404, { error: "connector not found" });
 		}
-		if (connMatch && req.method === "POST" && connMatch[2]) {
+		if (connMatch && connMatch[3] === "test" && req.method === "POST") {
 			const t = tenantOf(req);
 			const c = store.getConnector(t.id, connMatch[1]);
 			if (!c) return json(res, 404, { error: "connector not found" });
-			const probe = await probeConnector(c);
+			// MCP connectors get a real handshake probe (initialize + tools/list);
+			// generic 'mcp' connectors keep the plain HTTP reachability probe
+			// (backward compatible — only the explicit mcp-* kinds speak MCP here).
+			const probe =
+				c.kind === "mcp-stdio" || c.kind === "mcp-http"
+					? await probeMcp(c)
+					: await probeConnector(c);
 			const updated = store.putConnector({ ...c, lastProbe: probe });
 			store.audit(t.id, "api", "connector.probed", {
 				name: c.name,
 				ok: probe.ok,
 			});
 			return json(res, 200, updated);
+		}
+		if (connMatch && connMatch[3] === "tools" && req.method === "GET") {
+			// Live tools/list through a fresh handshake: the registry stays pure
+			// data while the tool inventory always reflects the running server.
+			const t = tenantOf(req);
+			const c = store.getConnector(t.id, connMatch[1]);
+			if (!c) return json(res, 404, { error: "connector not found" });
+			const client = clientForConnector(c);
+			try {
+				await client.connect();
+				return json(res, 200, {
+					connector: c.name,
+					tools: await client.listTools(),
+				});
+			} catch (err) {
+				return json(res, 502, { error: String(err?.message || err) });
+			} finally {
+				client.close();
+			}
+		}
+		if (connMatch && connMatch[3] === "call" && req.method === "POST") {
+			// Owner-driven tool call: the human clicking Call IS the approval.
+			// Agent-initiated calls stay behind the approval-intent machinery
+			// (this route is the owner console's direct, deliberate action).
+			const t = tenantOf(req);
+			const c = store.getConnector(t.id, connMatch[1]);
+			if (!c) return json(res, 404, { error: "connector not found" });
+			const b = await body(req);
+			if (!b.tool || typeof b.tool !== "string")
+				return json(res, 400, { error: "tool required" });
+			const client = clientForConnector(c);
+			try {
+				await client.connect();
+				const result = await client.callTool(b.tool, b.arguments || {});
+				store.audit(t.id, "api", "connector.tool_called", {
+					name: c.name,
+					tool: b.tool,
+					ok: !result?.isError,
+				});
+				return json(res, 200, { connector: c.name, tool: b.tool, result });
+			} catch (err) {
+				store.audit(t.id, "api", "connector.tool_called", {
+					name: c.name,
+					tool: b.tool,
+					ok: false,
+				});
+				return json(res, 502, { error: String(err?.message || err) });
+			} finally {
+				client.close();
+			}
 		}
 		if (p === "/api/tools") return json(res, 200, { tools: TOOL_REGISTRY });
 		// ---- secure agent messaging (docs/MESSAGING.md) ----

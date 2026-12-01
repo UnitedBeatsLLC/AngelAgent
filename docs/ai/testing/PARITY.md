@@ -22,7 +22,7 @@
 | Config files + layered system prompt | done | `GET/PUT /api/workspace/file/{path}`, `GET /api/workspace/files`, `GET /api/prompt` (platform→tenant→workspace×5→role) | Config file *versioning/history* is missing (overwrite only) |
 | Fail-closed skills/tools manifest | done | `GET /api/workspace/manifest?scope=` | Unknown scope → empty (tested) |
 | Connector registry (vault refs only) | done | `GET/POST /api/connectors`, `POST /api/connectors/{name}/test`, `DELETE /api/connectors/{name}` | Secret-shaped fields rejected 400 |
-| MCP client (external tool servers) | missing | — | Registry stores URLs; no MCP client runtime, no OAuth flows |
+| MCP client (external tool servers) | done | `backend/src/mcp-client.js` (JSON-RPC 2.0 over stdio NDJSON + streamable HTTP, initialize/tools/list/tools/call), `GET /api/connectors/{name}/tools`, `POST /api/connectors/{name}/call`, handshake probe on `POST /api/connectors/{name}/test` for `mcp-stdio`/`mcp-http` kinds (v0.30.0) | Agent-initiated connector calls still route through approval intents (follow-up); owner-driven calls are the deliberate human action |
 | MCP server (expose AngelAgent) | done | `backend/mcp-server.js` (stdio: sessions/memory/approvals/aggregates/agents) | Read-only tool set by design |
 | L1/L2 memory + hybrid vector search | done | `GET/POST /api/memory`, `GET /api/memory/search`, `GET /api/memory/backend`, embeddings never leave the API | 384-dim local embedder; pgvector `vector(384)` migration noted |
 | Per-VM Postgres memory placement | done | `PgVectorStore` guest transport (`ANGELAGENT_PG_AGENT_PORT`), reports `postgres-in-vm` (v0.28.0) | Per-tenant guestPort routing still open (TODO) |
@@ -42,8 +42,8 @@
 | Egress Sentinel (allowlist + HITL + eBPF floor) | missing | — | Planned B3 (IDEAS.md #4) |
 | Surrogate credentials (authd-style) | partial | Connector `credentialsRef` vault names only | No credential issuance/leasing runtime |
 
-## Summary counts (2026-12-01)
+## Summary counts (2026-12-01, updated after v0.30.0)
 
-- done: 22 · partial: 6 · missing: 6
-- Highest-value gaps in order: MCP client runtime, whitelabel admin CRUD (A2),
-  browser-in-VM, egress Sentinel, phone shells, memory relations.
+- done: 23 · partial: 6 · missing: 5
+- Highest-value gaps in order: browser-in-VM, egress Sentinel, whitelabel admin
+  follow-through (A3 close), phone shells, memory relations.

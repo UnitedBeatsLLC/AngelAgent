@@ -79,3 +79,16 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - **Whitelabel identity panel** in the dashboard Admin area: brand form (live re-theme), tenant persona, role editors with tool allowlists.
 - `docs/ai/testing/PARITY.md` (A6): muse.ai parity table — 22 done / 6 partial / 6 missing, every row citing a real endpoint.
 - `docs/ai/testing/README.md` testing-doc template + suite status record.
+
+## [0.30.0] — 2026-12-01
+
+### Added
+
+- **MCP client runtime** (plan A9): `backend/src/mcp-client.js` — JSON-RPC 2.0 over stdio (NDJSON) and streamable HTTP (JSON/SSE), MCP handshake, paginated `tools/list`, `tools/call`, hard timeouts, non-throwing probe.
+- `mcp-stdio` connector kind (`command`/`args`, metachar-safe), `GET /api/connectors/{name}/tools`, `POST /api/connectors/{name}/call` (owner-driven, audited), real MCP handshake probes for `mcp-*` kinds.
+- Connectors panel UI: transport selector, command/args inputs, per-connector Tools inventory + Call form.
+- `backend/test/mcp.test.js` (6 tests: stdio round-trip, HTTP JSON, SSE id-matching, probe degradation, timeout rejection, registry shape rules).
+
+### Fixed
+
+- **PWA staleness bug**: the service worker served the shell cache-first, freezing clients on old `app.js` with no update path — now network-first with cache fallback and old-cache purge (found live when a UI change never appeared).

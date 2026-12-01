@@ -8,8 +8,25 @@ const SECRET_KEY = /(api[-_]?key|token|password|passwd|secret|private[-_]?key|au
 export function validateConnector(input) {
   const errors = [];
   if (!input?.name || !/^[a-z0-9][a-z0-9-_]{1,60}$/i.test(input.name)) errors.push('name required (letters, digits, - or _)');
-  if (!input?.url) errors.push('url required');
-  else { try { new URL(input.url); } catch { errors.push('url must be a valid URL'); } }
+  // Two connector shapes: HTTP MCP servers need a URL; stdio MCP servers need
+  // a spawnable command (validated to a conservative charset — a registry entry
+  // is data, and data must never smuggle a shell-anything).
+  if (input?.kind === 'mcp-stdio') {
+    if (!input?.command || typeof input.command !== 'string' || !/^[\w./\\:-]+$/.test(input.command)) {
+      errors.push('command required for mcp-stdio connectors (plain executable path/name)');
+    }
+    if (input?.args && (!Array.isArray(input.args) || input.args.some((a) => typeof a !== 'string'))) {
+      errors.push('args must be an array of strings');
+    }
+  } else if (!input?.url) {
+    errors.push('url required');
+  } else {
+    try {
+      new URL(input.url);
+    } catch {
+      errors.push('url must be a valid URL');
+    }
+  }
   if (input?.credentialsRef && !/^[a-z0-9][a-z0-9-_:.]{1,120}$/i.test(input.credentialsRef)) errors.push('credentialsRef must be a vault reference name, not a secret');
   const scan = (obj, path = '') => {
     if (!obj || typeof obj !== 'object') return;
@@ -27,7 +44,11 @@ export function normalizeConnector(tenantId, input) {
     tenantId,
     name: input.name,
     kind: input.kind || 'mcp',
-    url: input.url,
+    url: input.url || null,
+    // stdio MCP transport: command + args are part of the registry record
+    // (spawned with a scrubbed env by McpClient — never through a shell).
+    command: input.command || null,
+    args: Array.isArray(input.args) ? input.args.map(String) : [],
     scopes: Array.isArray(input.scopes) ? input.scopes.map(String) : [],
     credentialsRef: input.credentialsRef || null,
     enabled: input.enabled !== false,

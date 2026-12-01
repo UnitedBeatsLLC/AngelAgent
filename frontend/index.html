@@ -720,12 +720,31 @@
               required
               title="Connector name (unique per tenant)"
             />
+            <select
+              id="connKind"
+              title="Transport: generic HTTP endpoint, HTTP MCP server (JSON-RPC over POST), or a stdio MCP server spawned as a local process"
+            >
+              <option value="mcp">http endpoint</option>
+              <option value="mcp-http">http MCP server</option>
+              <option value="mcp-stdio">stdio MCP server</option>
+            </select>
             <input
               id="connUrl"
               placeholder="https://connector.example"
-              required
               size="30"
-              title="Base URL the connector reaches"
+              title="Base URL the connector reaches (http kinds)"
+            />
+            <input
+              id="connCommand"
+              placeholder="command (e.g. node)"
+              size="16"
+              title="Executable for stdio MCP servers - spawned directly with a scrubbed environment, never through a shell"
+            />
+            <input
+              id="connArgs"
+              placeholder="args (comma-separated)"
+              size="22"
+              title="Arguments for the stdio server command (comma-separated)"
             />
             <input
               id="connRef"
@@ -733,7 +752,7 @@
               size="22"
               title="Vault reference name only - raw secrets (api keys, tokens, cookies) are rejected with 400"
             />
-            <button title="Register the connector">Add connector</button>
+            <button title="Register the connector (shape validated server-side: stdio needs a command, http kinds need a URL)">Add connector</button>
           </form>
           <ul
             id="connectors"

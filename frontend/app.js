@@ -1326,12 +1326,26 @@ async function loadConfig() {
 	fill(
 		"#connectors",
 		conns.length
-			? conns.map((c) =>
-					h(
+			? conns.map((c) => {
+					const connOut = h("pre", {
+						class: "out",
+						title: "Tool inventory and call results appear here",
+					});
+					const toolIn = h("input", {
+						placeholder: "tool name",
+						size: "18",
+						title: "Exact MCP tool name to invoke (see the Tools button for the live inventory)",
+					});
+					const argsIn = h("input", {
+						placeholder: 'JSON arguments, e.g. {"a": 1}',
+						size: "30",
+						title: "Arguments object passed to the tool as MCP JSON - must be valid JSON",
+					});
+					return h(
 						"li",
 						{},
 						h("strong", {}, c.name),
-						` ${c.url} ${c.credentialsRef ? "[" + c.credentialsRef + "]" : ""} ${c.lastProbe ? "probe ok=" + c.lastProbe.ok : ""} `,
+						` ${c.url || c.command || ""} ${c.credentialsRef ? "[" + c.credentialsRef + "]" : ""} ${c.lastProbe ? "probe ok=" + c.lastProbe.ok : ""} `,
 						h(
 							"button",
 							{
@@ -1342,9 +1356,31 @@ async function loadConfig() {
 									});
 									loadConfig();
 								},
-								title: "Probe the connector endpoint and record the result",
+								title:
+									"Probe the connector: HTTP reachability for generic connectors, a full MCP handshake (initialize + tools/list) for mcp-stdio/mcp-http kinds",
 							},
 							"Test",
+						),
+						h(
+							"button",
+							{
+								onclick: async () => {
+									try {
+										const r = await api(`/api/connectors/${c.name}/tools`);
+										connOut.textContent = r.tools
+											.map(
+												(t) =>
+													`${t.name}: ${t.description || "(no description)"}`,
+											)
+											.join("\n");
+									} catch (err) {
+										connOut.textContent = "tools unavailable: " + err.message;
+									}
+								},
+								title:
+									"Live MCP tools/list through a fresh handshake with the external server",
+							},
+							"Tools",
 						),
 						confirmButton(
 							"Delete",
@@ -1358,8 +1394,37 @@ async function loadConfig() {
 								dangerLabel: "Yes, delete",
 							},
 						),
-					),
-				)
+						h(
+							"div",
+							{ class: "row" },
+							toolIn,
+							argsIn,
+							h(
+								"button",
+								{
+									onclick: async () => {
+										try {
+											const args = argsIn.value.trim()
+												? JSON.parse(argsIn.value)
+												: {};
+											const r = await api(`/api/connectors/${c.name}/call`, {
+												method: "POST",
+												body: JSON.stringify({ tool: toolIn.value.trim(), arguments: args }),
+											});
+											connOut.textContent = JSON.stringify(r.result, null, 2);
+										} catch (err) {
+											connOut.textContent = "call failed: " + err.message;
+										}
+									},
+									title:
+										"Call the tool on the external MCP server (owner-driven: clicking Call is the deliberate human action; agent-initiated calls route through approvals)",
+								},
+								"Call",
+							),
+						),
+						connOut,
+					);
+				})
 			: [h("li", {}, "No connectors.")],
 	);
 }
@@ -1403,16 +1468,28 @@ $("#wsSave").onclick = async () => {
 $("#connForm").onsubmit = async (e) => {
 	e.preventDefault();
 	try {
-		await api("/api/connectors", {
-			method: "POST",
-			body: JSON.stringify({
-				name: $("#connName").value,
-				url: $("#connUrl").value,
-				credentialsRef: $("#connRef").value || undefined,
-			}),
-		});
+		const kind = $("#connKind").value;
+		// Payload shape follows the transport: stdio MCP servers carry a command
+		// + args (spawned directly, scrubbed env); http kinds carry a URL.
+		const payload = {
+			name: $("#connName").value,
+			kind,
+			credentialsRef: $("#connRef").value || undefined,
+		};
+		if (kind === "mcp-stdio") {
+			payload.command = $("#connCommand").value.trim();
+			payload.args = $("#connArgs").value
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+		} else {
+			payload.url = $("#connUrl").value.trim();
+		}
+		await api("/api/connectors", { method: "POST", body: JSON.stringify(payload) });
 		$("#connName").value = "";
 		$("#connUrl").value = "";
+		$("#connCommand").value = "";
+		$("#connArgs").value = "";
 		$("#connRef").value = "";
 		loadConfig();
 	} catch (err) {
