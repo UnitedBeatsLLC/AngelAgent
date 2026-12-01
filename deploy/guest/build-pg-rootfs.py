@@ -15,7 +15,13 @@ import shutil
 import subprocess
 import sys
 
-BASE = os.environ.get("ANGELAGENT_VMTEST") or ("/home/hyper/vmtest" if os.geteuid() == 0 else os.path.expanduser("~/vmtest"))
+# POSIX-only APIs (this script runs as root inside WSL/Linux). getattr keeps
+# Windows-side type checkers from flagging os.geteuid/os.chown as missing while
+# preserving the exact Linux behavior.
+_geteuid = getattr(os, "geteuid", lambda: -1)
+_chown = getattr(os, "chown", lambda *a: None)
+
+BASE = os.environ.get("ANGELAGENT_VMTEST") or ("/home/hyper/vmtest" if _geteuid() == 0 else os.path.expanduser("~/vmtest"))
 IMG = os.path.join(BASE, "pg-rootfs.img")
 MNT = os.path.join(BASE, "pg-mnt")
 PG_BIN = "/usr/lib/postgresql/16/bin"
@@ -62,17 +68,23 @@ def copy_with_libs(binary, dest_root):
             libs.append(line.strip().split(" ")[0])
     for path in [binary, *libs]:
         dest = dest_root + path
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        try:
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+        except OSError as e:
+            sys.exit(f"cannot stage {dest}: {e}")
         if not os.path.exists(dest):
             shutil.copy2(path, dest)
     return libs
 
 
 def main():
-    if os.geteuid() != 0:
+    if _geteuid() != 0:
         sys.exit("must run as root inside WSL (loop mount + library staging)")
-    os.makedirs(BASE, exist_ok=True)
-    os.makedirs(MNT, exist_ok=True)
+    try:
+        os.makedirs(BASE, exist_ok=True)
+        os.makedirs(MNT, exist_ok=True)
+    except OSError as e:
+        sys.exit(f"cannot create work dirs under {BASE}: {e}")
     if not os.path.exists(IMG):
         run("dd", "if=/dev/zero", f"of={IMG}", "bs=1M", "count=1024")
         run("mkfs.ext4", "-F", IMG)
@@ -103,14 +115,23 @@ def main():
         with open(os.path.join(MNT, "init"), "w") as f:
             f.write(INIT)
         os.chmod(os.path.join(MNT, "init"), 0o755)
-        os.chown(os.path.join(MNT, "var/lib/pgdata"), PG_UID, PG_UID)
+        # BOOT GOTCHA (proven live 2026-12-01): on a plain-disk boot (no
+        # initramfs) this kernel's init search starts at /sbin/init and never
+        # tries /init — and busybox --install creates /bin/init, so the kernel
+        # falls into busybox init's default askfirst console instead of our
+        # script. Installing the same script at /sbin/init makes both boot
+        # styles (initrd /init and disk /sbin/init) run the real init.
+        with open(os.path.join(MNT, "sbin", "init"), "w") as f:
+            f.write(INIT)
+        os.chmod(os.path.join(MNT, "sbin", "init"), 0o755)
+        _chown(os.path.join(MNT, "var/lib/pgdata"), PG_UID, PG_UID)
         os.chmod(os.path.join(MNT, "tmp"), 0o1777)
         print("rootfs populated:", IMG)
     finally:
         run("umount", MNT)
         # The hypervisor runs as the WSL user, not root: hand the image over.
         uid = int(os.environ.get("SUDO_UID") or 1000)
-        os.chown(IMG, uid, uid)
+        _chown(IMG, uid, uid)
 
 
 if __name__ == "__main__":

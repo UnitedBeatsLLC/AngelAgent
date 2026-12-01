@@ -1,35 +1,41 @@
 // AngelAgent backend HTTP server (zero-dependency, Node >= 22).
 // Serves the PWA frontend and the REST API. Data file: ANGELAGENT_DB (default backend/data/angelagent.json).
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Store } from './store.js';
-import { SqliteStore } from './sqlite-store.js';
-import { WorkspaceConfig, visibleForScope } from './workspace.js';
-import { DEFAULT_FLOW_RULES } from './tenant.js';
-import { authStatus, requireGatewayAuth, rateLimited } from './auth.js';
-import { MessagingService, generateIdentity } from './messaging.js';
-import { PushService } from './push.js';
-import { validateHierarchy, provisionHierarchy } from './provision.js';
-import { PgVectorStore } from './pgvector.js';
-import { validateConnector, normalizeConnector, probeConnector } from './connectors.js';
-import { seedDemoTenant, validateTenant } from './tenant.js';
-import { composePrompt } from './prompts.js';
-import { Gateway } from './gateway.js';
-import { AgentRuntime } from './agent.js';
-import { SandboxManager } from './sandbox.js';
-import { KernelClient } from './kernel.js';
-import { VERSION } from './version.js';
-import { TOOL_REGISTRY } from './tools.js';
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Store } from "./store.js";
+import { SqliteStore } from "./sqlite-store.js";
+import { WorkspaceConfig, visibleForScope } from "./workspace.js";
+import { DEFAULT_FLOW_RULES } from "./tenant.js";
+import { authStatus, requireGatewayAuth, rateLimited } from "./auth.js";
+import { MessagingService, generateIdentity } from "./messaging.js";
+import { PushService } from "./push.js";
+import { validateHierarchy, provisionHierarchy } from "./provision.js";
+import { PgVectorStore } from "./pgvector.js";
+import {
+	validateConnector,
+	normalizeConnector,
+	probeConnector,
+} from "./connectors.js";
+import { seedDemoTenant, validateTenant } from "./tenant.js";
+import { composePrompt } from "./prompts.js";
+import { Gateway } from "./gateway.js";
+import { AgentRuntime } from "./agent.js";
+import { SandboxManager } from "./sandbox.js";
+import { KernelClient } from "./kernel.js";
+import { VERSION } from "./version.js";
+import { TOOL_REGISTRY } from "./tools.js";
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url)); // AngelAgent/
-const FRONTEND = join(ROOT, 'frontend');
-const DB_PATH = process.env.ANGELAGENT_DB || join(ROOT, 'backend', 'data', 'angelagent.json');
-const store = process.env.ANGELAGENT_STORE === 'sqlite'
-  ? new SqliteStore(DB_PATH.replace(/\.json$/, '') + '.sqlite')
-  : new Store(DB_PATH);
+const ROOT = fileURLToPath(new URL("../..", import.meta.url)); // AngelAgent/
+const FRONTEND = join(ROOT, "frontend");
+const DB_PATH =
+	process.env.ANGELAGENT_DB || join(ROOT, "backend", "data", "angelagent.json");
+const store =
+	process.env.ANGELAGENT_STORE === "sqlite"
+		? new SqliteStore(DB_PATH.replace(/\.json$/, "") + ".sqlite")
+		: new Store(DB_PATH);
 const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
@@ -39,477 +45,1121 @@ const messaging = new MessagingService(store);
 const push = new PushService(store);
 runtime.push = push;
 // Postgres vector memory (opt-in): ANGELAGENT_PG=on (psql CLI transport).
-const pg = process.env.ANGELAGENT_PG === 'on' ? new PgVectorStore() : null;
-if (pg) pg.ensureSchema().catch(err => console.error('pg schema init failed:', err.message));
+const pg = process.env.ANGELAGENT_PG === "on" ? new PgVectorStore() : null;
+if (pg)
+	pg.ensureSchema().catch((err) =>
+		console.error("pg schema init failed:", err.message),
+	);
 seedDemoTenant(store);
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const SECURITY_HEADERS = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' };
-const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify(obj)); };
-const MAX_BODY = 1_000_000; // 1 MB request cap: chat payloads never need more
-const body = async req => {
-  let s = '';
-  for await (const c of req) { s += c; if (s.length > MAX_BODY) { const e = new Error('request body too large'); e.status = 413; throw e; } }
-  if (!s) return {};
-  try { return JSON.parse(s); } catch { const e = new Error('invalid JSON body'); e.status = 400; throw e; }
+const MIME = {
+	".html": "text/html",
+	".js": "text/javascript",
+	".css": "text/css",
+	".json": "application/json",
+	".webmanifest": "application/manifest+json",
+	".svg": "image/svg+xml",
+	".png": "image/png",
 };
-const tenantOf = req => store.getTenant(new URL(req.url, 'http://x').searchParams.get('tenant') || 'demo');
+const SECURITY_HEADERS = {
+	"x-content-type-options": "nosniff",
+	"referrer-policy": "no-referrer",
+	"x-frame-options": "DENY",
+};
+const json = (res, code, obj) => {
+	res.writeHead(code, {
+		"content-type": "application/json",
+		...SECURITY_HEADERS,
+	});
+	res.end(JSON.stringify(obj));
+};
+const MAX_BODY = 1_000_000; // 1 MB request cap: chat payloads never need more
+const body = async (req) => {
+	let s = "";
+	for await (const c of req) {
+		s += c;
+		if (s.length > MAX_BODY) {
+			const e = new Error("request body too large");
+			e.status = 413;
+			throw e;
+		}
+	}
+	if (!s) return {};
+	try {
+		return JSON.parse(s);
+	} catch {
+		const e = new Error("invalid JSON body");
+		e.status = 400;
+		throw e;
+	}
+};
+const tenantOf = (req) =>
+	store.getTenant(
+		new URL(req.url, "http://x").searchParams.get("tenant") || "demo",
+	);
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const p = url.pathname;
-  // CORS: the UnitedCore owner dashboard (dashboard/index.html, opened from
-  // disk, Origin: null) and aicrm call this API cross-origin. Echo the
-  // caller's origin rather than `*` so credentialed callers aren't locked
-  // out later; auth remains the gateway token.
-  const origin = req.headers.origin;
-  if (origin) {
-    res.setHeader('access-control-allow-origin', origin);
-    res.setHeader('vary', 'Origin');
-    res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('access-control-allow-headers', 'content-type, authorization');
-    res.setHeader('access-control-max-age', '600');
-  }
-  if (req.method === 'OPTIONS') { res.writeHead(204, SECURITY_HEADERS); res.end(); return; }
-  try {
-    if (p === '/api/health') return json(res, 200, { ok: true, service: 'angelagent', version: VERSION });
-    if (p === '/api/auth/status') return json(res, 200, authStatus());
-    if (p.startsWith('/api/') && rateLimited(req)) return json(res, 429, { error: 'rate limit exceeded' });
-    if (p.startsWith('/api/') && !(await requireGatewayAuth(req))) return json(res, 401, { error: 'gateway authentication required' });
-    if (p === '/api/flow-rules' && req.method === 'GET') {
-      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
-      return json(res, 200, { rules: t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES, employeeVisible: true });
-    }
-    if (p === '/api/flow-rules' && req.method === 'PUT') {
-      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
-      if (!t) return json(res, 404, { error: 'tenant not found' });
-      // A topic's rule may only change after the change is shown to employees.
-      if (b.notifyEmployees !== true) return json(res, 400, { error: 'flow rule changes must be shown to employees first (notifyEmployees=true)' });
-      if (!Array.isArray(b.rules) || !b.rules.length) return json(res, 400, { error: 'rules required' });
-      const previous = t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES;
-      const updated = store.putTenant({ ...t, flowRules: b.rules });
-      store.audit(t.id, b.by || 'owner', 'flow_rules.updated', { topics: b.rules.map(r => r.topic), previousTopics: previous.map(r => r.topic), shownToEmployees: true });
-      return json(res, 200, { rules: updated.flowRules, employeeVisible: true });
-    }
-    if (p === '/api/tenant' && req.method === 'GET') {
-      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
-      const { provider, ...safe } = t; return json(res, 200, { ...safe, providerKind: provider?.kind || 'mock' });
-    }
-    if (p === '/api/tenants/provision' && req.method === 'POST') {
-      const b = await body(req);
-      const hierarchy = b.hierarchy || b;
-      const errors = validateHierarchy(hierarchy);
-      if (errors.length) return json(res, 400, { error: errors.join('; ') });
-      const { tenant, agents } = provisionHierarchy(store, messaging, hierarchy, { generateIdentities: b.generateIdentities !== false });
-      const { provider, ...safe } = tenant;
-      return json(res, 201, { tenant: { ...safe, providerKind: provider.kind }, agents, warning: 'Agent private keys are returned once; store them with each agent/layer.' });
-    }
-    if (p === '/api/tenants' && req.method === 'POST') {
-      const t = await body(req); const errs = validateTenant(t);
-      if (errs.length) return json(res, 400, { error: errs.join('; ') });
-      return json(res, 201, store.putTenant({ createdAt: new Date().toISOString(), ...t }));
-    }
-    if (p === '/api/prompt' && req.method === 'GET') {
-      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
-      let workspaceFiles = {};
-      try { workspaceFiles = workspace.promptFiles(t.id); } catch { /* config IO must not break prompts */ }
-      return json(res, 200, composePrompt({ tenant: t, role: url.searchParams.get('role') || 'owner', workspaceFiles }));
-    }
-    if (p === '/api/workspace/files' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, workspace.listFiles(t.id)); }
-    const wsFileMatch = p.match(/^\/api\/workspace\/file\/(.+)$/);
-    if (wsFileMatch && req.method === 'GET') {
-      const t = tenantOf(req);
-      try { const content = workspace.readFile(t.id, decodeURIComponent(wsFileMatch[1])); return content === null ? json(res, 404, { error: 'file not found' }) : json(res, 200, { name: decodeURIComponent(wsFileMatch[1]), content }); }
-      catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
-    }
-    if (wsFileMatch && req.method === 'PUT') {
-      const t = tenantOf(req); const b = await body(req);
-      try { return json(res, 200, workspace.writeFile(t.id, decodeURIComponent(wsFileMatch[1]), b.content || '')); }
-      catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/workspace/manifest' && req.method === 'GET') {
-      const t = tenantOf(req); const m = workspace.readManifest(t.id);
-      const scope = url.searchParams.get('scope');
-      return json(res, 200, scope ? { scope, skills: visibleForScope(m, 'skills', scope), tools: visibleForScope(m, 'tools', scope) } : m);
-    }
-    if (p === '/api/workspace/manifest' && req.method === 'PUT') {
-      const t = tenantOf(req); const b = await body(req);
-      try { return json(res, 200, workspace.writeManifest(t.id, b)); } catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/connectors' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listConnectors(t.id)); }
-    if (p === '/api/connectors' && req.method === 'POST') {
-      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
-      const errors = validateConnector(b);
-      if (errors.length) return json(res, 400, { error: errors.join('; ') });
-      const c = store.putConnector(normalizeConnector(t.id, b));
-      store.audit(t.id, 'api', 'connector.registered', { name: c.name, kind: c.kind });
-      return json(res, 201, c);
-    }
-    const connMatch = p.match(/^\/api\/connectors\/([\w-]+)(\/test)?$/);
-    if (connMatch && req.method === 'DELETE' && !connMatch[2]) {
-      const t = tenantOf(req);
-      return store.deleteConnector(t.id, connMatch[1]) ? json(res, 200, { deleted: connMatch[1] }) : json(res, 404, { error: 'connector not found' });
-    }
-    if (connMatch && req.method === 'POST' && connMatch[2]) {
-      const t = tenantOf(req); const c = store.getConnector(t.id, connMatch[1]);
-      if (!c) return json(res, 404, { error: 'connector not found' });
-      const probe = await probeConnector(c);
-      const updated = store.putConnector({ ...c, lastProbe: probe });
-      store.audit(t.id, 'api', 'connector.probed', { name: c.name, ok: probe.ok });
-      return json(res, 200, updated);
-    }
-    if (p === '/api/tools') return json(res, 200, { tools: TOOL_REGISTRY });
-    // ---- secure agent messaging (docs/MESSAGING.md) ----
-    if (p === '/api/agents/register' && req.method === 'POST') {
-      const b = await body(req);
-      try {
-        const generated = b.generateKey ? generateIdentity() : null;
-        const agent = messaging.registerAgent({ ...b, publicKeyPem: b.publicKeyPem || generated?.publicKeyPem });
-        store.audit('messaging', agent.id, 'agent.registered', { platform: agent.platform, role: agent.role });
-        // Private key is returned exactly once, only when the server generated it.
-        return json(res, 201, generated ? { agent, privateKeyPem: generated.privateKeyPem, warning: 'Store this private key with the agent; it is never kept here.' } : { agent });
-      } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/agents' && req.method === 'GET') {
-      return json(res, 200, messaging.discover({ role: url.searchParams.get('role') || undefined, platform: url.searchParams.get('platform') || undefined, capability: url.searchParams.get('capability') || undefined }));
-    }
-    const agentMatch = p.match(/^\/api\/agents\/([\w.-]+)\/heartbeat$/);
-    if (agentMatch && req.method === 'POST') {
-      const a = messaging.heartbeat(agentMatch[1]);
-      return a ? json(res, 200, a) : json(res, 404, { error: 'agent not found' });
-    }
-    if (p === '/api/channels/coordinator' && req.method === 'POST') {
-      const b = await body(req);
-      return json(res, 200, messaging.ensureCoordinatorChannel(b.coordinatorId || null));
-    }
-    if (p === '/api/channels' && req.method === 'GET') return json(res, 200, store.listChannels());
-    if (p === '/api/channels' && req.method === 'POST') {
-      const b = await body(req);
-      try { return json(res, 201, messaging.createChannel(b)); } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
-    }
-    const joinMatch = p.match(/^\/api\/channels\/([\w-]+)\/join$/);
-    if (joinMatch && req.method === 'POST') {
-      const b = await body(req);
-      try { const c = messaging.joinChannel(joinMatch[1], b.agentId); return c ? json(res, 200, c) : json(res, 404, { error: 'channel not found' }); }
-      catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
-    }
-    const histMatch = p.match(/^\/api\/channels\/([\w-]+)\/messages$/);
-    if (histMatch && req.method === 'GET') {
-      const agentId = req.headers['x-agent-id'] || url.searchParams.get('agent');
-      try { const h = messaging.channelHistory(agentId, histMatch[1]); return h ? json(res, 200, h) : json(res, 404, { error: 'channel not found' }); }
-      catch (err) { return json(res, err.status || 403, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/messages' && req.method === 'POST') {
-      const b = await body(req);
-      try {
-        const message = messaging.send(b);
-        store.audit('messaging', b.sender, 'message.sent', { messageId: message.id, channelId: message.channelId || null, to: message.to || null });
-        // HyperNexus session-bus bridge: recipients registered with a kernel
-        // transportId also get the envelope on the bus (same text, signed
-        // original stays authoritative here).
-        for (const recipientId of message.recipients) {
-          const recipient = store.getAgent(recipientId);
-          if (recipient?.transportId) {
-            try {
-              await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'angelagent-bridge', to: recipient.transportId, text: `[angelagent secure msg ${message.id} from ${message.sender}] ${message.body}` }), signal: AbortSignal.timeout(4000) });
-              store.markDelivered(message.id, 'hypernexus-bus');
-            } catch { /* bridge is best-effort; local delivery already recorded */ }
-          }
-        }
-        return json(res, 201, store.listSecureMessages().find(m => m.id === message.id));
-      } catch (err) { return json(res, err.status || 400, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/messages/inbox' && req.method === 'GET') {
-      const agentId = req.headers['x-agent-id'] || url.searchParams.get('agent');
-      if (!agentId) return json(res, 400, { error: 'agent required (x-agent-id header or ?agent=)' });
-      return json(res, 200, messaging.inbox(agentId, { observe: url.searchParams.get('observe') === 'true' }));
-    }
-    if (p === '/api/push/vapid' && req.method === 'GET') return json(res, 200, { publicKey: push.applicationServerKey() });
-    if (p === '/api/push/subscribe' && req.method === 'POST') {
-      const b = await body(req);
-      if (!b.endpoint || !b.keys?.p256dh || !b.keys?.auth) return json(res, 400, { error: 'subscription endpoint and keys required' });
-      store.addPushSub({ endpoint: b.endpoint, keys: b.keys, ua: String(req.headers['user-agent'] || '').slice(0, 120), at: new Date().toISOString() });
-      return json(res, 201, { subscribed: true, total: store.listPushSubs().length });
-    }
-    if (p === '/api/push/unsubscribe' && req.method === 'POST') {
-      const b = await body(req); store.removePushSub(b.endpoint || '');
-      return json(res, 200, { unsubscribed: true, total: store.listPushSubs().length });
-    }
-    if (p === '/api/push/test' && req.method === 'POST') {
-      const b = await body(req);
-      return json(res, 200, await push.notifyAll({ title: b.title || 'AngelAgent test', body: b.body || 'Push notifications are working.', url: '/' }));
-    }
-    if (p === '/api/push/subscriptions' && req.method === 'GET') return json(res, 200, { count: store.listPushSubs().length });
-    if (p === '/api/kernel') return json(res, 200, await kernel.health());
-    if (p === '/api/kernel/tools') {
-      try { return json(res, 200, { tools: await kernel.listTools(64) }); }
-      catch (err) { return json(res, 502, { error: String(err?.message || err), tools: [] }); }
-    }
-    if (p === '/api/sandbox') return json(res, 200, sandbox.capabilities());
-    if (p === '/api/sandbox/sessions' && req.method === 'GET') return json(res, 200, sandbox.list());
-    if (p === '/api/sandbox/sessions' && req.method === 'POST') {
-      const b = await body(req);
-      return json(res, 201, await sandbox.create(b.userId || 'demo-user'));
-    }
-    const sbMatch = p.match(/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|resume|destroy)$/);
-    if (sbMatch && req.method === 'POST') {
-      const b = await body(req);
-      try {
-        if (sbMatch[2] === 'exec') return json(res, 200, await sandbox.exec(sbMatch[1], b.cmd, b.args || []));
-        if (sbMatch[2] === 'snapshot') return json(res, 200, await sandbox.snapshot(sbMatch[1]));
-        if (sbMatch[2] === 'rollback') return json(res, 200, await sandbox.rollback(sbMatch[1], b.snapshot));
-        if (sbMatch[2] === 'pause') return json(res, 200, await sandbox.pause(sbMatch[1]));
-        if (sbMatch[2] === 'resume') return json(res, 200, await sandbox.resume(sbMatch[1]));
-        return json(res, 200, await sandbox.destroy(sbMatch[1]));
-      } catch (err) { return json(res, 400, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/sessions' && req.method === 'GET') {
-      const t = tenantOf(req); return json(res, 200, store.listSessions(t.id, url.searchParams.get('user') || 'demo-user'));
-    }
-    if (p === '/api/sessions' && req.method === 'POST') {
-      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
-      if (!t) return json(res, 404, { error: 'tenant not found' });
-      return json(res, 201, store.createSession({ tenantId: t.id, userId: b.userId || 'demo-user', role: b.role || 'owner', parentId: b.parentId || null, title: b.title || '' }));
-    }
-    const sessMatch = p.match(/^\/api\/sessions\/([\w-]+)$/);
-    if (sessMatch && req.method === 'GET') {
-      const s = store.getSession(sessMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      // Employee-chat privacy (Bobbi spec, BRANDED_APP_DISCUSSION.md): employee-private by
-      // default. The owner sees approvals + aggregates, never another employee's chat content.
-      const asUser = url.searchParams.get('user');
-      if (asUser && asUser !== s.userId) {
-        return json(res, 200, { session: s, messages: [], privacy: 'employee-private', note: 'Chat content is visible only to its employee; owner surface is approvals + aggregates.' });
-      }
-      return json(res, 200, { session: s, messages: store.listMessages(s.id) });
-    }
-    const streamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/stream$/);
-    if (streamMatch && req.method === 'POST') {
-      const s = store.getSession(streamMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      if (!b.text) return json(res, 400, { error: 'text required' });
-      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-      const send = evt => res.write(`data: ${JSON.stringify(evt)}\n\n`);
-      try {
-        for await (const evt of runtime.chatStream({ tenant: t, session: s, userText: b.text })) send(evt);
-      } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
-      return res.end();
-    }
-    const toolsChatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/tools$/);
-    if (toolsChatMatch && req.method === 'POST') {
-      const s = store.getSession(toolsChatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      if (!b.text) return json(res, 400, { error: 'text required' });
-      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
-      return json(res, 200, await runtime.chatWithTools({ tenant: t, session: s, userText: b.text }));
-    }
-    const toolsStreamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/tools\/stream$/);
-    if (toolsStreamMatch && req.method === 'POST') {
-      const s = store.getSession(toolsStreamMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      if (!b.text) return json(res, 400, { error: 'text required' });
-      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-      const send = evt => res.write(`data: ${JSON.stringify(evt)}\n\n`);
-      try {
-        for await (const evt of runtime.chatWithToolsStream({ tenant: t, session: s, userText: b.text })) send(evt);
-      } catch (err) { send({ type: 'error', error: String(err?.message || err) }); }
-      return res.end();
-    }
-    // Spaces (SPEC reference architecture): tenant-published mini web apps.
-    // Served HTML is isolated with a sandbox CSP; publishing is tenant-scoped.
-    if (p === '/api/spaces' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listSpaces(t.id).map(({ html, ...s }) => ({ ...s, bytes: html.length }))); }
-    if (p === '/api/spaces' && req.method === 'POST') {
-      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
-      if (!b.name || !b.html) return json(res, 400, { error: 'name and html required' });
-      if (String(b.html).length > 200_000) return json(res, 413, { error: 'space html too large (max 200k)' });
-      const s = store.putSpace({ id: store.id(), tenantId: t.id, name: String(b.name), html: String(b.html), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-      store.audit(t.id, 'api', 'space.published', { spaceId: s.id, name: s.name });
-      return json(res, 201, { id: s.id, name: s.name, url: `/spaces/${s.id}` });
-    }
-    const spaceDel = p.match(/^\/api\/spaces\/([\w-]+)$/);
-    if (spaceDel && req.method === 'DELETE') return store.deleteSpace(spaceDel[1]) ? json(res, 200, { deleted: spaceDel[1] }) : json(res, 404, { error: 'space not found' });
-    const spaceServe = p.match(/^\/spaces\/([\w-]+)$/);
-    if (spaceServe && req.method === 'GET') {
-      const s = store.getSpace(spaceServe[1]);
-      if (!s) return json(res, 404, { error: 'space not found' });
-      res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': 'sandbox allow-scripts', ...SECURITY_HEADERS });
-      return res.end(s.html);
-    }
-    if (p === '/api/council' && req.method === 'POST') {
-      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
-      if (!t) return json(res, 404, { error: 'tenant not found' });
-      if (!b.prompt) return json(res, 400, { error: 'prompt required' });
-      const session = b.sessionId ? store.getSession(b.sessionId) : null;
-      try { return json(res, 200, await runtime.council({ tenant: t, prompt: b.prompt, models: b.models || null, session })); }
-      catch (err) { return json(res, err.status || 500, { error: String(err?.message || err) }); }
-    }
-    if (p === '/api/objectives' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listTasks(t.id).filter(x => x.objectivePrompt)); }
-    if (p === '/api/objectives' && req.method === 'POST') {
-      const b = await body(req); const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
-      if (!t) return json(res, 404, { error: 'tenant not found' });
-      if (!b.title || !b.prompt) return json(res, 400, { error: 'title and prompt required' });
-      return json(res, 201, store.createTask({ tenantId: t.id, title: b.title, objectivePrompt: b.prompt, schedule: b.schedule || { everyMinutes: 60 } }));
-    }
-    if (p === '/api/objectives/run' && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, { ran: await runtime.runObjectives(t) }); }
-    const subMatch = p.match(/^\/api\/sessions\/([\w-]+)\/subagents$/);
-    if (subMatch && req.method === 'GET') {
-      const s = store.getSession(subMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      return json(res, 200, store.listSessions(s.tenantId, s.userId).filter(x => x.parentId === s.id));
-    }
-    if (subMatch && req.method === 'POST') {
-      const s = store.getSession(subMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      if (!b.task) return json(res, 400, { error: 'task required' });
-      return json(res, 201, await runtime.spawnSubagent({ tenant: t, session: s, task: b.task, useTools: Boolean(b.tools) }));
-    }
-    const transcriptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/transcript$/);
-    if (transcriptMatch && req.method === 'GET') {
-      const s = store.getSession(transcriptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      res.writeHead(200, { 'content-type': 'text/plain', ...SECURITY_HEADERS });
-      return res.end(runtime.transcript(s.id));
-    }
-    const ckptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/checkpoints$/);
-    if (ckptMatch && req.method === 'GET') {
-      const s = store.getSession(ckptMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      return json(res, 200, store.listCheckpoints(s.id).map(c => ({ id: c.id, status: c.status, iteration: c.iteration, pending: c.pending?.toolCall?.name || null, updatedAt: c.updatedAt })));
-    }
-    const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
-    if (chatMatch && req.method === 'POST') {
-      const s = store.getSession(chatMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      if (!b.text) return json(res, 400, { error: 'text required' });
-      if (String(b.text).length > 32_000) return json(res, 413, { error: 'text too long (max 32000 chars)' });
-      return json(res, 200, await runtime.chat({ tenant: t, session: s, userText: b.text }));
-    }
-    const toolMatch = p.match(/^\/api\/sessions\/([\w-]+)\/tools$/);
-    if (toolMatch && req.method === 'POST') {
-      const s = store.getSession(toolMatch[1]); if (!s) return json(res, 404, { error: 'session not found' });
-      const t = store.getTenant(s.tenantId); const b = await body(req);
-      return json(res, 200, runtime.requestTool({ tenant: t, session: s, toolName: b.toolName, summary: b.summary, payload: b.payload || {} }));
-    }
-    if (p === '/api/tasks' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listTasks(t.id)); }
-    if (p === '/api/tasks' && req.method === 'POST') {
-      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
-      return json(res, 201, store.createTask({ tenantId: t.id, sessionId: b.sessionId || null, title: b.title, schedule: b.schedule || null }));
-    }
-    const taskMatch = p.match(/^\/api\/tasks\/([\w-]+)$/);
-    if (taskMatch && req.method === 'PATCH') {
-      const b = await body(req); const t = store.updateTask(taskMatch[1], b);
-      return t ? json(res, 200, t) : json(res, 404, { error: 'task not found' });
-    }
-    if (p === '/api/approvals' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.listApprovals(t.id, url.searchParams.get('status'))); }
-    const apprMatch = p.match(/^\/api\/approvals\/([\w-]+)\/decide$/);
-    if (apprMatch && req.method === 'POST') {
-      const b = await body(req); const t = tenantOf(req);
-      const a = runtime.decideApproval({ tenant: t, approvalId: apprMatch[1], decision: b.decision === 'approved' ? 'approved' : 'denied', by: b.by || 'owner' });
-      if (!a) return json(res, 404, { error: 'approval not found' });
-      // Tool-loop approvals resume their checkpointed turn on decision.
-      if (a.payload?.kernelTool && a.payload?.checkpointId) {
-        const s = store.getSession(a.sessionId);
-        const resumed = s ? await runtime.resumeAfterApproval({ tenant: store.getTenant(a.tenantId) || t, session: s, approval: a }) : null;
-        return json(res, 200, { approval: a, resumed });
-      }
-      return json(res, 200, a);
-    }
-    if (p === '/api/memory/backend' && req.method === 'GET') {
-      return json(res, 200, pg ? { backend: 'postgres', ...(await pg.health()) } : { backend: 'local-store', ok: true });
-    }
-    if (p === '/api/memory/search' && req.method === 'GET') {
-      const t = tenantOf(req); const q = url.searchParams.get('q') || '';
-      if (!q) return json(res, 400, { error: 'q required' });
-      if (pg) {
-        try { return json(res, 200, await pg.search(t.id, q, url.searchParams.get('role') || '*', Number(url.searchParams.get('limit') || 10))); }
-        catch { /* fall through to the local index; the backend endpoint reports pg health honestly */ }
-      }
-      return json(res, 200, store.searchFacts(t.id, q, url.searchParams.get('role') || '*', Number(url.searchParams.get('limit') || 10)));
-    }
-    if (p === '/api/memory' && req.method === 'GET') { const t = tenantOf(req); return json(res, 200, store.getFacts(t.id, url.searchParams.get('role') || '*').map(({ embedding, ...f }) => f)); }
-    if (p === '/api/memory' && req.method === 'POST') {
-      const b = await body(req); const t = store.getTenant(b.tenantId || 'demo');
-      const fact = store.putFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value });
-      if (pg) await pg.indexFact({ tenantId: t.id, role: b.role || '*', key: b.key, value: b.value }).catch(() => {});
-      // Embeddings are internal index data: never leave the API (contract with
-      // GET /api/memory and export). Found live in v0.27.1 when the POST
-      // response echoed the full 384-dim vector back to the client.
-      const { embedding, ...safeFact } = fact;
-      return json(res, 201, safeFact);
-    }
-    if ((p === '/api/heartbeat' || p === '/api/scheduler/run') && req.method === 'POST') { const t = tenantOf(req); return json(res, 200, await runtime.heartbeat(t.id)); }
-    if (p === '/api/meter') return json(res, 200, gateway.meter.slice(-100));
-    // Tenant data portability: export is tenant-scoped and secret-free
-    // (provider credentials and fact embeddings never leave).
-    if (p === '/api/export' && req.method === 'GET') {
-      const t = tenantOf(req); if (!t) return json(res, 404, { error: 'tenant not found' });
-      const { provider, ...safeTenant } = t;
-      const sessions = store.listSessions(t.id);
-      return json(res, 200, {
-        kind: 'angelagent-export', version: VERSION, exportedAt: new Date().toISOString(),
-        tenant: { ...safeTenant, providerKind: provider?.kind || 'mock' },
-        sessions,
-        messages: Object.fromEntries(sessions.map(s => [s.id, store.listMessages(s.id)])),
-        tasks: store.listTasks(t.id),
-        approvals: store.listApprovals(t.id),
-        facts: store.getFacts(t.id).map(({ embedding, ...f }) => f),
-        connectors: store.listConnectors(t.id),
-        agents: store.listAgents(),
-        channels: store.listChannels(),
-      });
-    }
-    if (p === '/api/export/import' && req.method === 'POST') {
-      const b = await body(req);
-      if (b.kind !== 'angelagent-export' || !b.tenant?.id) return json(res, 400, { error: 'not an angelagent-export bundle' });
-      const counts = { sessions: 0, tasks: 0, facts: 0, connectors: 0, agents: 0, channels: 0 };
-      if (!store.getTenant(b.tenant.id)) store.putTenant({ ...b.tenant, provider: { kind: b.tenant.providerKind || 'mock' } });
-      for (const s of b.sessions || []) if (!store.getSession(s.id)) { store.db.sessions[s.id] = s; store.db.messages[s.id] = b.messages?.[s.id] || []; counts.sessions++; }
-      for (const t2 of b.tasks || []) if (!store.getTask(t2.id)) { store.db.tasks[t2.id] = t2; counts.tasks++; }
-      for (const f of b.facts || []) { const key = `${f.tenantId}:${f.role}:${f.key}`; if (!store.db.facts[key]) { store.putFact(f); counts.facts++; } }
-      for (const c of b.connectors || []) if (!store.getConnector(c.tenantId, c.name)) { store.putConnector(c); counts.connectors++; }
-      for (const a of b.agents || []) if (!store.getAgent(a.id)) { store.putAgent(a); counts.agents++; }
-      for (const c of b.channels || []) if (!store.getChannel(c.id)) { store.putChannel(c); counts.channels++; }
-      store.save();
-      store.audit(b.tenant.id, 'api', 'export.imported', counts);
-      return json(res, 200, { imported: counts });
-    }
-    // aicrm (owner console) consumer surface: audit trail + aggregates only.
-    // Employee chat content is never exposed here (flow rule: owner-aggregate).
-    if (p === '/api/audit' && req.method === 'GET') {
-      const t = tenantOf(req);
-      const limit = Math.min(500, Number(url.searchParams.get('limit') || 100));
-      return json(res, 200, store.db.audit.filter(a => a.tenantId === t.id).slice(-limit).reverse());
-    }
-    if (p === '/api/aggregates' && req.method === 'GET') {
-      const t = tenantOf(req);
-      const sessions = store.listSessions(t.id);
-      const approvals = store.listApprovals(t.id);
-      const tasks = store.listTasks(t.id);
-      const meter = gateway.meter.filter(m => m.tenantId === t.id);
-      return json(res, 200, {
-        tenantId: t.id,
-        sessions: sessions.length,
-        sideChats: sessions.filter(s => s.parentId).length,
-        approvals: { pending: approvals.filter(a => a.status === 'pending').length, approved: approvals.filter(a => a.status === 'approved').length, denied: approvals.filter(a => a.status === 'denied').length },
-        tasks: { total: tasks.length, done: tasks.filter(x => x.status === 'done').length, objectives: tasks.filter(x => x.objectivePrompt).length },
-        usage: {
-          calls: meter.length,
-          inputTokens: meter.reduce((n, m) => n + (m.usage?.inputTokens || 0), 0),
-          outputTokens: meter.reduce((n, m) => n + (m.usage?.outputTokens || 0), 0),
-          errors: meter.filter(m => !m.ok).length,
-        },
-        agents: store.listAgents().length,
-        pushSubscriptions: store.listPushSubs().length,
-      });
-    }
+	const url = new URL(req.url, "http://x");
+	const p = url.pathname;
+	// CORS: the UnitedCore owner dashboard (dashboard/index.html, opened from
+	// disk, Origin: null) and aicrm call this API cross-origin. Echo the
+	// caller's origin rather than `*` so credentialed callers aren't locked
+	// out later; auth remains the gateway token.
+	const origin = req.headers.origin;
+	if (origin) {
+		res.setHeader("access-control-allow-origin", origin);
+		res.setHeader("vary", "Origin");
+		res.setHeader(
+			"access-control-allow-methods",
+			"GET, POST, PUT, DELETE, OPTIONS",
+		);
+		res.setHeader(
+			"access-control-allow-headers",
+			"content-type, authorization",
+		);
+		res.setHeader("access-control-max-age", "600");
+	}
+	if (req.method === "OPTIONS") {
+		res.writeHead(204, SECURITY_HEADERS);
+		res.end();
+		return;
+	}
+	try {
+		if (p === "/api/health")
+			return json(res, 200, {
+				ok: true,
+				service: "angelagent",
+				version: VERSION,
+			});
+		if (p === "/api/auth/status") return json(res, 200, authStatus());
+		if (p.startsWith("/api/") && rateLimited(req))
+			return json(res, 429, { error: "rate limit exceeded" });
+		if (p.startsWith("/api/") && !(await requireGatewayAuth(req)))
+			return json(res, 401, { error: "gateway authentication required" });
+		if (p === "/api/flow-rules" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, {
+				rules: t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES,
+				employeeVisible: true,
+			});
+		}
+		if (p === "/api/flow-rules" && req.method === "PUT") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			// A topic's rule may only change after the change is shown to employees.
+			if (b.notifyEmployees !== true)
+				return json(res, 400, {
+					error:
+						"flow rule changes must be shown to employees first (notifyEmployees=true)",
+				});
+			if (!Array.isArray(b.rules) || !b.rules.length)
+				return json(res, 400, { error: "rules required" });
+			const previous = t.flowRules?.length ? t.flowRules : DEFAULT_FLOW_RULES;
+			const updated = store.putTenant({ ...t, flowRules: b.rules });
+			store.audit(t.id, b.by || "owner", "flow_rules.updated", {
+				topics: b.rules.map((r) => r.topic),
+				previousTopics: previous.map((r) => r.topic),
+				shownToEmployees: true,
+			});
+			return json(res, 200, {
+				rules: updated.flowRules,
+				employeeVisible: true,
+			});
+		}
+		if (p === "/api/tenant" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const { provider, ...safe } = t;
+			return json(res, 200, {
+				...safe,
+				providerKind: provider?.kind || "mock",
+			});
+		}
+		if (p === "/api/tenants/provision" && req.method === "POST") {
+			const b = await body(req);
+			const hierarchy = b.hierarchy || b;
+			const errors = validateHierarchy(hierarchy);
+			if (errors.length) return json(res, 400, { error: errors.join("; ") });
+			const { tenant, agents } = provisionHierarchy(
+				store,
+				messaging,
+				hierarchy,
+				{ generateIdentities: b.generateIdentities !== false },
+			);
+			const { provider, ...safe } = tenant;
+			return json(res, 201, {
+				tenant: { ...safe, providerKind: provider.kind },
+				agents,
+				warning:
+					"Agent private keys are returned once; store them with each agent/layer.",
+			});
+		}
+		if (p === "/api/tenants" && req.method === "POST") {
+			const t = await body(req);
+			const errs = validateTenant(t);
+			if (errs.length) return json(res, 400, { error: errs.join("; ") });
+			return json(
+				res,
+				201,
+				store.putTenant({ createdAt: new Date().toISOString(), ...t }),
+			);
+		}
+		if (p === "/api/prompt" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			let workspaceFiles = {};
+			try {
+				workspaceFiles = workspace.promptFiles(t.id);
+			} catch {
+				/* config IO must not break prompts */
+			}
+			return json(
+				res,
+				200,
+				composePrompt({
+					tenant: t,
+					role: url.searchParams.get("role") || "owner",
+					workspaceFiles,
+				}),
+			);
+		}
+		if (p === "/api/workspace/files" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(res, 200, workspace.listFiles(t.id));
+		}
+		const wsFileMatch = p.match(/^\/api\/workspace\/file\/(.+)$/);
+		if (wsFileMatch && req.method === "GET") {
+			const t = tenantOf(req);
+			try {
+				const content = workspace.readFile(
+					t.id,
+					decodeURIComponent(wsFileMatch[1]),
+				);
+				return content === null
+					? json(res, 404, { error: "file not found" })
+					: json(res, 200, {
+							name: decodeURIComponent(wsFileMatch[1]),
+							content,
+						});
+			} catch (err) {
+				return json(res, 400, { error: String(err?.message || err) });
+			}
+		}
+		if (wsFileMatch && req.method === "PUT") {
+			const t = tenantOf(req);
+			const b = await body(req);
+			try {
+				return json(
+					res,
+					200,
+					workspace.writeFile(
+						t.id,
+						decodeURIComponent(wsFileMatch[1]),
+						b.content || "",
+					),
+				);
+			} catch (err) {
+				return json(res, 400, { error: String(err?.message || err) });
+			}
+		}
+		if (p === "/api/workspace/manifest" && req.method === "GET") {
+			const t = tenantOf(req);
+			const m = workspace.readManifest(t.id);
+			const scope = url.searchParams.get("scope");
+			return json(
+				res,
+				200,
+				scope
+					? {
+							scope,
+							skills: visibleForScope(m, "skills", scope),
+							tools: visibleForScope(m, "tools", scope),
+						}
+					: m,
+			);
+		}
+		if (p === "/api/workspace/manifest" && req.method === "PUT") {
+			const t = tenantOf(req);
+			const b = await body(req);
+			try {
+				return json(res, 200, workspace.writeManifest(t.id, b));
+			} catch (err) {
+				return json(res, 400, { error: String(err?.message || err) });
+			}
+		}
+		if (p === "/api/connectors" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(res, 200, store.listConnectors(t.id));
+		}
+		if (p === "/api/connectors" && req.method === "POST") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const errors = validateConnector(b);
+			if (errors.length) return json(res, 400, { error: errors.join("; ") });
+			const c = store.putConnector(normalizeConnector(t.id, b));
+			store.audit(t.id, "api", "connector.registered", {
+				name: c.name,
+				kind: c.kind,
+			});
+			return json(res, 201, c);
+		}
+		const connMatch = p.match(/^\/api\/connectors\/([\w-]+)(\/test)?$/);
+		if (connMatch && req.method === "DELETE" && !connMatch[2]) {
+			const t = tenantOf(req);
+			return store.deleteConnector(t.id, connMatch[1])
+				? json(res, 200, { deleted: connMatch[1] })
+				: json(res, 404, { error: "connector not found" });
+		}
+		if (connMatch && req.method === "POST" && connMatch[2]) {
+			const t = tenantOf(req);
+			const c = store.getConnector(t.id, connMatch[1]);
+			if (!c) return json(res, 404, { error: "connector not found" });
+			const probe = await probeConnector(c);
+			const updated = store.putConnector({ ...c, lastProbe: probe });
+			store.audit(t.id, "api", "connector.probed", {
+				name: c.name,
+				ok: probe.ok,
+			});
+			return json(res, 200, updated);
+		}
+		if (p === "/api/tools") return json(res, 200, { tools: TOOL_REGISTRY });
+		// ---- secure agent messaging (docs/MESSAGING.md) ----
+		if (p === "/api/agents/register" && req.method === "POST") {
+			const b = await body(req);
+			try {
+				const generated = b.generateKey ? generateIdentity() : null;
+				const agent = messaging.registerAgent({
+					...b,
+					publicKeyPem: b.publicKeyPem || generated?.publicKeyPem,
+				});
+				store.audit("messaging", agent.id, "agent.registered", {
+					platform: agent.platform,
+					role: agent.role,
+				});
+				// Private key is returned exactly once, only when the server generated it.
+				return json(
+					res,
+					201,
+					generated
+						? {
+								agent,
+								privateKeyPem: generated.privateKeyPem,
+								warning:
+									"Store this private key with the agent; it is never kept here.",
+							}
+						: { agent },
+				);
+			} catch (err) {
+				return json(res, err.status || 400, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		if (p === "/api/agents" && req.method === "GET") {
+			return json(
+				res,
+				200,
+				messaging.discover({
+					role: url.searchParams.get("role") || undefined,
+					platform: url.searchParams.get("platform") || undefined,
+					capability: url.searchParams.get("capability") || undefined,
+				}),
+			);
+		}
+		const agentMatch = p.match(/^\/api\/agents\/([\w.-]+)\/heartbeat$/);
+		if (agentMatch && req.method === "POST") {
+			const a = messaging.heartbeat(agentMatch[1]);
+			return a
+				? json(res, 200, a)
+				: json(res, 404, { error: "agent not found" });
+		}
+		if (p === "/api/channels/coordinator" && req.method === "POST") {
+			const b = await body(req);
+			return json(
+				res,
+				200,
+				messaging.ensureCoordinatorChannel(b.coordinatorId || null),
+			);
+		}
+		if (p === "/api/channels" && req.method === "GET")
+			return json(res, 200, store.listChannels());
+		if (p === "/api/channels" && req.method === "POST") {
+			const b = await body(req);
+			try {
+				return json(res, 201, messaging.createChannel(b));
+			} catch (err) {
+				return json(res, err.status || 400, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		const joinMatch = p.match(/^\/api\/channels\/([\w-]+)\/join$/);
+		if (joinMatch && req.method === "POST") {
+			const b = await body(req);
+			try {
+				const c = messaging.joinChannel(joinMatch[1], b.agentId);
+				return c
+					? json(res, 200, c)
+					: json(res, 404, { error: "channel not found" });
+			} catch (err) {
+				return json(res, err.status || 400, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		const histMatch = p.match(/^\/api\/channels\/([\w-]+)\/messages$/);
+		if (histMatch && req.method === "GET") {
+			const agentId =
+				req.headers["x-agent-id"] || url.searchParams.get("agent");
+			try {
+				const h = messaging.channelHistory(agentId, histMatch[1]);
+				return h
+					? json(res, 200, h)
+					: json(res, 404, { error: "channel not found" });
+			} catch (err) {
+				return json(res, err.status || 403, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		if (p === "/api/messages" && req.method === "POST") {
+			const b = await body(req);
+			try {
+				const message = messaging.send(b);
+				store.audit("messaging", b.sender, "message.sent", {
+					messageId: message.id,
+					channelId: message.channelId || null,
+					to: message.to || null,
+				});
+				// HyperNexus session-bus bridge: recipients registered with a kernel
+				// transportId also get the envelope on the bus (same text, signed
+				// original stays authoritative here).
+				for (const recipientId of message.recipients) {
+					const recipient = store.getAgent(recipientId);
+					if (recipient?.transportId) {
+						try {
+							await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, {
+								method: "POST",
+								headers: { "content-type": "application/json" },
+								body: JSON.stringify({
+									from: "angelagent-bridge",
+									to: recipient.transportId,
+									text: `[angelagent secure msg ${message.id} from ${message.sender}] ${message.body}`,
+								}),
+								signal: AbortSignal.timeout(4000),
+							});
+							store.markDelivered(message.id, "hypernexus-bus");
+						} catch {
+							/* bridge is best-effort; local delivery already recorded */
+						}
+					}
+				}
+				return json(
+					res,
+					201,
+					store.listSecureMessages().find((m) => m.id === message.id),
+				);
+			} catch (err) {
+				return json(res, err.status || 400, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		if (p === "/api/messages/inbox" && req.method === "GET") {
+			const agentId =
+				req.headers["x-agent-id"] || url.searchParams.get("agent");
+			if (!agentId)
+				return json(res, 400, {
+					error: "agent required (x-agent-id header or ?agent=)",
+				});
+			return json(
+				res,
+				200,
+				messaging.inbox(agentId, {
+					observe: url.searchParams.get("observe") === "true",
+				}),
+			);
+		}
+		if (p === "/api/push/vapid" && req.method === "GET")
+			return json(res, 200, { publicKey: push.applicationServerKey() });
+		if (p === "/api/push/subscribe" && req.method === "POST") {
+			const b = await body(req);
+			if (!b.endpoint || !b.keys?.p256dh || !b.keys?.auth)
+				return json(res, 400, {
+					error: "subscription endpoint and keys required",
+				});
+			store.addPushSub({
+				endpoint: b.endpoint,
+				keys: b.keys,
+				ua: String(req.headers["user-agent"] || "").slice(0, 120),
+				at: new Date().toISOString(),
+			});
+			return json(res, 201, {
+				subscribed: true,
+				total: store.listPushSubs().length,
+			});
+		}
+		if (p === "/api/push/unsubscribe" && req.method === "POST") {
+			const b = await body(req);
+			store.removePushSub(b.endpoint || "");
+			return json(res, 200, {
+				unsubscribed: true,
+				total: store.listPushSubs().length,
+			});
+		}
+		if (p === "/api/push/test" && req.method === "POST") {
+			const b = await body(req);
+			return json(
+				res,
+				200,
+				await push.notifyAll({
+					title: b.title || "AngelAgent test",
+					body: b.body || "Push notifications are working.",
+					url: "/",
+				}),
+			);
+		}
+		if (p === "/api/push/subscriptions" && req.method === "GET")
+			return json(res, 200, { count: store.listPushSubs().length });
+		if (p === "/api/kernel") return json(res, 200, await kernel.health());
+		if (p === "/api/kernel/tools") {
+			try {
+				return json(res, 200, { tools: await kernel.listTools(64) });
+			} catch (err) {
+				return json(res, 502, {
+					error: String(err?.message || err),
+					tools: [],
+				});
+			}
+		}
+		if (p === "/api/sandbox") return json(res, 200, sandbox.capabilities());
+		if (p === "/api/sandbox/sessions" && req.method === "GET")
+			return json(res, 200, sandbox.list());
+		if (p === "/api/sandbox/sessions" && req.method === "POST") {
+			const b = await body(req);
+			return json(res, 201, await sandbox.create(b.userId || "demo-user"));
+		}
+		const sbMatch = p.match(
+			/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|resume|destroy)$/,
+		);
+		if (sbMatch && req.method === "POST") {
+			const b = await body(req);
+			try {
+				if (sbMatch[2] === "exec")
+					return json(
+						res,
+						200,
+						await sandbox.exec(sbMatch[1], b.cmd, b.args || []),
+					);
+				if (sbMatch[2] === "snapshot")
+					return json(res, 200, await sandbox.snapshot(sbMatch[1]));
+				if (sbMatch[2] === "rollback")
+					return json(res, 200, await sandbox.rollback(sbMatch[1], b.snapshot));
+				if (sbMatch[2] === "pause")
+					return json(res, 200, await sandbox.pause(sbMatch[1]));
+				if (sbMatch[2] === "resume")
+					return json(res, 200, await sandbox.resume(sbMatch[1]));
+				return json(res, 200, await sandbox.destroy(sbMatch[1]));
+			} catch (err) {
+				return json(res, 400, { error: String(err?.message || err) });
+			}
+		}
+		if (p === "/api/sessions" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(
+				res,
+				200,
+				store.listSessions(t.id, url.searchParams.get("user") || "demo-user"),
+			);
+		}
+		if (p === "/api/sessions" && req.method === "POST") {
+			const b = await body(req);
+			const t = store.getTenant(b.tenantId || "demo");
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(
+				res,
+				201,
+				store.createSession({
+					tenantId: t.id,
+					userId: b.userId || "demo-user",
+					role: b.role || "owner",
+					parentId: b.parentId || null,
+					title: b.title || "",
+				}),
+			);
+		}
+		const sessMatch = p.match(/^\/api\/sessions\/([\w-]+)$/);
+		if (sessMatch && req.method === "GET") {
+			const s = store.getSession(sessMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			// Employee-chat privacy (Bobbi spec, BRANDED_APP_DISCUSSION.md): employee-private by
+			// default. The owner sees approvals + aggregates, never another employee's chat content.
+			const asUser = url.searchParams.get("user");
+			if (asUser && asUser !== s.userId) {
+				return json(res, 200, {
+					session: s,
+					messages: [],
+					privacy: "employee-private",
+					note: "Chat content is visible only to its employee; owner surface is approvals + aggregates.",
+				});
+			}
+			return json(res, 200, { session: s, messages: store.listMessages(s.id) });
+		}
+		const streamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/stream$/);
+		if (streamMatch && req.method === "POST") {
+			const s = store.getSession(streamMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			if (!b.text) return json(res, 400, { error: "text required" });
+			if (String(b.text).length > 32_000)
+				return json(res, 413, { error: "text too long (max 32000 chars)" });
+			res.writeHead(200, {
+				"content-type": "text/event-stream",
+				"cache-control": "no-cache",
+				connection: "keep-alive",
+			});
+			const send = (evt) => res.write(`data: ${JSON.stringify(evt)}\n\n`);
+			try {
+				for await (const evt of runtime.chatStream({
+					tenant: t,
+					session: s,
+					userText: b.text,
+				}))
+					send(evt);
+			} catch (err) {
+				send({ type: "error", error: String(err?.message || err) });
+			}
+			return res.end();
+		}
+		const toolsChatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/tools$/);
+		if (toolsChatMatch && req.method === "POST") {
+			const s = store.getSession(toolsChatMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			if (!b.text) return json(res, 400, { error: "text required" });
+			if (String(b.text).length > 32_000)
+				return json(res, 413, { error: "text too long (max 32000 chars)" });
+			return json(
+				res,
+				200,
+				await runtime.chatWithTools({
+					tenant: t,
+					session: s,
+					userText: b.text,
+				}),
+			);
+		}
+		const toolsStreamMatch = p.match(
+			/^\/api\/sessions\/([\w-]+)\/chat\/tools\/stream$/,
+		);
+		if (toolsStreamMatch && req.method === "POST") {
+			const s = store.getSession(toolsStreamMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			if (!b.text) return json(res, 400, { error: "text required" });
+			if (String(b.text).length > 32_000)
+				return json(res, 413, { error: "text too long (max 32000 chars)" });
+			res.writeHead(200, {
+				"content-type": "text/event-stream",
+				"cache-control": "no-cache",
+				connection: "keep-alive",
+			});
+			const send = (evt) => res.write(`data: ${JSON.stringify(evt)}\n\n`);
+			try {
+				for await (const evt of runtime.chatWithToolsStream({
+					tenant: t,
+					session: s,
+					userText: b.text,
+				}))
+					send(evt);
+			} catch (err) {
+				send({ type: "error", error: String(err?.message || err) });
+			}
+			return res.end();
+		}
+		// Spaces (SPEC reference architecture): tenant-published mini web apps.
+		// Served HTML is isolated with a sandbox CSP; publishing is tenant-scoped.
+		if (p === "/api/spaces" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(
+				res,
+				200,
+				store
+					.listSpaces(t.id)
+					.map(({ html, ...s }) => ({ ...s, bytes: html.length })),
+			);
+		}
+		if (p === "/api/spaces" && req.method === "POST") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			if (!b.name || !b.html)
+				return json(res, 400, { error: "name and html required" });
+			if (String(b.html).length > 200_000)
+				return json(res, 413, { error: "space html too large (max 200k)" });
+			const s = store.putSpace({
+				id: store.id(),
+				tenantId: t.id,
+				name: String(b.name),
+				html: String(b.html),
+				createdAt: new Date().toISOString(),
+				updatedAt: new Date().toISOString(),
+			});
+			store.audit(t.id, "api", "space.published", {
+				spaceId: s.id,
+				name: s.name,
+			});
+			return json(res, 201, { id: s.id, name: s.name, url: `/spaces/${s.id}` });
+		}
+		const spaceDel = p.match(/^\/api\/spaces\/([\w-]+)$/);
+		if (spaceDel && req.method === "DELETE")
+			return store.deleteSpace(spaceDel[1])
+				? json(res, 200, { deleted: spaceDel[1] })
+				: json(res, 404, { error: "space not found" });
+		const spaceServe = p.match(/^\/spaces\/([\w-]+)$/);
+		if (spaceServe && req.method === "GET") {
+			const s = store.getSpace(spaceServe[1]);
+			if (!s) return json(res, 404, { error: "space not found" });
+			res.writeHead(200, {
+				"content-type": "text/html",
+				"content-security-policy": "sandbox allow-scripts",
+				...SECURITY_HEADERS,
+			});
+			return res.end(s.html);
+		}
+		if (p === "/api/council" && req.method === "POST") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (!b.prompt) return json(res, 400, { error: "prompt required" });
+			const session = b.sessionId ? store.getSession(b.sessionId) : null;
+			try {
+				return json(
+					res,
+					200,
+					await runtime.council({
+						tenant: t,
+						prompt: b.prompt,
+						models: b.models || null,
+						session,
+					}),
+				);
+			} catch (err) {
+				return json(res, err.status || 500, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		if (p === "/api/objectives" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(
+				res,
+				200,
+				store.listTasks(t.id).filter((x) => x.objectivePrompt),
+			);
+		}
+		if (p === "/api/objectives" && req.method === "POST") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (!b.title || !b.prompt)
+				return json(res, 400, { error: "title and prompt required" });
+			return json(
+				res,
+				201,
+				store.createTask({
+					tenantId: t.id,
+					title: b.title,
+					objectivePrompt: b.prompt,
+					schedule: b.schedule || { everyMinutes: 60 },
+				}),
+			);
+		}
+		if (p === "/api/objectives/run" && req.method === "POST") {
+			const t = tenantOf(req);
+			return json(res, 200, { ran: await runtime.runObjectives(t) });
+		}
+		const subMatch = p.match(/^\/api\/sessions\/([\w-]+)\/subagents$/);
+		if (subMatch && req.method === "GET") {
+			const s = store.getSession(subMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			return json(
+				res,
+				200,
+				store
+					.listSessions(s.tenantId, s.userId)
+					.filter((x) => x.parentId === s.id),
+			);
+		}
+		if (subMatch && req.method === "POST") {
+			const s = store.getSession(subMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			if (!b.task) return json(res, 400, { error: "task required" });
+			return json(
+				res,
+				201,
+				await runtime.spawnSubagent({
+					tenant: t,
+					session: s,
+					task: b.task,
+					useTools: Boolean(b.tools),
+				}),
+			);
+		}
+		const transcriptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/transcript$/);
+		if (transcriptMatch && req.method === "GET") {
+			const s = store.getSession(transcriptMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			res.writeHead(200, { "content-type": "text/plain", ...SECURITY_HEADERS });
+			return res.end(runtime.transcript(s.id));
+		}
+		const ckptMatch = p.match(/^\/api\/sessions\/([\w-]+)\/checkpoints$/);
+		if (ckptMatch && req.method === "GET") {
+			const s = store.getSession(ckptMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			return json(
+				res,
+				200,
+				store
+					.listCheckpoints(s.id)
+					.map((c) => ({
+						id: c.id,
+						status: c.status,
+						iteration: c.iteration,
+						pending: c.pending?.toolCall?.name || null,
+						updatedAt: c.updatedAt,
+					})),
+			);
+		}
+		const chatMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat$/);
+		if (chatMatch && req.method === "POST") {
+			const s = store.getSession(chatMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			if (!b.text) return json(res, 400, { error: "text required" });
+			if (String(b.text).length > 32_000)
+				return json(res, 413, { error: "text too long (max 32000 chars)" });
+			return json(
+				res,
+				200,
+				await runtime.chat({ tenant: t, session: s, userText: b.text }),
+			);
+		}
+		const toolMatch = p.match(/^\/api\/sessions\/([\w-]+)\/tools$/);
+		if (toolMatch && req.method === "POST") {
+			const s = store.getSession(toolMatch[1]);
+			if (!s) return json(res, 404, { error: "session not found" });
+			const t = store.getTenant(s.tenantId);
+			const b = await body(req);
+			return json(
+				res,
+				200,
+				runtime.requestTool({
+					tenant: t,
+					session: s,
+					toolName: b.toolName,
+					summary: b.summary,
+					payload: b.payload || {},
+				}),
+			);
+		}
+		if (p === "/api/tasks" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(res, 200, store.listTasks(t.id));
+		}
+		if (p === "/api/tasks" && req.method === "POST") {
+			const b = await body(req);
+			const t = store.getTenant(b.tenantId || "demo");
+			return json(
+				res,
+				201,
+				store.createTask({
+					tenantId: t.id,
+					sessionId: b.sessionId || null,
+					title: b.title,
+					schedule: b.schedule || null,
+				}),
+			);
+		}
+		const taskMatch = p.match(/^\/api\/tasks\/([\w-]+)$/);
+		if (taskMatch && req.method === "PATCH") {
+			const b = await body(req);
+			const t = store.updateTask(taskMatch[1], b);
+			return t
+				? json(res, 200, t)
+				: json(res, 404, { error: "task not found" });
+		}
+		if (p === "/api/approvals" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(
+				res,
+				200,
+				store.listApprovals(t.id, url.searchParams.get("status")),
+			);
+		}
+		const apprMatch = p.match(/^\/api\/approvals\/([\w-]+)\/decide$/);
+		if (apprMatch && req.method === "POST") {
+			const b = await body(req);
+			const t = tenantOf(req);
+			const a = runtime.decideApproval({
+				tenant: t,
+				approvalId: apprMatch[1],
+				decision: b.decision === "approved" ? "approved" : "denied",
+				by: b.by || "owner",
+			});
+			if (!a) return json(res, 404, { error: "approval not found" });
+			// Tool-loop approvals resume their checkpointed turn on decision.
+			if (a.payload?.kernelTool && a.payload?.checkpointId) {
+				const s = store.getSession(a.sessionId);
+				const resumed = s
+					? await runtime.resumeAfterApproval({
+							tenant: store.getTenant(a.tenantId) || t,
+							session: s,
+							approval: a,
+						})
+					: null;
+				return json(res, 200, { approval: a, resumed });
+			}
+			return json(res, 200, a);
+		}
+		if (p === "/api/memory/backend" && req.method === "GET") {
+			return json(
+				res,
+				200,
+					pg
+						? {
+								// Honest label: when the psql transport runs inside the user's
+								// VM (per-VM Postgres placement), say so — the dashboard and
+								// operators should know WHERE memory physically lives.
+								backend:
+									pg.transport === "guest" ? "postgres-in-vm" : "postgres",
+								...(await pg.health()),
+							}
+						: { backend: "local-store", ok: true },
+			);
+		}
+		if (p === "/api/memory/search" && req.method === "GET") {
+			const t = tenantOf(req);
+			const q = url.searchParams.get("q") || "";
+			if (!q) return json(res, 400, { error: "q required" });
+			if (pg) {
+				try {
+					return json(
+						res,
+						200,
+						await pg.search(
+							t.id,
+							q,
+							url.searchParams.get("role") || "*",
+							Number(url.searchParams.get("limit") || 10),
+						),
+					);
+				} catch {
+					/* fall through to the local index; the backend endpoint reports pg health honestly */
+				}
+			}
+			return json(
+				res,
+				200,
+				store.searchFacts(
+					t.id,
+					q,
+					url.searchParams.get("role") || "*",
+					Number(url.searchParams.get("limit") || 10),
+				),
+			);
+		}
+		if (p === "/api/memory" && req.method === "GET") {
+			const t = tenantOf(req);
+			return json(
+				res,
+				200,
+				store
+					.getFacts(t.id, url.searchParams.get("role") || "*")
+					.map(({ embedding, ...f }) => f),
+			);
+		}
+		if (p === "/api/memory" && req.method === "POST") {
+			const b = await body(req);
+			const t = store.getTenant(b.tenantId || "demo");
+			const fact = store.putFact({
+				tenantId: t.id,
+				role: b.role || "*",
+				key: b.key,
+				value: b.value,
+			});
+			if (pg)
+				await pg
+					.indexFact({
+						tenantId: t.id,
+						role: b.role || "*",
+						key: b.key,
+						value: b.value,
+					})
+					.catch(() => {});
+			// Embeddings are internal index data: never leave the API (contract with
+			// GET /api/memory and export). Found live in v0.27.1 when the POST
+			// response echoed the full 384-dim vector back to the client.
+			const { embedding, ...safeFact } = fact;
+			return json(res, 201, safeFact);
+		}
+		if (
+			(p === "/api/heartbeat" || p === "/api/scheduler/run") &&
+			req.method === "POST"
+		) {
+			const t = tenantOf(req);
+			return json(res, 200, await runtime.heartbeat(t.id));
+		}
+		if (p === "/api/meter") return json(res, 200, gateway.meter.slice(-100));
+		// Tenant data portability: export is tenant-scoped and secret-free
+		// (provider credentials and fact embeddings never leave).
+		if (p === "/api/export" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const { provider, ...safeTenant } = t;
+			const sessions = store.listSessions(t.id);
+			return json(res, 200, {
+				kind: "angelagent-export",
+				version: VERSION,
+				exportedAt: new Date().toISOString(),
+				tenant: { ...safeTenant, providerKind: provider?.kind || "mock" },
+				sessions,
+				messages: Object.fromEntries(
+					sessions.map((s) => [s.id, store.listMessages(s.id)]),
+				),
+				tasks: store.listTasks(t.id),
+				approvals: store.listApprovals(t.id),
+				facts: store.getFacts(t.id).map(({ embedding, ...f }) => f),
+				connectors: store.listConnectors(t.id),
+				agents: store.listAgents(),
+				channels: store.listChannels(),
+			});
+		}
+		if (p === "/api/export/import" && req.method === "POST") {
+			const b = await body(req);
+			if (b.kind !== "angelagent-export" || !b.tenant?.id)
+				return json(res, 400, { error: "not an angelagent-export bundle" });
+			const counts = {
+				sessions: 0,
+				tasks: 0,
+				facts: 0,
+				connectors: 0,
+				agents: 0,
+				channels: 0,
+			};
+			if (!store.getTenant(b.tenant.id))
+				store.putTenant({
+					...b.tenant,
+					provider: { kind: b.tenant.providerKind || "mock" },
+				});
+			for (const s of b.sessions || [])
+				if (!store.getSession(s.id)) {
+					store.db.sessions[s.id] = s;
+					store.db.messages[s.id] = b.messages?.[s.id] || [];
+					counts.sessions++;
+				}
+			for (const t2 of b.tasks || [])
+				if (!store.getTask(t2.id)) {
+					store.db.tasks[t2.id] = t2;
+					counts.tasks++;
+				}
+			for (const f of b.facts || []) {
+				const key = `${f.tenantId}:${f.role}:${f.key}`;
+				if (!store.db.facts[key]) {
+					store.putFact(f);
+					counts.facts++;
+				}
+			}
+			for (const c of b.connectors || [])
+				if (!store.getConnector(c.tenantId, c.name)) {
+					store.putConnector(c);
+					counts.connectors++;
+				}
+			for (const a of b.agents || [])
+				if (!store.getAgent(a.id)) {
+					store.putAgent(a);
+					counts.agents++;
+				}
+			for (const c of b.channels || [])
+				if (!store.getChannel(c.id)) {
+					store.putChannel(c);
+					counts.channels++;
+				}
+			store.save();
+			store.audit(b.tenant.id, "api", "export.imported", counts);
+			return json(res, 200, { imported: counts });
+		}
+		// aicrm (owner console) consumer surface: audit trail + aggregates only.
+		// Employee chat content is never exposed here (flow rule: owner-aggregate).
+		if (p === "/api/audit" && req.method === "GET") {
+			const t = tenantOf(req);
+			const limit = Math.min(500, Number(url.searchParams.get("limit") || 100));
+			return json(
+				res,
+				200,
+				store.db.audit
+					.filter((a) => a.tenantId === t.id)
+					.slice(-limit)
+					.reverse(),
+			);
+		}
+		if (p === "/api/aggregates" && req.method === "GET") {
+			const t = tenantOf(req);
+			const sessions = store.listSessions(t.id);
+			const approvals = store.listApprovals(t.id);
+			const tasks = store.listTasks(t.id);
+			const meter = gateway.meter.filter((m) => m.tenantId === t.id);
+			return json(res, 200, {
+				tenantId: t.id,
+				sessions: sessions.length,
+				sideChats: sessions.filter((s) => s.parentId).length,
+				approvals: {
+					pending: approvals.filter((a) => a.status === "pending").length,
+					approved: approvals.filter((a) => a.status === "approved").length,
+					denied: approvals.filter((a) => a.status === "denied").length,
+				},
+				tasks: {
+					total: tasks.length,
+					done: tasks.filter((x) => x.status === "done").length,
+					objectives: tasks.filter((x) => x.objectivePrompt).length,
+				},
+				usage: {
+					calls: meter.length,
+					inputTokens: meter.reduce(
+						(n, m) => n + (m.usage?.inputTokens || 0),
+						0,
+					),
+					outputTokens: meter.reduce(
+						(n, m) => n + (m.usage?.outputTokens || 0),
+						0,
+					),
+					errors: meter.filter((m) => !m.ok).length,
+				},
+				agents: store.listAgents().length,
+				pushSubscriptions: store.listPushSubs().length,
+			});
+		}
 
-    // static PWA frontend
-    const rel = p === '/' ? 'index.html' : p.replace(/^\//, '');
-    const file = normalize(join(FRONTEND, rel));
-    if (!file.startsWith(FRONTEND) || !existsSync(file)) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', ...SECURITY_HEADERS });
-    return res.end(await readFile(file));
-  } catch (err) {
-    return json(res, err.status || 500, { error: String(err?.message || err) });
-  }
+		// static PWA frontend
+		const rel = p === "/" ? "index.html" : p.replace(/^\//, "");
+		const file = normalize(join(FRONTEND, rel));
+		if (!file.startsWith(FRONTEND) || !existsSync(file))
+			return json(res, 404, { error: "not found" });
+		res.writeHead(200, {
+			"content-type": MIME[extname(file)] || "application/octet-stream",
+			...SECURITY_HEADERS,
+		});
+		return res.end(await readFile(file));
+	} catch (err) {
+		return json(res, err.status || 500, { error: String(err?.message || err) });
+	}
 });
 
 const port = Number(process.env.PORT || 4173);
@@ -517,12 +1167,19 @@ const port = Number(process.env.PORT || 4173);
 // tick for every tenant on that interval. Off by default (tests, dev).
 const schedulerMs = Number(process.env.ANGELAGENT_SCHEDULER_MS || 0);
 if (schedulerMs > 0) {
-  const timer = setInterval(() => {
-    for (const t of store.listTenants()) runtime.heartbeat(t.id).catch(err => console.error('scheduler tick failed', err.message));
-  }, schedulerMs);
-  timer.unref();
+	const timer = setInterval(() => {
+		for (const t of store.listTenants())
+			runtime
+				.heartbeat(t.id)
+				.catch((err) => console.error("scheduler tick failed", err.message));
+	}, schedulerMs);
+	timer.unref();
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  server.listen(port, () => console.log(`AngelAgent backend on http://localhost:${port} (tenant: demo, provider: mock)`));
+	server.listen(port, () =>
+		console.log(
+			`AngelAgent backend on http://localhost:${port} (tenant: demo, provider: mock)`,
+		),
+	);
 }
 export { server, store, runtime };

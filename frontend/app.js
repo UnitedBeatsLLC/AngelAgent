@@ -6,384 +6,763 @@
 // Rendering policy (hard rule, enforced by pi-lens): no innerHTML/outerHTML
 // anywhere. All DOM is built through the h() helper with textContent semantics,
 // which structurally prevents XSS — no escaping functions to get wrong.
-const API = ''; // same origin
+const API = ""; // same origin
 let currentSession = null;
 
-const $ = s => document.querySelector(s);
+const $ = (s) => document.querySelector(s);
 
 // h(tag, attrs, ...children): DOM builder with textContent-safe text nodes.
 // Attribute names map 1:1 (class/for handled via className/htmlFor); onclick
 // style attrs become real listeners so handler values can be functions.
 function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null) continue;
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, String(v));
-  }
-  for (const c of children.flat(9)) {
-    if (c == null) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return el;
+	const el = document.createElement(tag);
+	for (const [k, v] of Object.entries(attrs || {})) {
+		if (v == null) continue;
+		if (k === "class") el.className = v;
+		else if (k.startsWith("on") && typeof v === "function")
+			el.addEventListener(k.slice(2), v);
+		else el.setAttribute(k, String(v));
+	}
+	for (const c of children.flat(9)) {
+		if (c == null) continue;
+		el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+	}
+	return el;
 }
 // replaceChildren is the innerHTML-assignment replacement: wipe + append nodes.
-const fill = (sel, ...nodes) => $(sel).replaceChildren(...nodes.flat(9).filter(n => n != null));
+const fill = (sel, ...nodes) =>
+	$(sel).replaceChildren(...nodes.flat(9).filter((n) => n != null));
 
 // confirmButton: two-step inline confirm replacing window.confirm(). Modal
 // dialogs freeze embedded/automated browsers and interrupt keyboard flow; an
 // arm-then-fire button is kinder UX and equally safe (first click arms for 4s,
 // the second click performs the destructive action).
-function confirmButton(label, action, { title = '', dangerLabel = 'Yes, confirm' } = {}) {
-  const btn = h('button', { title }, label);
-  let armed = false, timer = null;
-  btn.onclick = () => {
-    if (!armed) {
-      armed = true;
-      btn.textContent = dangerLabel;
-      btn.classList.add('danger');
-      timer = setTimeout(() => { armed = false; btn.textContent = label; btn.classList.remove('danger'); }, 4000);
-      return;
-    }
-    clearTimeout(timer);
-    action();
-  };
-  return btn;
+function confirmButton(
+	label,
+	action,
+	{ title = "", dangerLabel = "Yes, confirm" } = {},
+) {
+	const btn = h("button", { title }, label);
+	let armed = false,
+		timer = null;
+	btn.onclick = () => {
+		if (!armed) {
+			armed = true;
+			btn.textContent = dangerLabel;
+			btn.classList.add("danger");
+			timer = setTimeout(() => {
+				armed = false;
+				btn.textContent = label;
+				btn.classList.remove("danger");
+			}, 4000);
+			return;
+		}
+		clearTimeout(timer);
+		action();
+	};
+	return btn;
 }
 
 async function api(path, opts = {}) {
-  const token = localStorage.getItem('angelagent-gateway-token') || '';
-  const { headers: extraHeaders, ...rest } = opts;
-  const r = await fetch(API + path, { ...rest, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(extraHeaders || {}) } });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
-  return r.json();
+	const token = localStorage.getItem("angelagent-gateway-token") || "";
+	const { headers: extraHeaders, ...rest } = opts;
+	const r = await fetch(API + path, {
+		...rest,
+		headers: {
+			"content-type": "application/json",
+			...(token ? { authorization: `Bearer ${token}` } : {}),
+			...(extraHeaders || {}),
+		},
+	});
+	if (!r.ok)
+		throw new Error((await r.json().catch(() => ({}))).error || r.status);
+	return r.json();
 }
 
 // ---- branding -------------------------------------------------------------
 async function loadTenant() {
-  const t = await api('/api/tenant');
-  document.title = t.brand.displayName + ' - AngelAgent';
-  $('#brandName').textContent = t.brand.displayName;
-  $('#logo').textContent = t.brand.logoText || 'I';
-  $('#logo').style.background = t.brand.primaryColor;
-  document.documentElement.style.setProperty('--brand', t.brand.primaryColor);
+	const t = await api("/api/tenant");
+	document.title = t.brand.displayName + " - AngelAgent";
+	$("#brandName").textContent = t.brand.displayName;
+	$("#logo").textContent = t.brand.logoText || "I";
+	$("#logo").style.background = t.brand.primaryColor;
+	document.documentElement.style.setProperty("--brand", t.brand.primaryColor);
 }
 
 // ---- Console: sessions & chat --------------------------------------------
 async function loadSessions() {
-  const list = await api('/api/sessions');
-  fill('#sessions', list.map(s =>
-    h('li', {
-      class: s.id === currentSession ? 'active' : '',
-      'data-id': s.id,
-      onclick: () => selectSession(s.id),
-      title: 'Open this session',
-    }, s.title + (s.parentId ? ' (side)' : ''))));
+	const list = await api("/api/sessions");
+	fill(
+		"#sessions",
+		list.map((s) =>
+			h(
+				"li",
+				{
+					class: s.id === currentSession ? "active" : "",
+					"data-id": s.id,
+					onclick: () => selectSession(s.id),
+					title: "Open this session",
+				},
+				s.title + (s.parentId ? " (side)" : ""),
+			),
+		),
+	);
 }
 async function selectSession(id) {
-  currentSession = id;
-  const { messages } = await api('/api/sessions/' + id);
-  fill('#messages', messages.map(m => h('div', { class: `msg ${m.role}` }, m.content)));
-  $('#messages').scrollTop = 1e9;
-  $('#transcriptLink').href = `/api/sessions/${id}/transcript`;
-  await loadSessions();
+	currentSession = id;
+	const { messages } = await api("/api/sessions/" + id);
+	fill(
+		"#messages",
+		messages.map((m) => h("div", { class: `msg ${m.role}` }, m.content)),
+	);
+	$("#messages").scrollTop = 1e9;
+	$("#transcriptLink").href = `/api/sessions/${id}/transcript`;
+	await loadSessions();
 }
 async function newChat(parentId = null) {
-  const s = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ parentId }) });
-  await selectSession(s.id);
+	const s = await api("/api/sessions", {
+		method: "POST",
+		body: JSON.stringify({ parentId }),
+	});
+	await selectSession(s.id);
 }
 
 // Approvals gate effectful agent actions; the badge lives on the nav and the
 // panel lives in the Console because decisions unblock the chat loop itself.
 async function refreshApprovals() {
-  const list = await api('/api/approvals?status=pending');
-  $('#apprBadge').textContent = list.length || '';
-  const decide = (id, decision) => async () => {
-    await api(`/api/approvals/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision, by: 'owner' }) });
-    refreshApprovals();
-    if (currentSession) selectSession(currentSession); // resumed turn appends messages
-  };
-  fill('#approvals', list.length ? list.map(a =>
-    h('li', { class: 'approval' },
-      h('strong', {}, a.kind), ` - ${a.summary} `,
-      h('button', { onclick: decide(a.id, 'approved'), title: 'Execute the paused tool call and resume the agent turn' }, 'Approve'),
-      h('button', { onclick: decide(a.id, 'denied'), title: 'Return the denial to the model as the tool result; nothing external runs' }, 'Deny')))
-    : [h('li', {}, 'No pending approvals.')]);
+	const list = await api("/api/approvals?status=pending");
+	$("#apprBadge").textContent = list.length || "";
+	const decide = (id, decision) => async () => {
+		await api(`/api/approvals/${id}/decide`, {
+			method: "POST",
+			body: JSON.stringify({ decision, by: "owner" }),
+		});
+		refreshApprovals();
+		if (currentSession) selectSession(currentSession); // resumed turn appends messages
+	};
+	fill(
+		"#approvals",
+		list.length
+			? list.map((a) =>
+					h(
+						"li",
+						{ class: "approval" },
+						h("strong", {}, a.kind),
+						` - ${a.summary} `,
+						h(
+							"button",
+							{
+								onclick: decide(a.id, "approved"),
+								title: "Execute the paused tool call and resume the agent turn",
+							},
+							"Approve",
+						),
+						h(
+							"button",
+							{
+								onclick: decide(a.id, "denied"),
+								title:
+									"Return the denial to the model as the tool result; nothing external runs",
+							},
+							"Deny",
+						),
+					),
+				)
+			: [h("li", {}, "No pending approvals.")],
+	);
 }
 
 // Session internals: checkpointed tool turns + subagent list (both were
 // API-only before the consolidation pass — now the dashboard covers them).
-$('#ckptBtn').onclick = async () => {
-  if (!currentSession) return;
-  const ckpts = await api(`/api/sessions/${currentSession}/checkpoints`);
-  $('#sessionInternals').textContent = ckpts.length
-    ? ckpts.map(c => `[${c.status}] ${c.toolName || 'turn'} ${c.summary || ''} (${c.id})`).join('\n')
-    : 'No checkpoints in this session.';
+$("#ckptBtn").onclick = async () => {
+	if (!currentSession) return;
+	const ckpts = await api(`/api/sessions/${currentSession}/checkpoints`);
+	$("#sessionInternals").textContent = ckpts.length
+		? ckpts
+				.map(
+					(c) =>
+						`[${c.status}] ${c.toolName || "turn"} ${c.summary || ""} (${c.id})`,
+				)
+				.join("\n")
+		: "No checkpoints in this session.";
 };
-$('#subListBtn').onclick = async () => {
-  if (!currentSession) return;
-  const subs = await api(`/api/sessions/${currentSession}/subagents`);
-  $('#sessionInternals').textContent = subs.length
-    ? subs.map(s => `[${s.status}] ${s.id} - ${s.task || ''}`).join('\n')
-    : 'No subagents in this session.';
+$("#subListBtn").onclick = async () => {
+	if (!currentSession) return;
+	const subs = await api(`/api/sessions/${currentSession}/subagents`);
+	$("#sessionInternals").textContent = subs.length
+		? subs.map((s) => `[${s.status}] ${s.id} - ${s.task || ""}`).join("\n")
+		: "No subagents in this session.";
 };
 
 // ---- Console: chat actions -------------------------------------------------
-$('#councilBtn').onclick = async () => {
-  const prompt = $('#input').value.trim();
-  if (!prompt) return alert('Type the council question in the message box first.');
-  $('#councilOut').textContent = 'council deliberating...';
-  const out = await api('/api/council', { method: 'POST', body: JSON.stringify({ prompt, ...(currentSession ? { sessionId: currentSession } : {}) }) });
-  const box = $('#messages');
-  for (const a of out.answers) {
-    box.append(h('div', { class: 'msg assistant' }, `[${a.model}] ${a.ok ? a.text : 'error: ' + a.error}`));
-  }
-  box.append(h('div', { class: 'msg assistant' }, h('strong', {}, 'Council synthesis'), h('br'), out.synthesis));
-  box.scrollTop = 1e9;
-  $('#councilOut').textContent = `${out.models.length} models, ${out.usage.inputTokens + out.usage.outputTokens} tokens`;
-  if (currentSession) await selectSession(currentSession);
+$("#councilBtn").onclick = async () => {
+	const prompt = $("#input").value.trim();
+	if (!prompt)
+		return alert("Type the council question in the message box first.");
+	$("#councilOut").textContent = "council deliberating...";
+	const out = await api("/api/council", {
+		method: "POST",
+		body: JSON.stringify({
+			prompt,
+			...(currentSession ? { sessionId: currentSession } : {}),
+		}),
+	});
+	const box = $("#messages");
+	for (const a of out.answers) {
+		box.append(
+			h(
+				"div",
+				{ class: "msg assistant" },
+				`[${a.model}] ${a.ok ? a.text : "error: " + a.error}`,
+			),
+		);
+	}
+	box.append(
+		h(
+			"div",
+			{ class: "msg assistant" },
+			h("strong", {}, "Council synthesis"),
+			h("br"),
+			out.synthesis,
+		),
+	);
+	box.scrollTop = 1e9;
+	$("#councilOut").textContent =
+		`${out.models.length} models, ${out.usage.inputTokens + out.usage.outputTokens} tokens`;
+	if (currentSession) await selectSession(currentSession);
 };
-$('#subagentBtn').onclick = async () => {
-  const task = $('#input').value.trim();
-  if (!task) return alert('Type the subagent task in the message box first.');
-  if (!currentSession) await newChat();
-  $('#subagentOut').textContent = 'subagent running...';
-  const out = await api(`/api/sessions/${currentSession}/subagents`, { method: 'POST', body: JSON.stringify({ task }) });
-  fill('#subagentOut',
-    `subagent ${out.status}: `,
-    h('a', { href: `/api/sessions/${out.subagent.id}/transcript`, target: '_blank' }, 'transcript'));
-  await selectSession(currentSession);
+$("#subagentBtn").onclick = async () => {
+	const task = $("#input").value.trim();
+	if (!task) return alert("Type the subagent task in the message box first.");
+	if (!currentSession) await newChat();
+	$("#subagentOut").textContent = "subagent running...";
+	const out = await api(`/api/sessions/${currentSession}/subagents`, {
+		method: "POST",
+		body: JSON.stringify({ task }),
+	});
+	fill(
+		"#subagentOut",
+		`subagent ${out.status}: `,
+		h(
+			"a",
+			{ href: `/api/sessions/${out.subagent.id}/transcript`, target: "_blank" },
+			"transcript",
+		),
+	);
+	await selectSession(currentSession);
 };
 
 // Streaming chat (SSE /chat/stream): renders deltas as they arrive; falls back
 // to the plain /chat endpoint if the stream fails before the first delta.
 async function streamChat(text) {
-  const box = $('#messages');
-  const userDiv = h('div', { class: 'msg user' }, text);
-  const div = h('div', { class: 'msg assistant' }, '...');
-  box.append(userDiv, div);
-  box.scrollTop = 1e9;
-  let gotDelta = false;
-  try {
-    const r = await fetch(`/api/sessions/${currentSession}/chat/stream`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
-    });
-    if (!r.ok || !r.body) throw new Error('stream ' + r.status);
-    const reader = r.body.getReader(), decoder = new TextDecoder();
-    let buf = '', assembled = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const frame = buf.slice(0, idx); buf = buf.slice(idx + 2);
-        const line = frame.split('\n').find(l => l.startsWith('data:'));
-        if (!line) continue;
-        const evt = JSON.parse(line.slice(5));
-        if (evt.type === 'delta') { gotDelta = true; assembled += evt.text; div.textContent = assembled; }
-        if (evt.type === 'error') throw new Error(evt.error);
-      }
-    }
-    if (!gotDelta) throw new Error('empty stream');
-  } catch (err) {
-    if (gotDelta) { div.textContent += `\n[stream interrupted: ${err.message}]`; return; }
-    div.remove(); userDiv.remove();
-    const out = await api(`/api/sessions/${currentSession}/chat`, { method: 'POST', body: JSON.stringify({ text }) });
-    if (out.fallback) console.warn('provider fallback used');
-  }
-  await selectSession(currentSession);
+	const box = $("#messages");
+	const userDiv = h("div", { class: "msg user" }, text);
+	const div = h("div", { class: "msg assistant" }, "...");
+	box.append(userDiv, div);
+	box.scrollTop = 1e9;
+	let gotDelta = false;
+	try {
+		const r = await fetch(`/api/sessions/${currentSession}/chat/stream`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ text }),
+		});
+		if (!r.ok || !r.body) throw new Error("stream " + r.status);
+		const reader = r.body.getReader(),
+			decoder = new TextDecoder();
+		let buf = "",
+			assembled = "";
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buf += decoder.decode(value, { stream: true });
+			let idx;
+			while ((idx = buf.indexOf("\n\n")) >= 0) {
+				const frame = buf.slice(0, idx);
+				buf = buf.slice(idx + 2);
+				const line = frame.split("\n").find((l) => l.startsWith("data:"));
+				if (!line) continue;
+				const evt = JSON.parse(line.slice(5));
+				if (evt.type === "delta") {
+					gotDelta = true;
+					assembled += evt.text;
+					div.textContent = assembled;
+				}
+				if (evt.type === "error") throw new Error(evt.error);
+			}
+		}
+		if (!gotDelta) throw new Error("empty stream");
+	} catch (err) {
+		if (gotDelta) {
+			div.textContent += `\n[stream interrupted: ${err.message}]`;
+			return;
+		}
+		div.remove();
+		userDiv.remove();
+		const out = await api(`/api/sessions/${currentSession}/chat`, {
+			method: "POST",
+			body: JSON.stringify({ text }),
+		});
+		if (out.fallback) console.warn("provider fallback used");
+	}
+	await selectSession(currentSession);
 }
-$('#composer').onsubmit = async e => {
-  e.preventDefault();
-  const text = $('#input').value.trim(); if (!text) return;
-  if (!currentSession) await newChat();
-  $('#input').value = '';
-  if ($('#toolMode')?.checked) {
-    // Streaming tool loop: render text deltas + tool activity as they happen.
-    const box = $('#messages');
-    box.append(h('div', { class: 'msg user' }, text));
-    const live = h('div', { class: 'msg assistant' });
-    box.append(live);
-    try {
-      const r = await fetch(`/api/sessions/${currentSession}/chat/tools/stream`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
-      if (!r.ok || !r.body) throw new Error('tool stream unavailable');
-      const reader = r.body.getReader(), decoder = new TextDecoder();
-      let buffer = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split('\n\n'); buffer = frames.pop() || '';
-        for (const frame of frames) {
-          const line = frame.split('\n').find(l => l.startsWith('data:'));
-          if (!line) continue;
-          const evt = JSON.parse(line.slice(5));
-          if (evt.type === 'delta') { live.textContent += evt.text; box.scrollTop = 1e9; }
-          if (evt.type === 'tool') live.textContent += `\n[tool ${evt.name}: ${evt.status}]`;
-          if (evt.type === 'approval_required') alert(`Approval requested for ${evt.approval.payload.toolName} - see the Approvals panel in the Console. The turn resumes when decided.`);
-          if (evt.type === 'error') throw new Error(evt.error);
-        }
-      }
-    } catch (err) {
-      const out = await api(`/api/sessions/${currentSession}/chat/tools`, { method: 'POST', body: JSON.stringify({ text }) });
-      if (out.status === 'approval_required') alert(`Approval requested for ${out.approval.payload.toolName} - see the Approvals panel in the Console.`);
-    }
-    await selectSession(currentSession);
-    refreshApprovals();
-    return;
-  }
-  await streamChat(text);
+$("#composer").onsubmit = async (e) => {
+	e.preventDefault();
+	const text = $("#input").value.trim();
+	if (!text) return;
+	if (!currentSession) await newChat();
+	$("#input").value = "";
+	if ($("#toolMode")?.checked) {
+		// Streaming tool loop: render text deltas + tool activity as they happen.
+		const box = $("#messages");
+		box.append(h("div", { class: "msg user" }, text));
+		const live = h("div", { class: "msg assistant" });
+		box.append(live);
+		try {
+			const r = await fetch(
+				`/api/sessions/${currentSession}/chat/tools/stream`,
+				{
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ text }),
+				},
+			);
+			if (!r.ok || !r.body) throw new Error("tool stream unavailable");
+			const reader = r.body.getReader(),
+				decoder = new TextDecoder();
+			let buffer = "";
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				const frames = buffer.split("\n\n");
+				buffer = frames.pop() || "";
+				for (const frame of frames) {
+					const line = frame.split("\n").find((l) => l.startsWith("data:"));
+					if (!line) continue;
+					const evt = JSON.parse(line.slice(5));
+					if (evt.type === "delta") {
+						live.textContent += evt.text;
+						box.scrollTop = 1e9;
+					}
+					if (evt.type === "tool")
+						live.textContent += `\n[tool ${evt.name}: ${evt.status}]`;
+					if (evt.type === "approval_required")
+						alert(
+							`Approval requested for ${evt.approval.payload.toolName} - see the Approvals panel in the Console. The turn resumes when decided.`,
+						);
+					if (evt.type === "error") throw new Error(evt.error);
+				}
+			}
+		} catch (err) {
+			const out = await api(`/api/sessions/${currentSession}/chat/tools`, {
+				method: "POST",
+				body: JSON.stringify({ text }),
+			});
+			if (out.status === "approval_required")
+				alert(
+					`Approval requested for ${out.approval.payload.toolName} - see the Approvals panel in the Console.`,
+				);
+		}
+		await selectSession(currentSession);
+		refreshApprovals();
+		return;
+	}
+	await streamChat(text);
 };
-document.querySelectorAll('#demoTools [data-tool]').forEach(b => b.onclick = async () => {
-  if (!currentSession) await newChat();
-  const r = await api(`/api/sessions/${currentSession}/tools`, { method: 'POST', body: JSON.stringify({ toolName: b.dataset.tool, summary: 'Demo attempt from web UI' }) });
-  alert(r.status === 'approval_required' ? 'Approval requested - see the Approvals panel in the Console.' : `Tool result: ${r.status}${r.reason ? ' (' + r.reason + ')' : ''}`);
-  refreshApprovals();
-});
+document.querySelectorAll("#demoTools [data-tool]").forEach(
+	(b) =>
+		(b.onclick = async () => {
+			if (!currentSession) await newChat();
+			const r = await api(`/api/sessions/${currentSession}/tools`, {
+				method: "POST",
+				body: JSON.stringify({
+					toolName: b.dataset.tool,
+					summary: "Demo attempt from web UI",
+				}),
+			});
+			alert(
+				r.status === "approval_required"
+					? "Approval requested - see the Approvals panel in the Console."
+					: `Tool result: ${r.status}${r.reason ? " (" + r.reason + ")" : ""}`,
+			);
+			refreshApprovals();
+		}),
+);
 
 // ---- Automate: sandbox & VMs ----------------------------------------------
 // Full lifecycle coverage (create/exec/snapshot/rollback/pause/resume/destroy)
 // for both drivers: the workspace dev cell and real Cloud Hypervisor microVMs.
 async function loadSandbox() {
-  try {
-    const [caps, sessions] = await Promise.all([api('/api/sandbox'), api('/api/sandbox/sessions')]);
-    fill('#sandboxCaps',
-      h('strong', {}, caps.driver), ` driver - ${caps.available ? 'available' : 'disabled'}: ${caps.reason}`,
-      h('br'),
-      h('span', { class: 'hint', title: 'The sandbox lifecycle contract this backend implements' }, 'contract: ' + (caps.contract || []).join(', ')));
-    fill('#sandboxList', sessions.length ? sessions.map(s => {
-      const out = h('pre', { class: 'out', 'data-sbout': '', title: 'Command output / action results appear here' });
-      const cmdInput = h('input', { 'data-sbcmd': '', placeholder: 'command to run in the sandbox (e.g. echo hello)', size: 34, title: 'Runs inside the sandbox: the workspace cell executes on the host inside the cell dir; the VM driver executes in the guest via the vsock agent' });
-      const sel = h('select', { 'data-sbsel': '', title: 'Snapshot to roll back to - rollback restores disk and (for VMs) RAM state' },
-        s.snapshots.map(x => h('option', { value: x.name }, `${x.name} (${x.at})`)));
-      // run() wraps one lifecycle action and prints the JSON result inline so
-      // every button gives immediate feedback in-place (no alert fatigue).
-      const run = async (action, body = {}) => {
-        try {
-          const r = await api(`/api/sandbox/sessions/${s.id}/${action}`, { method: 'POST', body: JSON.stringify(body) });
-          out.textContent = JSON.stringify(r, null, 2);
-          if (action === 'destroy' || action === 'snapshot' || action === 'rollback') loadSandbox();
-        } catch (err) { out.textContent = `${action} failed: ${err.message}`; }
-      };
-      return h('li', { class: 'sandbox-card' },
-        h('strong', {}, s.userId), ' ', h('code', {}, s.id.slice(0, 8)), ' ',
-        h('span', { class: 'hint' }, `${s.status}${s.paused ? ' (paused)' : ''}${s.hypervisor ? ' - real VM' : ' - workspace cell'}${s.guestPort ? ' - guest agent :' + s.guestPort : ''}`),
-        h('div', { class: 'row' },
-          cmdInput,
-          h('button', { onclick: () => run('exec', { cmd: cmdInput.value }), title: 'Execute the command in this sandbox and show stdout/stderr here' }, 'Run'),
-          h('button', { onclick: () => run('snapshot'), title: 'Snapshot the sandbox state now (VM snapshots pause -> snapshot -> resume automatically)' }, 'Snapshot'),
-          sel,
-          h('button', {
-            onclick: () => sel.value ? run('rollback', { snapshot: sel.value }) : alert('No snapshot selected - take a snapshot first.'),
-            title: 'Roll back to the selected snapshot (VM: shutdown -> restore -> resume)',
-          }, 'Roll back'),
-          h('button', { onclick: () => run('pause'), title: 'Pause the sandbox - execution is blocked until resumed' }, 'Pause'),
-          h('button', { onclick: () => run('resume'), title: 'Resume a paused sandbox' }, 'Resume'),
-          confirmButton('Destroy', () => run('destroy'), { title: 'Destroy this sandbox session (VM: shutdown + delete; workspace dirs are kept for audit) - click twice to confirm', dangerLabel: 'Yes, destroy' })),
-        out);
-    }) : [h('li', {}, 'No sandbox sessions. Create one above (driver must be enabled in the backend).')]);
-  } catch (e) {
-    $('#sandboxCaps').textContent = 'Sandbox status unavailable: ' + e.message;
-  }
+	try {
+		const [caps, sessions] = await Promise.all([
+			api("/api/sandbox"),
+			api("/api/sandbox/sessions"),
+		]);
+		fill(
+			"#sandboxCaps",
+			h("strong", {}, caps.driver),
+			` driver - ${caps.available ? "available" : "disabled"}: ${caps.reason}`,
+			h("br"),
+			h(
+				"span",
+				{
+					class: "hint",
+					title: "The sandbox lifecycle contract this backend implements",
+				},
+				"contract: " + (caps.contract || []).join(", "),
+			),
+		);
+		fill(
+			"#sandboxList",
+			sessions.length
+				? sessions.map((s) => {
+						const out = h("pre", {
+							class: "out",
+							"data-sbout": "",
+							title: "Command output / action results appear here",
+						});
+						const cmdInput = h("input", {
+							"data-sbcmd": "",
+							placeholder: "command to run in the sandbox (e.g. echo hello)",
+							size: 34,
+							title:
+								"Runs inside the sandbox: the workspace cell executes on the host inside the cell dir; the VM driver executes in the guest via the vsock agent",
+						});
+						const sel = h(
+							"select",
+							{
+								"data-sbsel": "",
+								title:
+									"Snapshot to roll back to - rollback restores disk and (for VMs) RAM state",
+							},
+							s.snapshots.map((x) =>
+								h("option", { value: x.name }, `${x.name} (${x.at})`),
+							),
+						);
+						// run() wraps one lifecycle action and prints the JSON result inline so
+						// every button gives immediate feedback in-place (no alert fatigue).
+						const run = async (action, body = {}) => {
+							try {
+								const r = await api(`/api/sandbox/sessions/${s.id}/${action}`, {
+									method: "POST",
+									body: JSON.stringify(body),
+								});
+								out.textContent = JSON.stringify(r, null, 2);
+								if (
+									action === "destroy" ||
+									action === "snapshot" ||
+									action === "rollback"
+								)
+									loadSandbox();
+							} catch (err) {
+								out.textContent = `${action} failed: ${err.message}`;
+							}
+						};
+						return h(
+							"li",
+							{ class: "sandbox-card" },
+							h("strong", {}, s.userId),
+							" ",
+							h("code", {}, s.id.slice(0, 8)),
+							" ",
+							h(
+								"span",
+								{ class: "hint" },
+								`${s.status}${s.paused ? " (paused)" : ""}${s.hypervisor ? " - real VM" : " - workspace cell"}${s.guestPort ? " - guest agent :" + s.guestPort : ""}`,
+							),
+							h(
+								"div",
+								{ class: "row" },
+								cmdInput,
+								h(
+									"button",
+									{
+										onclick: () => run("exec", { cmd: cmdInput.value }),
+										title:
+											"Execute the command in this sandbox and show stdout/stderr here",
+									},
+									"Run",
+								),
+								h(
+									"button",
+									{
+										onclick: () => run("snapshot"),
+										title:
+											"Snapshot the sandbox state now (VM snapshots pause -> snapshot -> resume automatically)",
+									},
+									"Snapshot",
+								),
+								sel,
+								h(
+									"button",
+									{
+										onclick: () =>
+											sel.value
+												? run("rollback", { snapshot: sel.value })
+												: alert(
+														"No snapshot selected - take a snapshot first.",
+													),
+										title:
+											"Roll back to the selected snapshot (VM: shutdown -> restore -> resume)",
+									},
+									"Roll back",
+								),
+								h(
+									"button",
+									{
+										onclick: () => run("pause"),
+										title:
+											"Pause the sandbox - execution is blocked until resumed",
+									},
+									"Pause",
+								),
+								h(
+									"button",
+									{
+										onclick: () => run("resume"),
+										title: "Resume a paused sandbox",
+									},
+									"Resume",
+								),
+								confirmButton("Destroy", () => run("destroy"), {
+									title:
+										"Destroy this sandbox session (VM: shutdown + delete; workspace dirs are kept for audit) - click twice to confirm",
+									dangerLabel: "Yes, destroy",
+								}),
+							),
+							out,
+						);
+					})
+				: [
+						h(
+							"li",
+							{},
+							"No sandbox sessions. Create one above (driver must be enabled in the backend).",
+						),
+					],
+		);
+	} catch (e) {
+		$("#sandboxCaps").textContent = "Sandbox status unavailable: " + e.message;
+	}
 }
-$('#sandboxForm').onsubmit = async e => {
-  e.preventDefault();
-  try {
-    const s = await api('/api/sandbox/sessions', { method: 'POST', body: JSON.stringify({ userId: $('#sandboxUser').value.trim() }) });
-    $('#sandboxStatus').textContent = s.status === 'disabled' ? `disabled: ${s.reason || ''}` : `created ${s.id.slice(0, 8)} for ${s.userId}`;
-    loadSandbox();
-  } catch (err) { $('#sandboxStatus').textContent = err.message; }
+$("#sandboxForm").onsubmit = async (e) => {
+	e.preventDefault();
+	try {
+		const s = await api("/api/sandbox/sessions", {
+			method: "POST",
+			body: JSON.stringify({ userId: $("#sandboxUser").value.trim() }),
+		});
+		$("#sandboxStatus").textContent =
+			s.status === "disabled"
+				? `disabled: ${s.reason || ""}`
+				: `created ${s.id.slice(0, 8)} for ${s.userId}`;
+		loadSandbox();
+	} catch (err) {
+		$("#sandboxStatus").textContent = err.message;
+	}
 };
-$('#sandboxRefresh').onclick = loadSandbox;
+$("#sandboxRefresh").onclick = loadSandbox;
 
 // ---- Automate: tasks, objectives, spaces -----------------------------------
 async function loadTasks() {
-  const list = await api('/api/tasks');
-  const set = (id, status) => async () => {
-    await api(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
-    loadTasks();
-  };
-  fill('#tasks', list.length ? list.map(t =>
-    h('li', {}, `[${t.status}] ${t.title}${t.nextRunAt ? ' - next ' + t.nextRunAt : ''} `,
-      t.status !== 'done'
-        ? h('button', { onclick: set(t.id, 'done'), title: 'Mark this task complete' }, 'Done')
-        : h('button', { onclick: set(t.id, 'todo'), title: 'Reopen this task' }, 'Reopen')))
-    : [h('li', {}, 'No tasks.')]);
+	const list = await api("/api/tasks");
+	const set = (id, status) => async () => {
+		await api(`/api/tasks/${id}`, {
+			method: "PATCH",
+			body: JSON.stringify({ status }),
+		});
+		loadTasks();
+	};
+	fill(
+		"#tasks",
+		list.length
+			? list.map((t) =>
+					h(
+						"li",
+						{},
+						`[${t.status}] ${t.title}${t.nextRunAt ? " - next " + t.nextRunAt : ""} `,
+						t.status !== "done"
+							? h(
+									"button",
+									{
+										onclick: set(t.id, "done"),
+										title: "Mark this task complete",
+									},
+									"Done",
+								)
+							: h(
+									"button",
+									{ onclick: set(t.id, "todo"), title: "Reopen this task" },
+									"Reopen",
+								),
+					),
+				)
+			: [h("li", {}, "No tasks.")],
+	);
 }
 async function loadObjectives() {
-  const list = await api('/api/objectives');
-  fill('#objectives', list.length ? list.map(o =>
-    h('li', {}, h('span', {}, `[${o.status}] `), h('strong', {}, o.title), ` - ${o.objectivePrompt}`,
-      o.lastResult ? h('br') : null, o.lastResult ? `last: ${String(o.lastResult).slice(0, 140)}` : null,
-      o.nextRunAt ? h('br') : null, o.nextRunAt ? `next ${o.nextRunAt}` : null))
-    : [h('li', {}, 'No objectives.')]);
+	const list = await api("/api/objectives");
+	fill(
+		"#objectives",
+		list.length
+			? list.map((o) =>
+					h(
+						"li",
+						{},
+						h("span", {}, `[${o.status}] `),
+						h("strong", {}, o.title),
+						` - ${o.objectivePrompt}`,
+						o.lastResult ? h("br") : null,
+						o.lastResult ? `last: ${String(o.lastResult).slice(0, 140)}` : null,
+						o.nextRunAt ? h("br") : null,
+						o.nextRunAt ? `next ${o.nextRunAt}` : null,
+					),
+				)
+			: [h("li", {}, "No objectives.")],
+	);
 }
-$('#taskForm').onsubmit = async e => {
-  e.preventDefault();
-  const mins = Number($('#taskEvery').value);
-  await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title: $('#taskTitle').value, ...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}) }) });
-  $('#taskTitle').value = ''; $('#taskEvery').value = ''; loadTasks();
+$("#taskForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const mins = Number($("#taskEvery").value);
+	await api("/api/tasks", {
+		method: "POST",
+		body: JSON.stringify({
+			title: $("#taskTitle").value,
+			...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
+		}),
+	});
+	$("#taskTitle").value = "";
+	$("#taskEvery").value = "";
+	loadTasks();
 };
-$('#heartbeatBtn').onclick = async () => {
-  const out = await api('/api/scheduler/run', { method: 'POST', body: '{}' });
-  $('#heartbeatOut').textContent = `scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
-  loadTasks(); loadObjectives();
+$("#heartbeatBtn").onclick = async () => {
+	const out = await api("/api/scheduler/run", { method: "POST", body: "{}" });
+	$("#heartbeatOut").textContent =
+		`scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
+	loadTasks();
+	loadObjectives();
 };
-$('#objectiveForm').onsubmit = async e => {
-  e.preventDefault();
-  const mins = Number($('#objEvery').value);
-  await api('/api/objectives', { method: 'POST', body: JSON.stringify({ title: $('#objTitle').value, prompt: $('#objPrompt').value, ...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}) }) });
-  $('#objTitle').value = ''; $('#objPrompt').value = ''; $('#objEvery').value = '';
-  loadObjectives();
+$("#objectiveForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const mins = Number($("#objEvery").value);
+	await api("/api/objectives", {
+		method: "POST",
+		body: JSON.stringify({
+			title: $("#objTitle").value,
+			prompt: $("#objPrompt").value,
+			...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
+		}),
+	});
+	$("#objTitle").value = "";
+	$("#objPrompt").value = "";
+	$("#objEvery").value = "";
+	loadObjectives();
 };
-$('#objRunBtn').onclick = async () => {
-  const out = await api('/api/objectives/run', { method: 'POST', body: '{}' });
-  alert(`Objectives ran: ${out.ran.length}`);
-  loadObjectives();
+$("#objRunBtn").onclick = async () => {
+	const out = await api("/api/objectives/run", { method: "POST", body: "{}" });
+	alert(`Objectives ran: ${out.ran.length}`);
+	loadObjectives();
 };
 async function loadSpaces() {
-  const list = await api('/api/spaces');
-  fill('#spaceList', list.length ? list.map(s =>
-    h('li', {},
-      h('a', { href: `/spaces/${s.id}`, target: '_blank', title: 'Open this Space in a new tab' }, s.name),
-      ` (${s.bytes} bytes) `,
-      h('button', {
-        onclick: async () => { await api('/api/spaces/' + s.id, { method: 'DELETE' }); loadSpaces(); },
-        title: 'Unpublish this Space',
-      }, 'Delete')))
-    : [h('li', {}, 'No spaces published.')]);
+	const list = await api("/api/spaces");
+	fill(
+		"#spaceList",
+		list.length
+			? list.map((s) =>
+					h(
+						"li",
+						{},
+						h(
+							"a",
+							{
+								href: `/spaces/${s.id}`,
+								target: "_blank",
+								title: "Open this Space in a new tab",
+							},
+							s.name,
+						),
+						` (${s.bytes} bytes) `,
+						h(
+							"button",
+							{
+								onclick: async () => {
+									await api("/api/spaces/" + s.id, { method: "DELETE" });
+									loadSpaces();
+								},
+								title: "Unpublish this Space",
+							},
+							"Delete",
+						),
+					),
+				)
+			: [h("li", {}, "No spaces published.")],
+	);
 }
-$('#spaceForm').onsubmit = async e => {
-  e.preventDefault();
-  await api('/api/spaces', { method: 'POST', body: JSON.stringify({ name: $('#spaceName').value, html: $('#spaceHtml').value || '<h1>Untitled space</h1>' }) });
-  $('#spaceName').value = ''; $('#spaceHtml').value = '';
-  loadSpaces();
+$("#spaceForm").onsubmit = async (e) => {
+	e.preventDefault();
+	await api("/api/spaces", {
+		method: "POST",
+		body: JSON.stringify({
+			name: $("#spaceName").value,
+			html: $("#spaceHtml").value || "<h1>Untitled space</h1>",
+		}),
+	});
+	$("#spaceName").value = "";
+	$("#spaceHtml").value = "";
+	loadSpaces();
 };
 
 // ---- Memory & Agents: L2 facts ---------------------------------------------
 async function loadMemory() {
-  const [list, backend] = await Promise.all([
-    api('/api/memory'),
-    api('/api/memory/backend').catch(() => ({ backend: 'local', ok: true })),
-  ]);
-  fill('#facts', list.length ? list.map(f =>
-    h('li', {}, h('strong', {}, f.key), ` [${f.role}]: ${f.value}`))
-    : [h('li', {}, 'No facts yet.')]);
-  $('#memBackend').textContent = `search backend: ${backend.backend}${backend.ok ? ' (ok)' : ' (unhealthy - falling back to local hybrid store)'}`;
+	const [list, backend] = await Promise.all([
+		api("/api/memory"),
+		api("/api/memory/backend").catch(() => ({ backend: "local", ok: true })),
+	]);
+	fill(
+		"#facts",
+		list.length
+			? list.map((f) =>
+					h("li", {}, h("strong", {}, f.key), ` [${f.role}]: ${f.value}`),
+				)
+			: [h("li", {}, "No facts yet.")],
+	);
+	$("#memBackend").textContent =
+		`search backend: ${backend.backend}${backend.ok ? " (ok)" : " (unhealthy - falling back to local hybrid store)"}`;
 }
-$('#factForm').onsubmit = async e => {
-  e.preventDefault();
-  await api('/api/memory', { method: 'POST', body: JSON.stringify({ key: $('#factKey').value, value: $('#factValue').value, role: $('#factRole').value || '*' }) });
-  $('#factKey').value = ''; $('#factValue').value = ''; loadMemory();
+$("#factForm").onsubmit = async (e) => {
+	e.preventDefault();
+	await api("/api/memory", {
+		method: "POST",
+		body: JSON.stringify({
+			key: $("#factKey").value,
+			value: $("#factValue").value,
+			role: $("#factRole").value || "*",
+		}),
+	});
+	$("#factKey").value = "";
+	$("#factValue").value = "";
+	loadMemory();
 };
-$('#memSearchForm').onsubmit = async e => {
-  e.preventDefault();
-  const hits = await api('/api/memory/search?q=' + encodeURIComponent($('#memQuery').value));
-  fill('#memResults', hits.length ? hits.map(f =>
-    h('li', {}, h('strong', {}, f.key), ` (score ${f.score}): ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}`))
-    : [h('li', {}, 'No matches.')]);
+$("#memSearchForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const hits = await api(
+		"/api/memory/search?q=" + encodeURIComponent($("#memQuery").value),
+	);
+	fill(
+		"#memResults",
+		hits.length
+			? hits.map((f) =>
+					h(
+						"li",
+						{},
+						h("strong", {}, f.key),
+						` (score ${f.score}): ${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`,
+					),
+				)
+			: [h("li", {}, "No matches.")],
+	);
 };
 
 // ---- Memory & Agents: secure messaging -------------------------------------
@@ -393,295 +772,664 @@ $('#memSearchForm').onsubmit = async e => {
 // corrupt/partial record (user edits, quota eviction mid-write), and one bad
 // parse must degrade to "not registered" instead of breaking every handler.
 function loadMe() {
-  try { return JSON.parse(localStorage.getItem('angelagent-agent') || 'null'); }
-  catch { return null; }
+	try {
+		return JSON.parse(localStorage.getItem("angelagent-agent") || "null");
+	} catch {
+		return null;
+	}
 }
 function pemToDer(pem) {
-  const b64 = pem.replace(/-----BEGIN [^-]+-----/, '').replace(/-----END [^-]+-----/, '').replace(/\s+/g, '');
-  return Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+	const b64 = pem
+		.replace(/-----BEGIN [^-]+-----/, "")
+		.replace(/-----END [^-]+-----/, "")
+		.replace(/\s+/g, "");
+	return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 }
 async function signLocal(envelope) {
-  const me = loadMe();
-  if (!me) throw new Error('register this device first');
-  const key = await crypto.subtle.importKey('pkcs8', pemToDer(me.privateKeyPem), { name: 'Ed25519' }, false, ['sign']);
-  const canonical = [envelope.sender, envelope.to, envelope.channelId, envelope.ts, envelope.nonce, envelope.body].join('|');
-  const sig = await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(canonical));
-  return btoa(String.fromCharCode(...new Uint8Array(sig)));
+	const me = loadMe();
+	if (!me) throw new Error("register this device first");
+	const key = await crypto.subtle.importKey(
+		"pkcs8",
+		pemToDer(me.privateKeyPem),
+		{ name: "Ed25519" },
+		false,
+		["sign"],
+	);
+	const canonical = [
+		envelope.sender,
+		envelope.to,
+		envelope.channelId,
+		envelope.ts,
+		envelope.nonce,
+		envelope.body,
+	].join("|");
+	const sig = await crypto.subtle.sign(
+		"Ed25519",
+		key,
+		new TextEncoder().encode(canonical),
+	);
+	return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 async function loadMessages() {
-  const me = loadMe();
-  $('#agentMe').textContent = me ? `This device: ${me.agent.id} (${me.agent.platform})` : 'This device is not registered yet.';
-  const agents = await api('/api/agents');
-  fill('#agentList', agents.length ? agents.map(a =>
-    h('li', {}, h('strong', {}, a.id), ` [${a.role}/${a.platform}${a.machine ? '@' + a.machine : ''}]${a.stale ? ' (stale)' : ''} `,
-      h('button', {
-        onclick: async () => {
-          try { await api(`/api/agents/${a.id}/heartbeat`, { method: 'POST', body: '{}' }); loadMessages(); }
-          catch (err) { alert(err.message); }
-        },
-        title: "Refresh this agent's heartbeat so it does not go stale",
-      }, 'Heartbeat')))
-    : [h('li', {}, 'No agents registered.')]);
-  const channels = await api('/api/channels');
-  fill('#channelList', channels.length ? channels.map(c =>
-    h('li', {},
-      h('button', {
-        onclick: async () => {
-          const me2 = loadMe();
-          const history = await api('/api/channels/' + c.id + '/messages', { headers: me2 ? { 'x-agent-id': me2.agent.id } : {} });
-          fill('#msgInbox', history.map(m => h('li', {}, h('strong', {}, m.sender), ': ', m.body)));
-          $('#msgChannel').value = c.id;
-        },
-        title: "Load this channel's history (observation rules enforced server-side)",
-      }, h('strong', {}, c.name)),
-      ` (${c.id}) members: ${c.members.join(', ')} `,
-      h('button', {
-        onclick: async () => {
-          const me2 = loadMe();
-          if (!me2) return alert('Register this device first.');
-          try { await api(`/api/channels/${c.id}/join`, { method: 'POST', body: JSON.stringify({ agentId: me2.agent.id }) }); loadMessages(); }
-          catch (err) { alert(err.message); }
-        },
-        title: "Add this device's agent to this channel",
-      }, 'Join')))
-    : [h('li', {}, 'No channels yet.')]);
-  if (me) {
-    const inbox = await api('/api/messages/inbox?observe=true', { headers: { 'x-agent-id': me.agent.id } });
-    fill('#msgInbox', inbox.slice(-12).map(m =>
-      h('li', {}, h('strong', {}, m.sender), ` -> ${m.channelId || m.to}: `, m.body)));
-  }
+	const me = loadMe();
+	$("#agentMe").textContent = me
+		? `This device: ${me.agent.id} (${me.agent.platform})`
+		: "This device is not registered yet.";
+	const agents = await api("/api/agents");
+	fill(
+		"#agentList",
+		agents.length
+			? agents.map((a) =>
+					h(
+						"li",
+						{},
+						h("strong", {}, a.id),
+						` [${a.role}/${a.platform}${a.machine ? "@" + a.machine : ""}]${a.stale ? " (stale)" : ""} `,
+						h(
+							"button",
+							{
+								onclick: async () => {
+									try {
+										await api(`/api/agents/${a.id}/heartbeat`, {
+											method: "POST",
+											body: "{}",
+										});
+										loadMessages();
+									} catch (err) {
+										alert(err.message);
+									}
+								},
+								title: "Refresh this agent's heartbeat so it does not go stale",
+							},
+							"Heartbeat",
+						),
+					),
+				)
+			: [h("li", {}, "No agents registered.")],
+	);
+	const channels = await api("/api/channels");
+	fill(
+		"#channelList",
+		channels.length
+			? channels.map((c) =>
+					h(
+						"li",
+						{},
+						h(
+							"button",
+							{
+								onclick: async () => {
+									const me2 = loadMe();
+									const history = await api(
+										"/api/channels/" + c.id + "/messages",
+										{ headers: me2 ? { "x-agent-id": me2.agent.id } : {} },
+									);
+									fill(
+										"#msgInbox",
+										history.map((m) =>
+											h("li", {}, h("strong", {}, m.sender), ": ", m.body),
+										),
+									);
+									$("#msgChannel").value = c.id;
+								},
+								title:
+									"Load this channel's history (observation rules enforced server-side)",
+							},
+							h("strong", {}, c.name),
+						),
+						` (${c.id}) members: ${c.members.join(", ")} `,
+						h(
+							"button",
+							{
+								onclick: async () => {
+									const me2 = loadMe();
+									if (!me2) return alert("Register this device first.");
+									try {
+										await api(`/api/channels/${c.id}/join`, {
+											method: "POST",
+											body: JSON.stringify({ agentId: me2.agent.id }),
+										});
+										loadMessages();
+									} catch (err) {
+										alert(err.message);
+									}
+								},
+								title: "Add this device's agent to this channel",
+							},
+							"Join",
+						),
+					),
+				)
+			: [h("li", {}, "No channels yet.")],
+	);
+	if (me) {
+		const inbox = await api("/api/messages/inbox?observe=true", {
+			headers: { "x-agent-id": me.agent.id },
+		});
+		fill(
+			"#msgInbox",
+			inbox
+				.slice(-12)
+				.map((m) =>
+					h(
+						"li",
+						{},
+						h("strong", {}, m.sender),
+						` -> ${m.channelId || m.to}: `,
+						m.body,
+					),
+				),
+		);
+	}
 }
-$('#agentForm').onsubmit = async e => {
-  e.preventDefault();
-  const out = await api('/api/agents/register', { method: 'POST', body: JSON.stringify({ id: $('#agentId').value, platform: $('#agentPlatform').value || 'web', role: 'worker', generateKey: true }) });
-  localStorage.setItem('angelagent-agent', JSON.stringify(out));
-  loadMessages();
+$("#agentForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const out = await api("/api/agents/register", {
+		method: "POST",
+		body: JSON.stringify({
+			id: $("#agentId").value,
+			platform: $("#agentPlatform").value || "web",
+			role: "worker",
+			generateKey: true,
+		}),
+	});
+	localStorage.setItem("angelagent-agent", JSON.stringify(out));
+	loadMessages();
 };
-$('#coordBtn').onclick = async () => {
-  const me = loadMe();
-  await api('/api/channels/coordinator', { method: 'POST', body: JSON.stringify({ coordinatorId: me?.agent?.id || null }) });
-  loadMessages();
+$("#coordBtn").onclick = async () => {
+	const me = loadMe();
+	await api("/api/channels/coordinator", {
+		method: "POST",
+		body: JSON.stringify({ coordinatorId: me?.agent?.id || null }),
+	});
+	loadMessages();
 };
-$('#chanForm').onsubmit = async e => {
-  e.preventDefault();
-  const me = loadMe();
-  if (!me) return alert('Register this device first (it becomes the channel creator).');
-  try {
-    await api('/api/channels', { method: 'POST', body: JSON.stringify({ name: $('#chanName').value, createdBy: me.agent.id }) });
-    $('#chanName').value = '';
-    loadMessages();
-  } catch (err) { alert(err.message); }
+$("#chanForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const me = loadMe();
+	if (!me)
+		return alert(
+			"Register this device first (it becomes the channel creator).",
+		);
+	try {
+		await api("/api/channels", {
+			method: "POST",
+			body: JSON.stringify({
+				name: $("#chanName").value,
+				createdBy: me.agent.id,
+			}),
+		});
+		$("#chanName").value = "";
+		loadMessages();
+	} catch (err) {
+		alert(err.message);
+	}
 };
-$('#msgForm').onsubmit = async e => {
-  e.preventDefault();
-  const me = loadMe();
-  if (!me) return alert('Register this device first.');
-  const target = $('#msgChannel').value.trim();
-  const envelope = target.startsWith('DM:')
-    ? { sender: me.agent.id, to: target.slice(3), channelId: '', ts: Date.now(), nonce: crypto.randomUUID(), body: $('#msgBody').value }
-    : { sender: me.agent.id, to: '', channelId: target, ts: Date.now(), nonce: crypto.randomUUID(), body: $('#msgBody').value };
-  try {
-    envelope.signature = await signLocal(envelope);
-    await api('/api/messages', { method: 'POST', body: JSON.stringify(envelope) });
-    $('#msgBody').value = '';
-    loadMessages();
-  } catch (err) { alert(err.message + ' (Ed25519 signing needs a current Edge/Chrome)'); }
+$("#msgForm").onsubmit = async (e) => {
+	e.preventDefault();
+	const me = loadMe();
+	if (!me) return alert("Register this device first.");
+	const target = $("#msgChannel").value.trim();
+	const envelope = target.startsWith("DM:")
+		? {
+				sender: me.agent.id,
+				to: target.slice(3),
+				channelId: "",
+				ts: Date.now(),
+				nonce: crypto.randomUUID(),
+				body: $("#msgBody").value,
+			}
+		: {
+				sender: me.agent.id,
+				to: "",
+				channelId: target,
+				ts: Date.now(),
+				nonce: crypto.randomUUID(),
+				body: $("#msgBody").value,
+			};
+	try {
+		envelope.signature = await signLocal(envelope);
+		await api("/api/messages", {
+			method: "POST",
+			body: JSON.stringify(envelope),
+		});
+		$("#msgBody").value = "";
+		loadMessages();
+	} catch (err) {
+		alert(err.message + " (Ed25519 signing needs a current Edge/Chrome)");
+	}
 };
 
 // ---- Admin: system status, aggregates, audit --------------------------------
 // Every backend capability surface in one place (health, kernel, sandbox,
 // prompt, tools, meter) — read-only by design.
 async function loadSystem() {
-  try {
-    const [health, kernel, kernelTools, sandbox, prompt, tools, meter] = await Promise.all([
-      api('/api/health'), api('/api/kernel'), api('/api/kernel/tools').catch(() => ({ tools: [] })), api('/api/sandbox'), api('/api/prompt'), api('/api/tools'), api('/api/meter'),
-    ]);
-    const rows = [
-      ['Service', `${health.service} v${health.version} - ok: ${health.ok}`],
-      ['TormentNexus kernel', kernel.ok ? `${kernel.service} v${kernel.version || '?'} at ${kernel.baseUrl}` : `unavailable at ${kernel.baseUrl} (${kernel.error || 'down'}) - chat falls back to mock`],
-      ['Kernel MCP tools', kernelTools.tools?.length ? `${kernelTools.tools.length} available (e.g. ${kernelTools.tools.slice(0, 5).map(t => t.name).join(', ')})` : 'none listed'],
-      ['Sandbox VM', sandbox.available ? 'available' : `disabled (${sandbox.tech || 'undecided'}) - ${sandbox.reason || ''}`],
-      ['Sandbox contract', (sandbox.contract || []).join(', ')],
-      ['Prompt stack', `v${prompt.version}: ` + prompt.layers.map(l => l.name).join(' -> ')],
-      ['Tools', tools.tools.map(t => `${t.name}${t.approvalClass ? ' [approval: ' + t.approvalClass + ']' : ''}`).join(', ')],
-      ['Model meter (recent)', meter.length ? meter.slice(-5).map(m => `${m.provider} ok=${m.ok}`).join('; ') : 'no calls yet'],
-    ];
-    fill('#systemStatus', h('ul', {}, rows.map(r => h('li', {}, h('strong', {}, r[0] + ': '), r[1]))));
-    const agg = await api('/api/aggregates');
-    fill('#aggregates', h('ul', {}, [
-      h('li', {}, `Sessions: ${agg.sessions} (${agg.sideChats} side chats)`),
-      h('li', {}, `Approvals: ${agg.approvals.pending} pending / ${agg.approvals.approved} approved / ${agg.approvals.denied} denied`),
-      h('li', {}, `Tasks: ${agg.tasks.total} (${agg.tasks.objectives} objectives)`),
-      h('li', {}, `Usage: ${agg.usage.calls} calls, ${agg.usage.inputTokens} in / ${agg.usage.outputTokens} out tokens, ${agg.usage.errors} errors`),
-      h('li', {}, `Agents registered: ${agg.agents} - push subscriptions: ${agg.pushSubscriptions}`),
-    ]));
-  } catch (e) { $('#systemStatus').textContent = 'System status unavailable: ' + e.message; }
+	try {
+		const [health, kernel, kernelTools, sandbox, prompt, tools, meter] =
+			await Promise.all([
+				api("/api/health"),
+				api("/api/kernel"),
+				api("/api/kernel/tools").catch(() => ({ tools: [] })),
+				api("/api/sandbox"),
+				api("/api/prompt"),
+				api("/api/tools"),
+				api("/api/meter"),
+			]);
+		const rows = [
+			["Service", `${health.service} v${health.version} - ok: ${health.ok}`],
+			[
+				"TormentNexus kernel",
+				kernel.ok
+					? `${kernel.service} v${kernel.version || "?"} at ${kernel.baseUrl}`
+					: `unavailable at ${kernel.baseUrl} (${kernel.error || "down"}) - chat falls back to mock`,
+			],
+			[
+				"Kernel MCP tools",
+				kernelTools.tools?.length
+					? `${kernelTools.tools.length} available (e.g. ${kernelTools.tools
+							.slice(0, 5)
+							.map((t) => t.name)
+							.join(", ")})`
+					: "none listed",
+			],
+			[
+				"Sandbox VM",
+				sandbox.available
+					? "available"
+					: `disabled (${sandbox.tech || "undecided"}) - ${sandbox.reason || ""}`,
+			],
+			["Sandbox contract", (sandbox.contract || []).join(", ")],
+			[
+				"Prompt stack",
+				`v${prompt.version}: ` + prompt.layers.map((l) => l.name).join(" -> "),
+			],
+			[
+				"Tools",
+				tools.tools
+					.map(
+						(t) =>
+							`${t.name}${t.approvalClass ? " [approval: " + t.approvalClass + "]" : ""}`,
+					)
+					.join(", "),
+			],
+			[
+				"Model meter (recent)",
+				meter.length
+					? meter
+							.slice(-5)
+							.map((m) => `${m.provider} ok=${m.ok}`)
+							.join("; ")
+					: "no calls yet",
+			],
+		];
+		fill(
+			"#systemStatus",
+			h(
+				"ul",
+				{},
+				rows.map((r) => h("li", {}, h("strong", {}, r[0] + ": "), r[1])),
+			),
+		);
+		const agg = await api("/api/aggregates");
+		fill(
+			"#aggregates",
+			h("ul", {}, [
+				h("li", {}, `Sessions: ${agg.sessions} (${agg.sideChats} side chats)`),
+				h(
+					"li",
+					{},
+					`Approvals: ${agg.approvals.pending} pending / ${agg.approvals.approved} approved / ${agg.approvals.denied} denied`,
+				),
+				h(
+					"li",
+					{},
+					`Tasks: ${agg.tasks.total} (${agg.tasks.objectives} objectives)`,
+				),
+				h(
+					"li",
+					{},
+					`Usage: ${agg.usage.calls} calls, ${agg.usage.inputTokens} in / ${agg.usage.outputTokens} out tokens, ${agg.usage.errors} errors`,
+				),
+				h(
+					"li",
+					{},
+					`Agents registered: ${agg.agents} - push subscriptions: ${agg.pushSubscriptions}`,
+				),
+			]),
+		);
+	} catch (e) {
+		$("#systemStatus").textContent = "System status unavailable: " + e.message;
+	}
 }
-$('#auditBtn').onclick = async () => {
-  try {
-    const entries = await api('/api/audit?limit=50');
-    fill('#auditList', entries.length ? entries.map(a =>
-      h('li', {}, h('strong', {}, a.action), ` by ${a.actor} `, h('span', { class: 'hint' }, a.ts), h('br'),
-        h('span', { class: 'hint' }, JSON.stringify(a.detail))))
-      : [h('li', {}, 'No audit entries.')]);
-  } catch (err) { $('#auditList').textContent = 'audit unavailable: ' + err.message; }
+$("#auditBtn").onclick = async () => {
+	try {
+		const entries = await api("/api/audit?limit=50");
+		fill(
+			"#auditList",
+			entries.length
+				? entries.map((a) =>
+						h(
+							"li",
+							{},
+							h("strong", {}, a.action),
+							` by ${a.actor} `,
+							h("span", { class: "hint" }, a.ts),
+							h("br"),
+							h("span", { class: "hint" }, JSON.stringify(a.detail)),
+						),
+					)
+				: [h("li", {}, "No audit entries.")],
+		);
+	} catch (err) {
+		$("#auditList").textContent = "audit unavailable: " + err.message;
+	}
 };
 
 // ---- Admin: tenants & provisioning ------------------------------------------
-$('#tenantForm').onsubmit = async e => {
-  e.preventDefault();
-  try {
-    const t = await api('/api/tenants', { method: 'POST', body: JSON.stringify({ id: $('#tenantId').value, brand: { displayName: $('#tenantBrand').value, primaryColor: $('#tenantColor').value || '#6d28d9', logoText: ($('#tenantBrand').value || 'I').slice(0, 1) }, provider: { kind: $('#tenantProvider').value } }) });
-    $('#tenantOut').textContent = `created ${t.id} - open ?tenant=${t.id}`;
-  } catch (err) { $('#tenantOut').textContent = err.message; }
+$("#tenantForm").onsubmit = async (e) => {
+	e.preventDefault();
+	try {
+		const t = await api("/api/tenants", {
+			method: "POST",
+			body: JSON.stringify({
+				id: $("#tenantId").value,
+				brand: {
+					displayName: $("#tenantBrand").value,
+					primaryColor: $("#tenantColor").value || "#6d28d9",
+					logoText: ($("#tenantBrand").value || "I").slice(0, 1),
+				},
+				provider: { kind: $("#tenantProvider").value },
+			}),
+		});
+		$("#tenantOut").textContent = `created ${t.id} - open ?tenant=${t.id}`;
+	} catch (err) {
+		$("#tenantOut").textContent = err.message;
+	}
 };
-$('#provisionBtn').onclick = async () => {
-  try {
-    const hierarchy = JSON.parse($('#hierarchyJson').value);
-    const out = await api('/api/tenants/provision', { method: 'POST', body: JSON.stringify({ hierarchy }) });
-    $('#provisionOut').textContent = `provisioned ${out.tenant.id} with ${out.agents.length} layer identities (private keys returned once - check the network response to store them)`;
-  } catch (err) { $('#provisionOut').textContent = err.message; }
+$("#provisionBtn").onclick = async () => {
+	try {
+		const hierarchy = JSON.parse($("#hierarchyJson").value);
+		const out = await api("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify({ hierarchy }),
+		});
+		$("#provisionOut").textContent =
+			`provisioned ${out.tenant.id} with ${out.agents.length} layer identities (private keys returned once - check the network response to store them)`;
+	} catch (err) {
+		$("#provisionOut").textContent = err.message;
+	}
 };
 
 // ---- Admin: workspace config, flow rules, manifest ---------------------------
 let wsCurrentFile = null;
 async function loadConfig() {
-  const files = await api('/api/workspace/files');
-  fill('#wsFiles', files.map(f =>
-    h('li', {}, h('button', {
-      onclick: async () => {
-        wsCurrentFile = f;
-        const data = await api('/api/workspace/file/' + encodeURIComponent(f));
-        $('#wsEditor').value = data.content;
-        $('#wsStatus').textContent = f;
-      },
-      title: `Load ${f} into the editor`,
-    }, f))));
-  const flow = await api('/api/flow-rules');
-  fill('#flowRules', flow.rules.map(r =>
-    h('li', {}, h('strong', {}, r.topic), ` [${r.visibility}] - ${r.description}`)));
-  $('#flowEditor').value = JSON.stringify(flow.rules, null, 2);
-  $('#gwToken').value = localStorage.getItem('angelagent-gateway-token') || '';
-  const conns = await api('/api/connectors');
-  fill('#connectors', conns.length ? conns.map(c =>
-    h('li', {}, h('strong', {}, c.name), ` ${c.url} ${c.credentialsRef ? '[' + c.credentialsRef + ']' : ''} ${c.lastProbe ? 'probe ok=' + c.lastProbe.ok : ''} `,
-      h('button', {
-        onclick: async () => { await api(`/api/connectors/${c.name}/test`, { method: 'POST', body: '{}' }); loadConfig(); },
-        title: 'Probe the connector endpoint and record the result',
-      }, 'Test'),
-      confirmButton('Delete', async () => {
-        await api(`/api/connectors/${c.name}`, { method: 'DELETE' });
-        loadConfig();
-      }, { title: 'Remove this connector registration (stored credentials live in the vault, not here) - click twice to confirm', dangerLabel: 'Yes, delete' })))
-    : [h('li', {}, 'No connectors.')]);
+	const files = await api("/api/workspace/files");
+	fill(
+		"#wsFiles",
+		files.map((f) =>
+			h(
+				"li",
+				{},
+				h(
+					"button",
+					{
+						onclick: async () => {
+							wsCurrentFile = f;
+							const data = await api(
+								"/api/workspace/file/" + encodeURIComponent(f),
+							);
+							$("#wsEditor").value = data.content;
+							$("#wsStatus").textContent = f;
+						},
+						title: `Load ${f} into the editor`,
+					},
+					f,
+				),
+			),
+		),
+	);
+	const flow = await api("/api/flow-rules");
+	fill(
+		"#flowRules",
+		flow.rules.map((r) =>
+			h(
+				"li",
+				{},
+				h("strong", {}, r.topic),
+				` [${r.visibility}] - ${r.description}`,
+			),
+		),
+	);
+	$("#flowEditor").value = JSON.stringify(flow.rules, null, 2);
+	$("#gwToken").value = localStorage.getItem("angelagent-gateway-token") || "";
+	const conns = await api("/api/connectors");
+	fill(
+		"#connectors",
+		conns.length
+			? conns.map((c) =>
+					h(
+						"li",
+						{},
+						h("strong", {}, c.name),
+						` ${c.url} ${c.credentialsRef ? "[" + c.credentialsRef + "]" : ""} ${c.lastProbe ? "probe ok=" + c.lastProbe.ok : ""} `,
+						h(
+							"button",
+							{
+								onclick: async () => {
+									await api(`/api/connectors/${c.name}/test`, {
+										method: "POST",
+										body: "{}",
+									});
+									loadConfig();
+								},
+								title: "Probe the connector endpoint and record the result",
+							},
+							"Test",
+						),
+						confirmButton(
+							"Delete",
+							async () => {
+								await api(`/api/connectors/${c.name}`, { method: "DELETE" });
+								loadConfig();
+							},
+							{
+								title:
+									"Remove this connector registration (stored credentials live in the vault, not here) - click twice to confirm",
+								dangerLabel: "Yes, delete",
+							},
+						),
+					),
+				)
+			: [h("li", {}, "No connectors.")],
+	);
 }
-$('#flowSave').onclick = async () => {
-  try {
-    const rules = JSON.parse($('#flowEditor').value);
-    await api('/api/flow-rules', { method: 'PUT', body: JSON.stringify({ rules, notifyEmployees: $('#flowNotify').checked }) });
-    $('#flowStatus').textContent = 'saved';
-    loadConfig();
-  } catch (err) { $('#flowStatus').textContent = err.message; }
+$("#flowSave").onclick = async () => {
+	try {
+		const rules = JSON.parse($("#flowEditor").value);
+		await api("/api/flow-rules", {
+			method: "PUT",
+			body: JSON.stringify({
+				rules,
+				notifyEmployees: $("#flowNotify").checked,
+			}),
+		});
+		$("#flowStatus").textContent = "saved";
+		loadConfig();
+	} catch (err) {
+		$("#flowStatus").textContent = err.message;
+	}
 };
-$('#manifestBtn').onclick = async () => {
-  const scope = $('#manifestScope').value.trim() || 'owner';
-  const out = await api('/api/workspace/manifest?scope=' + encodeURIComponent(scope));
-  $('#manifestOut').textContent = JSON.stringify(out, null, 2);
+$("#manifestBtn").onclick = async () => {
+	const scope = $("#manifestScope").value.trim() || "owner";
+	const out = await api(
+		"/api/workspace/manifest?scope=" + encodeURIComponent(scope),
+	);
+	$("#manifestOut").textContent = JSON.stringify(out, null, 2);
 };
-$('#gwSave').onclick = () => {
-  const v = $('#gwToken').value.trim();
-  if (v) localStorage.setItem('angelagent-gateway-token', v); else localStorage.removeItem('angelagent-gateway-token');
-  alert(v ? 'Gateway token saved for this browser.' : 'Gateway token cleared.');
+$("#gwSave").onclick = () => {
+	const v = $("#gwToken").value.trim();
+	if (v) localStorage.setItem("angelagent-gateway-token", v);
+	else localStorage.removeItem("angelagent-gateway-token");
+	alert(v ? "Gateway token saved for this browser." : "Gateway token cleared.");
 };
-$('#wsSave').onclick = async () => {
-  if (!wsCurrentFile) return;
-  await api('/api/workspace/file/' + encodeURIComponent(wsCurrentFile), { method: 'PUT', body: JSON.stringify({ content: $('#wsEditor').value }) });
-  $('#wsStatus').textContent = `saved ${wsCurrentFile}`;
+$("#wsSave").onclick = async () => {
+	if (!wsCurrentFile) return;
+	await api("/api/workspace/file/" + encodeURIComponent(wsCurrentFile), {
+		method: "PUT",
+		body: JSON.stringify({ content: $("#wsEditor").value }),
+	});
+	$("#wsStatus").textContent = `saved ${wsCurrentFile}`;
 };
-$('#connForm').onsubmit = async e => {
-  e.preventDefault();
-  try {
-    await api('/api/connectors', { method: 'POST', body: JSON.stringify({ name: $('#connName').value, url: $('#connUrl').value, credentialsRef: $('#connRef').value || undefined }) });
-    $('#connName').value = ''; $('#connUrl').value = ''; $('#connRef').value = '';
-    loadConfig();
-  } catch (err) { alert(err.message); }
+$("#connForm").onsubmit = async (e) => {
+	e.preventDefault();
+	try {
+		await api("/api/connectors", {
+			method: "POST",
+			body: JSON.stringify({
+				name: $("#connName").value,
+				url: $("#connUrl").value,
+				credentialsRef: $("#connRef").value || undefined,
+			}),
+		});
+		$("#connName").value = "";
+		$("#connUrl").value = "";
+		$("#connRef").value = "";
+		loadConfig();
+	} catch (err) {
+		alert(err.message);
+	}
 };
 
 // ---- Admin: export/import ----------------------------------------------------
-$('#exportBtn').onclick = async () => {
-  const bundle = await api('/api/export');
-  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `angelagent-export-${bundle.tenant.id}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  $('#exportOut').textContent = `exported tenant ${bundle.tenant.id} v${bundle.version}`;
+$("#exportBtn").onclick = async () => {
+	const bundle = await api("/api/export");
+	const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+		type: "application/json",
+	});
+	const a = document.createElement("a");
+	a.href = URL.createObjectURL(blob);
+	a.download = `angelagent-export-${bundle.tenant.id}.json`;
+	a.click();
+	URL.revokeObjectURL(a.href);
+	$("#exportOut").textContent =
+		`exported tenant ${bundle.tenant.id} v${bundle.version}`;
 };
-$('#importFile').onchange = async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    const bundle = JSON.parse(await file.text());
-    const out = await api('/api/export/import', { method: 'POST', body: JSON.stringify(bundle) });
-    $('#exportOut').textContent = 'imported: ' + JSON.stringify(out.imported);
-  } catch (err) { $('#exportOut').textContent = err.message; }
+$("#importFile").onchange = async (e) => {
+	const file = e.target.files[0];
+	if (!file) return;
+	try {
+		const bundle = JSON.parse(await file.text());
+		const out = await api("/api/export/import", {
+			method: "POST",
+			body: JSON.stringify(bundle),
+		});
+		$("#exportOut").textContent = "imported: " + JSON.stringify(out.imported);
+	} catch (err) {
+		$("#exportOut").textContent = err.message;
+	}
 };
 
 // ---- Admin: Web Push ---------------------------------------------------------
 function urlB64ToUint8(base64) {
-  const raw = atob(base64.replace(/-/g, '+').replace(/_/g, '/').padEnd(base64.length + (4 - base64.length % 4) % 4, '='));
-  return Uint8Array.from(raw, c => c.charCodeAt(0));
+	const raw = atob(
+		base64
+			.replace(/-/g, "+")
+			.replace(/_/g, "/")
+			.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="),
+	);
+	return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
-$('#pushBtn')?.addEventListener('click', async () => {
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') { $('#pushStatus').textContent = 'permission not granted'; return; }
-    const reg = await navigator.serviceWorker.ready;
-    const { publicKey } = await api('/api/push/vapid');
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(publicKey) });
-    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
-    $('#pushStatus').textContent = 'push enabled on this device';
-  } catch (err) { $('#pushStatus').textContent = 'push failed: ' + err.message; }
+$("#pushBtn")?.addEventListener("click", async () => {
+	try {
+		const permission = await Notification.requestPermission();
+		if (permission !== "granted") {
+			$("#pushStatus").textContent = "permission not granted";
+			return;
+		}
+		const reg = await navigator.serviceWorker.ready;
+		const { publicKey } = await api("/api/push/vapid");
+		const sub = await reg.pushManager.subscribe({
+			userVisibleOnly: true,
+			applicationServerKey: urlB64ToUint8(publicKey),
+		});
+		await api("/api/push/subscribe", {
+			method: "POST",
+			body: JSON.stringify(sub),
+		});
+		$("#pushStatus").textContent = "push enabled on this device";
+	} catch (err) {
+		$("#pushStatus").textContent = "push failed: " + err.message;
+	}
 });
-$('#pushTestBtn')?.addEventListener('click', async () => {
-  const out = await api('/api/push/test', { method: 'POST', body: '{}' });
-  $('#pushStatus').textContent = `test push: sent=${out.sent} failed=${out.failed} subs=${out.subscriptions}`;
+$("#pushTestBtn")?.addEventListener("click", async () => {
+	const out = await api("/api/push/test", { method: "POST", body: "{}" });
+	$("#pushStatus").textContent =
+		`test push: sent=${out.sent} failed=${out.failed} subs=${out.subscriptions}`;
 });
-$('#pushUnsubBtn')?.addEventListener('click', async () => {
-  try {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
-    if (sub) {
-      await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
-      await sub.unsubscribe();
-    }
-    $('#pushStatus').textContent = 'push disabled on this device';
-  } catch (err) { $('#pushStatus').textContent = 'unsubscribe failed: ' + err.message; }
+$("#pushUnsubBtn")?.addEventListener("click", async () => {
+	try {
+		const reg = await navigator.serviceWorker.ready;
+		const sub = await reg.pushManager.getSubscription();
+		if (sub) {
+			await api("/api/push/unsubscribe", {
+				method: "POST",
+				body: JSON.stringify({ endpoint: sub.endpoint }),
+			});
+			await sub.unsubscribe();
+		}
+		$("#pushStatus").textContent = "push disabled on this device";
+	} catch (err) {
+		$("#pushStatus").textContent = "unsubscribe failed: " + err.message;
+	}
 });
 
 // ---- navigation & boot -------------------------------------------------------
 // Area switch: lazy-loads each area's data the first time it is opened so the
 // Console (the hot path) stays instant.
-document.querySelectorAll('.nav').forEach(b => b.onclick = () => {
-  const view = b.dataset.view;
-  document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x === b && x.id !== 'apprNav'));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + view));
-  if (b.id === 'apprNav') {
-    // "Approvals" nav entry is a jump-to-panel shortcut, not a fifth area.
-    $('#approvalsPanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-  if (view === 'console') refreshApprovals();
-  if (view === 'automate') { loadSandbox(); loadTasks(); loadObjectives(); loadSpaces(); }
-  if (view === 'memory') { loadMemory(); loadMessages(); }
-  if (view === 'admin') { loadSystem(); loadConfig(); }
-});
+document.querySelectorAll(".nav").forEach(
+	(b) =>
+		(b.onclick = () => {
+			const view = b.dataset.view;
+			document
+				.querySelectorAll(".nav")
+				.forEach((x) =>
+					x.classList.toggle("active", x === b && x.id !== "apprNav"),
+				);
+			document
+				.querySelectorAll(".view")
+				.forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
+			if (b.id === "apprNav") {
+				// "Approvals" nav entry is a jump-to-panel shortcut, not a fifth area.
+				$("#approvalsPanel").scrollIntoView({
+					behavior: "smooth",
+					block: "center",
+				});
+			}
+			if (view === "console") refreshApprovals();
+			if (view === "automate") {
+				loadSandbox();
+				loadTasks();
+				loadObjectives();
+				loadSpaces();
+			}
+			if (view === "memory") {
+				loadMemory();
+				loadMessages();
+			}
+			if (view === "admin") {
+				loadSystem();
+				loadConfig();
+			}
+		}),
+);
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ("serviceWorker" in navigator)
+	navigator.serviceWorker.register("sw.js").catch(() => {});
 
 (async () => {
-  await loadTenant();
-  const list = await api('/api/sessions');
-  if (list.length) await selectSession(list[0].id); else await newChat();
-  refreshApprovals();
+	await loadTenant();
+	const list = await api("/api/sessions");
+	if (list.length) await selectSession(list[0].id);
+	else await newChat();
+	refreshApprovals();
 })();

@@ -1,135 +1,199 @@
-import { test, before, after } from 'node:test';
-import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-process.env.ANGELAGENT_DB = join(mkdtempSync(join(tmpdir(), 'angelagent-')), 'db.json');
-process.env.ANGELAGENT_CONFIG_ROOT = join(mkdtempSync(join(tmpdir(), 'angelagent-config-')), 'config');
-const { server } = await import('../src/server.js');
+process.env.ANGELAGENT_DB = join(
+	mkdtempSync(join(tmpdir(), "angelagent-")),
+	"db.json",
+);
+process.env.ANGELAGENT_CONFIG_ROOT = join(
+	mkdtempSync(join(tmpdir(), "angelagent-config-")),
+	"config",
+);
+const { server } = await import("../src/server.js");
 
 let base, sessionId;
 before(async () => {
-  await new Promise(r => server.listen(0, r));
-  base = `http://localhost:${server.address().port}`;
+	await new Promise((r) => server.listen(0, r));
+	base = `http://localhost:${server.address().port}`;
 });
 after(() => server.close());
 
 const call = async (path, opts = {}) => {
-  const r = await fetch(base + path, { headers: { 'content-type': 'application/json' }, ...opts });
-  return { status: r.status, body: await r.json() };
+	const r = await fetch(base + path, {
+		headers: { "content-type": "application/json" },
+		...opts,
+	});
+	return { status: r.status, body: await r.json() };
 };
 
-test('health + demo tenant seeded with branding', async () => {
-  assert.equal((await call('/api/health')).body.ok, true);
-  const t = await call('/api/tenant');
-  assert.equal(t.body.id, 'demo');
-  assert.equal(t.body.providerKind, 'mock');
-  assert.ok(t.body.brand.primaryColor);
+test("health + demo tenant seeded with branding", async () => {
+	assert.equal((await call("/api/health")).body.ok, true);
+	const t = await call("/api/tenant");
+	assert.equal(t.body.id, "demo");
+	assert.equal(t.body.providerKind, "mock");
+	assert.ok(t.body.brand.primaryColor);
 });
 
-test('prompt stack composes platform > tenant > workspace > role in order', async () => {
-  const p = await call('/api/prompt?role=intake');
-  const names = p.body.layers.map(l => l.name);
-  assert.deepEqual(names.slice(0, 2), ['platform-core', 'tenant-persona']);
-  assert.ok(names.includes('workspace:IDENTITY.md'));
-  assert.ok(names.includes('workspace:SOUL.md'));
-  assert.equal(names.at(-1), 'role:intake');
+test("prompt stack composes platform > tenant > workspace > role in order", async () => {
+	const p = await call("/api/prompt?role=intake");
+	const names = p.body.layers.map((l) => l.name);
+	assert.deepEqual(names.slice(0, 2), ["platform-core", "tenant-persona"]);
+	assert.ok(names.includes("workspace:IDENTITY.md"));
+	assert.ok(names.includes("workspace:SOUL.md"));
+	assert.equal(names.at(-1), "role:intake");
 });
 
-test('chat turn returns mock reply and persists messages', async () => {
-  const s = await call('/api/sessions', { method: 'POST', body: JSON.stringify({}) });
-  assert.equal(s.status, 201); sessionId = s.body.id;
-  const out = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'hello angelagent' }) });
-  assert.equal(out.status, 200);
-  assert.match(out.body.message.content, /mock/);
-  const detail = await call(`/api/sessions/${sessionId}`);
-  assert.equal(detail.body.messages.length, 2);
+test("chat turn returns mock reply and persists messages", async () => {
+	const s = await call("/api/sessions", {
+		method: "POST",
+		body: JSON.stringify({}),
+	});
+	assert.equal(s.status, 201);
+	sessionId = s.body.id;
+	const out = await call(`/api/sessions/${sessionId}/chat`, {
+		method: "POST",
+		body: JSON.stringify({ text: "hello angelagent" }),
+	});
+	assert.equal(out.status, 200);
+	assert.match(out.body.message.content, /mock/);
+	const detail = await call(`/api/sessions/${sessionId}`);
+	assert.equal(detail.body.messages.length, 2);
 });
 
-test('side chat is a child session in the same model', async () => {
-  const side = await call('/api/sessions', { method: 'POST', body: JSON.stringify({ parentId: sessionId }) });
-  assert.equal(side.body.parentId, sessionId);
+test("side chat is a child session in the same model", async () => {
+	const side = await call("/api/sessions", {
+		method: "POST",
+		body: JSON.stringify({ parentId: sessionId }),
+	});
+	assert.equal(side.body.parentId, sessionId);
 });
 
-test('irreversible tool creates approval; decision is recorded', async () => {
-  const r = await call(`/api/sessions/${sessionId}/tools`, { method: 'POST', body: JSON.stringify({ toolName: 'message.send', summary: 'send invoice' }) });
-  assert.equal(r.body.status, 'approval_required');
-  const id = r.body.approval.id;
-  const decided = await call(`/api/approvals/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision: 'approved', by: 'owner' }) });
-  assert.equal(decided.body.status, 'approved');
-  assert.equal(decided.body.decidedBy, 'owner');
+test("irreversible tool creates approval; decision is recorded", async () => {
+	const r = await call(`/api/sessions/${sessionId}/tools`, {
+		method: "POST",
+		body: JSON.stringify({ toolName: "message.send", summary: "send invoice" }),
+	});
+	assert.equal(r.body.status, "approval_required");
+	const id = r.body.approval.id;
+	const decided = await call(`/api/approvals/${id}/decide`, {
+		method: "POST",
+		body: JSON.stringify({ decision: "approved", by: "owner" }),
+	});
+	assert.equal(decided.body.status, "approved");
+	assert.equal(decided.body.decidedBy, "owner");
 });
 
-test('role without scope is denied and audited path returns denied', async () => {
-  const s = await call('/api/sessions', { method: 'POST', body: JSON.stringify({ role: 'intake' }) });
-  const r = await call(`/api/sessions/${s.body.id}/tools`, { method: 'POST', body: JSON.stringify({ toolName: 'purchase.create' }) });
-  assert.equal(r.body.status, 'denied');
+test("role without scope is denied and audited path returns denied", async () => {
+	const s = await call("/api/sessions", {
+		method: "POST",
+		body: JSON.stringify({ role: "intake" }),
+	});
+	const r = await call(`/api/sessions/${s.body.id}/tools`, {
+		method: "POST",
+		body: JSON.stringify({ toolName: "purchase.create" }),
+	});
+	assert.equal(r.body.status, "denied");
 });
 
-test('employee chats are private: another user sees metadata only, never content', async () => {
-  const asOther = await call(`/api/sessions/${sessionId}?user=someone-else`);
-  assert.equal(asOther.body.privacy, 'employee-private');
-  assert.equal(asOther.body.messages.length, 0);
-  const asSelf = await call(`/api/sessions/${sessionId}?user=demo-user`);
-  assert.equal(asSelf.body.messages.length, 2);
+test("employee chats are private: another user sees metadata only, never content", async () => {
+	const asOther = await call(`/api/sessions/${sessionId}?user=someone-else`);
+	assert.equal(asOther.body.privacy, "employee-private");
+	assert.equal(asOther.body.messages.length, 0);
+	const asSelf = await call(`/api/sessions/${sessionId}?user=demo-user`);
+	assert.equal(asSelf.body.messages.length, 2);
 });
 
-test('sandbox reports disabled, tech locked to full VM (docs/SPEC.md)', async () => {
-  const s = await call('/api/sandbox');
-  assert.equal(s.body.available, false);
-  assert.equal(s.body.tech, 'full-vm');
-  assert.equal(s.body.driver, 'none');
-  assert.match(s.body.reason, /disabled/);
+test("sandbox reports disabled, tech locked to full VM (docs/SPEC.md)", async () => {
+	const s = await call("/api/sandbox");
+	assert.equal(s.body.available, false);
+	assert.equal(s.body.tech, "full-vm");
+	assert.equal(s.body.driver, "none");
+	assert.match(s.body.reason, /disabled/);
 });
 
-test('sandbox session listing serves the dashboard Sandbox panel', async () => {
-  const s = await call('/api/sandbox/sessions');
-  assert.ok(Array.isArray(s.body));
-  // driver=none in this suite: create() reports disabled and stores nothing,
-  // so the listing must stay empty rather than erroring.
-  assert.equal(s.body.length, 0);
+test("sandbox session listing serves the dashboard Sandbox panel", async () => {
+	const s = await call("/api/sandbox/sessions");
+	assert.ok(Array.isArray(s.body));
+	// driver=none in this suite: create() reports disabled and stores nothing,
+	// so the listing must stay empty rather than erroring.
+	assert.equal(s.body.length, 0);
 });
 
-test('health version comes from VERSION.md and responses carry security headers', async () => {
-  const r = await fetch(base + '/api/health');
-  assert.match(r.headers.get('x-content-type-options'), /nosniff/);
-  const { VERSION } = await import('../src/version.js');
-  assert.equal((await r.json()).version, VERSION);
-  assert.notEqual(VERSION, '0.1.0');
+test("health version comes from VERSION.md and responses carry security headers", async () => {
+	const r = await fetch(base + "/api/health");
+	assert.match(r.headers.get("x-content-type-options"), /nosniff/);
+	const { VERSION } = await import("../src/version.js");
+	assert.equal((await r.json()).version, VERSION);
+	assert.notEqual(VERSION, "0.1.0");
 });
 
-test('invalid JSON body is a 400, oversized chat text is a 413', async () => {
-  const bad = await fetch(base + '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' });
-  assert.equal(bad.status, 400);
-  const long = await call(`/api/sessions/${sessionId}/chat`, { method: 'POST', body: JSON.stringify({ text: 'x'.repeat(32_001) }) });
-  assert.equal(long.status, 413);
+test("invalid JSON body is a 400, oversized chat text is a 413", async () => {
+	const bad = await fetch(base + "/api/sessions", {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: "{nope",
+	});
+	assert.equal(bad.status, 400);
+	const long = await call(`/api/sessions/${sessionId}/chat`, {
+		method: "POST",
+		body: JSON.stringify({ text: "x".repeat(32_001) }),
+	});
+	assert.equal(long.status, 413);
 });
 
-test('tasks + memory round-trip', async () => {
-  const task = await call('/api/tasks', { method: 'POST', body: JSON.stringify({ title: 'follow up leads', schedule: { everyMinutes: 60 } }) });
-  assert.equal(task.status, 201); assert.ok(task.body.nextRunAt);
-  const wrote = await call('/api/memory', { method: 'POST', body: JSON.stringify({ key: 'pilot', value: 'excel-legacy' }) });
-  // Embeddings are internal index data and must never leave the API
-  // (regression: the POST response echoed the 384-dim vector in v0.27.0).
-  assert.equal(wrote.body.embedding, undefined);
-  const facts = await call('/api/memory');
-  assert.ok(facts.body.some(f => f.key === 'pilot'));
+test("tasks + memory round-trip", async () => {
+	const task = await call("/api/tasks", {
+		method: "POST",
+		body: JSON.stringify({
+			title: "follow up leads",
+			schedule: { everyMinutes: 60 },
+		}),
+	});
+	assert.equal(task.status, 201);
+	assert.ok(task.body.nextRunAt);
+	const wrote = await call("/api/memory", {
+		method: "POST",
+		body: JSON.stringify({ key: "pilot", value: "excel-legacy" }),
+	});
+	// Embeddings are internal index data and must never leave the API
+	// (regression: the POST response echoed the 384-dim vector in v0.27.0).
+	assert.equal(wrote.body.embedding, undefined);
+	const facts = await call("/api/memory");
+	assert.ok(facts.body.some((f) => f.key === "pilot"));
 });
 
-test('CORS: cross-origin dashboards (incl. file:// Origin: null) can call the API', async () => {
-  const pre = await fetch(base + '/api/tenants/provision', {
-    method: 'OPTIONS',
-    headers: { origin: 'null', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
-  });
-  assert.equal(pre.status, 204);
-  assert.equal(pre.headers.get('access-control-allow-origin'), 'null');
-  assert.match(pre.headers.get('access-control-allow-methods') || '', /POST/);
-  assert.match(pre.headers.get('access-control-allow-headers') || '', /content-type/);
-  const r = await fetch(base + '/api/health', { headers: { origin: 'http://localhost:4180' } });
-  assert.equal(r.status, 200);
-  assert.equal(r.headers.get('access-control-allow-origin'), 'http://localhost:4180');
-  assert.equal(r.headers.get('vary'), 'Origin');
-  const anon = await fetch(base + '/api/health');
-  assert.equal(anon.headers.get('access-control-allow-origin'), null, 'no origin → no CORS header');
+test("CORS: cross-origin dashboards (incl. file:// Origin: null) can call the API", async () => {
+	const pre = await fetch(base + "/api/tenants/provision", {
+		method: "OPTIONS",
+		headers: {
+			origin: "null",
+			"access-control-request-method": "POST",
+			"access-control-request-headers": "content-type",
+		},
+	});
+	assert.equal(pre.status, 204);
+	assert.equal(pre.headers.get("access-control-allow-origin"), "null");
+	assert.match(pre.headers.get("access-control-allow-methods") || "", /POST/);
+	assert.match(
+		pre.headers.get("access-control-allow-headers") || "",
+		/content-type/,
+	);
+	const r = await fetch(base + "/api/health", {
+		headers: { origin: "http://localhost:4180" },
+	});
+	assert.equal(r.status, 200);
+	assert.equal(
+		r.headers.get("access-control-allow-origin"),
+		"http://localhost:4180",
+	);
+	assert.equal(r.headers.get("vary"), "Origin");
+	const anon = await fetch(base + "/api/health");
+	assert.equal(
+		anon.headers.get("access-control-allow-origin"),
+		null,
+		"no origin → no CORS header",
+	);
 });

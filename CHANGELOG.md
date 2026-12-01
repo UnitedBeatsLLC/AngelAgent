@@ -8,6 +8,18 @@ it carries the authoritative, full-detail entry for every release (it feeds
 Format: newest first. Dates are build dates; every entry here corresponds to a
 git commit whose message carries the exact version number.
 
+## [0.28.0] — 2026-12-01
+
+### Added
+
+- **Per-VM Postgres placement** (the SPEC B2 target): `PgVectorStore` guest transport (`ANGELAGENT_PG_AGENT_PORT`) runs SQL inside the user's VM via the vsock agent (base64-piped, quoting-proof); `/api/memory/backend` reports `postgres-in-vm`. Live proof: fact written through the API, found by search, and physically verified in the VM's database.
+- `tools/guest-exec.mjs`: guest shell through the vsock relay with explicit agent-down reporting.
+- Parallel lane's `local`/`ollama` provider adapter (gateway.js) with liveness probe — merged intact.
+
+### Fixed
+
+- Guest boot: plain-disk boots never execute `/init` (kernel search starts at `/sbin/init`, and busybox `--install`'s `/bin/init` hijacked PID 1). The pg-rootfs builder now installs init at both paths; first symptom was a silent busybox `Please press Enter to activate this console`.
+
 ## [0.27.2] — 2026-11-30
 
 ### Changed

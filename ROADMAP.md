@@ -23,8 +23,8 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## B2 Inference + memory
 
-- LiteLLM routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel)
-- Per-user in-VM Postgres (pgvector + tsvector hybrid, local embeddings/reranker); central Postgres only for tenant/audit/meter aggregates
+- LiteLLM routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel); `local`/`ollama` provider adapter (parallel lane, v0.28.0 merged)
+- [x] Per-user in-VM Postgres (pgvector + tsvector hybrid, local embeddings/reranker) — v0.28.0: pg-rootfs boots, L2 vector memory runs inside the user's VM (`postgres-in-vm` transport); central Postgres only for tenant/audit/meter aggregates. Remaining: per-tenant guestPort routing + pgvector `vector(384)` in the guest
 
 ## B3 Full-VM manager
 

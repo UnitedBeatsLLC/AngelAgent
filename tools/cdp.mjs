@@ -15,134 +15,185 @@
 // (trusted IME-level input — survives frameworks that filter JS key events),
 // (3) click the Send button the same way. That chain works on muse.ai,
 // ChatGPT, and Gemini (verified pattern across lanes).
-const CDP = 'http://127.0.0.1:9222';
+const CDP = "http://127.0.0.1:9222";
 
 const cmd = process.argv[2];
 const arg1 = process.argv[3];
-const arg2 = process.argv.slice(4).join(' ');
+const arg2 = process.argv.slice(4).join(" ");
 
 async function targets() {
-  const r = await fetch(`${CDP}/json/list`);
-  return (await r.json()).filter(t => t.type === 'page');
+	const r = await fetch(`${CDP}/json/list`);
+	return (await r.json()).filter((t) => t.type === "page");
 }
 
 function ws(url) {
-  // Node 22 ships a global WebSocket client.
-  return new Promise((resolve, reject) => {
-    const sock = new WebSocket(url);
-    let id = 0;
-    const pending = new Map();
-    sock.onopen = () => resolve({
-      send(method, params = {}) {
-        return new Promise((res, rej) => {
-          const mid = ++id;
-          pending.set(mid, { res, rej });
-          sock.send(JSON.stringify({ id: mid, method, params }));
-        });
-      },
-      close: () => sock.close(),
-    });
-    sock.onmessage = e => {
-      // Defensive parse: one malformed frame must not kill the handler and
-      // strand every pending promise on the connection.
-      let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      if (msg.id && pending.has(msg.id)) {
-        const { res, rej } = pending.get(msg.id);
-        pending.delete(msg.id);
-        msg.error ? rej(new Error(msg.error.message)) : res(msg.result);
-      }
-    };
-    sock.onerror = err => reject(err);
-  });
+	// Node 22 ships a global WebSocket client.
+	return new Promise((resolve, reject) => {
+		const sock = new WebSocket(url);
+		let id = 0;
+		const pending = new Map();
+		sock.onopen = () =>
+			resolve({
+				send(method, params = {}) {
+					return new Promise((res, rej) => {
+						const mid = ++id;
+						pending.set(mid, { res, rej });
+						sock.send(JSON.stringify({ id: mid, method, params }));
+					});
+				},
+				close: () => sock.close(),
+			});
+		sock.onmessage = (e) => {
+			// Defensive parse: one malformed frame must not kill the handler and
+			// strand every pending promise on the connection.
+			let msg;
+			try {
+				msg = JSON.parse(e.data);
+			} catch {
+				return;
+			}
+			if (msg.id && pending.has(msg.id)) {
+				const { res, rej } = pending.get(msg.id);
+				pending.delete(msg.id);
+				msg.error ? rej(new Error(msg.error.message)) : res(msg.result);
+			}
+		};
+		sock.onerror = (err) => reject(err);
+	});
 }
 
 async function withPage(urlSubstr, fn) {
-  const list = await targets();
-  const t = list.find(x => x.url.includes(urlSubstr) || (x.title || '').toLowerCase().includes(urlSubstr.toLowerCase()));
-  if (!t) throw new Error(`no page target matching "${urlSubstr}" (have: ${list.map(x => x.url.slice(0, 60)).join(', ')})`);
-  const c = await ws(t.webSocketDebuggerUrl);
-  try { return await fn(c, t); } finally { c.close(); }
+	const list = await targets();
+	const t = list.find(
+		(x) =>
+			x.url.includes(urlSubstr) ||
+			(x.title || "").toLowerCase().includes(urlSubstr.toLowerCase()),
+	);
+	if (!t)
+		throw new Error(
+			`no page target matching "${urlSubstr}" (have: ${list.map((x) => x.url.slice(0, 60)).join(", ")})`,
+		);
+	const c = await ws(t.webSocketDebuggerUrl);
+	try {
+		return await fn(c, t);
+	} finally {
+		c.close();
+	}
 }
 
 // evalIn: run JS in the page and return the JSON result.
-const evalIn = (c, js) => c.send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true })
-  .then(r => r.result?.value);
+const evalIn = (c, js) =>
+	c
+		.send("Runtime.evaluate", {
+			expression: js,
+			returnByValue: true,
+			awaitPromise: true,
+		})
+		.then((r) => r.result?.value);
 
 // clickEl: trusted mouse click at an element's center (real Input events, not
 // DOM .click() — sites that ignore synthetic events still accept these).
 async function clickEl(c, selectorJs) {
-  const box = await evalIn(c, `(() => { const el = ${selectorJs}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  if (!box) throw new Error('click target not found');
-  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
-  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
-  return box;
+	const box = await evalIn(
+		c,
+		`(() => { const el = ${selectorJs}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+	);
+	if (!box) throw new Error("click target not found");
+	await c.send("Input.dispatchMouseEvent", {
+		type: "mousePressed",
+		x: box.x,
+		y: box.y,
+		button: "left",
+		clickCount: 1,
+	});
+	await c.send("Input.dispatchMouseEvent", {
+		type: "mouseReleased",
+		x: box.x,
+		y: box.y,
+		button: "left",
+		clickCount: 1,
+	});
+	return box;
 }
 
 // Composer + Send-button locators per site. Order matters: first match wins.
 const COMPOSERS = [
-  'document.querySelector(\'[contenteditable="true"]\')',
-  'document.querySelector(\'textarea\')',
+	"document.querySelector('[contenteditable=\"true\"]')",
+	"document.querySelector('textarea')",
 ];
 const SENDERS = [
-  'document.querySelector(\'button[aria-label="Send"]\')',
-  'document.querySelector(\'button[aria-label="Send message"]\')',
-  'document.querySelector(\'button[aria-label*="Send"]\')',
-  '[...document.querySelectorAll(\'button\')].find(b => /^send$/i.test((b.textContent || \'\').trim()))',
-  '[...document.querySelectorAll(\'button\')].find(b => /send/i.test(b.getAttribute(\'aria-label\') || \'\'))',
+	"document.querySelector('button[aria-label=\"Send\"]')",
+	"document.querySelector('button[aria-label=\"Send message\"]')",
+	"document.querySelector('button[aria-label*=\"Send\"]')",
+	"[...document.querySelectorAll('button')].find(b => /^send$/i.test((b.textContent || '').trim()))",
+	"[...document.querySelectorAll('button')].find(b => /send/i.test(b.getAttribute('aria-label') || ''))",
 ];
 
 async function post(urlSubstr, message) {
-  await withPage(urlSubstr, async c => {
-    await c.send('Page.bringToFront').catch(() => {});
-    // 1) focus the composer with a real click
-    let clicked = null;
-    for (const sel of COMPOSERS) {
-      try { clicked = await clickEl(c, sel); if (clicked) break; } catch { /* try next */ }
-    }
-    if (!clicked) throw new Error('composer not found');
-    await new Promise(r => setTimeout(r, 300));
-    // 2) trusted text insertion (IME-level; survives synthetic-event filters)
-    await c.send('Input.insertText', { text: message });
-    await new Promise(r => setTimeout(r, 300));
-    // 3) click Send
-    let sent = false;
-    for (const sel of SENDERS) {
-      try {
-        const disabled = await evalIn(c, `(() => { const el = ${sel}; return el ? !!el.disabled : null; })()`);
-        if (disabled === null || disabled === true) continue;
-        await clickEl(c, sel);
-        sent = true;
-        break;
-      } catch { /* try next */ }
-    }
-    if (!sent) throw new Error('send button not found or disabled');
-    console.log(`posted to ${urlSubstr} (${message.length} chars)`);
-  });
+	await withPage(urlSubstr, async (c) => {
+		await c.send("Page.bringToFront").catch(() => {});
+		// 1) focus the composer with a real click
+		let clicked = null;
+		for (const sel of COMPOSERS) {
+			try {
+				clicked = await clickEl(c, sel);
+				if (clicked) break;
+			} catch {
+				/* try next */
+			}
+		}
+		if (!clicked) throw new Error("composer not found");
+		await new Promise((r) => setTimeout(r, 300));
+		// 2) trusted text insertion (IME-level; survives synthetic-event filters)
+		await c.send("Input.insertText", { text: message });
+		await new Promise((r) => setTimeout(r, 300));
+		// 3) click Send
+		let sent = false;
+		for (const sel of SENDERS) {
+			try {
+				const disabled = await evalIn(
+					c,
+					`(() => { const el = ${sel}; return el ? !!el.disabled : null; })()`,
+				);
+				if (disabled === null || disabled === true) continue;
+				await clickEl(c, sel);
+				sent = true;
+				break;
+			} catch {
+				/* try next */
+			}
+		}
+		if (!sent) throw new Error("send button not found or disabled");
+		console.log(`posted to ${urlSubstr} (${message.length} chars)`);
+	});
 }
 
 (async () => {
-  try {
-    if (cmd === 'targets') {
-      for (const t of await targets()) console.log(`${t.title} | ${t.url}`);
-    } else if (cmd === 'open') {
-      const list = await targets();
-      if (!list.length) throw new Error('no page target to piggyback on');
-      const c = await ws(list[0].webSocketDebuggerUrl);
-      const created = await c.send('Target.createTarget', { url: arg1 });
-      c.close();
-      console.log(`opened ${arg1} (target ${created.targetId})`);
-    } else if (cmd === 'eval') {
-      console.log(JSON.stringify(await withPage(arg1, (c) => evalIn(c, arg2)), null, 2));
-    } else if (cmd === 'post') {
-      await post(arg1, arg2);
-    } else {
-      console.error('usage: cdp.mjs targets | open <url> | eval <urlSubstr> <js> | post <urlSubstr> <message>');
-      process.exit(2);
-    }
-    process.exit(0);
-  } catch (err) {
-    console.error('cdp.mjs:', err.message);
-    process.exit(1);
-  }
+	try {
+		if (cmd === "targets") {
+			for (const t of await targets()) console.log(`${t.title} | ${t.url}`);
+		} else if (cmd === "open") {
+			const list = await targets();
+			if (!list.length) throw new Error("no page target to piggyback on");
+			const c = await ws(list[0].webSocketDebuggerUrl);
+			const created = await c.send("Target.createTarget", { url: arg1 });
+			c.close();
+			console.log(`opened ${arg1} (target ${created.targetId})`);
+		} else if (cmd === "eval") {
+			console.log(
+				JSON.stringify(await withPage(arg1, (c) => evalIn(c, arg2)), null, 2),
+			);
+		} else if (cmd === "post") {
+			await post(arg1, arg2);
+		} else {
+			console.error(
+				"usage: cdp.mjs targets | open <url> | eval <urlSubstr> <js> | post <urlSubstr> <message>",
+			);
+			process.exit(2);
+		}
+		process.exit(0);
+	} catch (err) {
+		console.error("cdp.mjs:", err.message);
+		process.exit(1);
+	}
 })();

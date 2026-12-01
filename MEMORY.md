@@ -59,11 +59,26 @@
 ## Known sharp edges (don't rediscover these)
 
 - Cloud Hypervisor's HTTP parser needs explicit `Content-Length` (no chunked).
-- CH version endpoint is `/api/v1/vmm.ping` (not `vmm.version`).
+- CH version endpoint is `/api/v1/vmm.ping` (not `vmm.version`); `vm.delete` is
+  **PUT**, not DELETE (DELETE -> 405).
 - Snapshot destinations must pre-exist (the supervisor mkdirs; direct mode must too).
 - WSL localhost forwarding can sleep between invocations — re-run
   `start-cloud-hypervisor.ps1` before driving VMs after idle.
 - The guest rootfs has no `/tmp` in the initramfs variant (v0.26 rollback test
   tripped on it); the agent/pg rootfs variants fix it.
-- muse.ai's composer rejects synthetic insertText/key events; the working CDP
-  method is clipboard writeText + Ctrl+V then click Send.
+- **Plain-disk guest boots never execute `/init`**: the kernel init search starts
+  at `/sbin/init`, and `busybox --install` creates a `/bin/init` that hijacks
+  PID 1 with its default askfirst console. Put init at BOTH `/sbin/init` and
+  `/init` (build-pg-rootfs.py does; symptom was a silent
+  "Please press Enter to activate this console.").
+- The pg-rootfs baked init predates the IronBeat->AngelAgent rename (marker
+  `IRONBEAT_PG_READY`, initdb superuser `ironbeat` in old images); rebuild from
+  the fixed builder for ANGELAGENT naming.
+- Guest-agent commands run through a shell: pipe SQL through base64
+  (`echo <b64> | base64 -d | psql ... -f -`) instead of quoting it twice.
+- `pkill -f <pattern>` self-matches the invoking shell wrapper — kill by PID.
+- The vsock-relay base service is systemd-owned (`angelagent-vsock-relay`);
+  don't blanket-pkill `vsock-relay` processes.
+- muse.ai's composer rejects synthetic insertText/key events from the DOM; at
+  the CDP level `Input.insertText` (trusted IME input) works — `tools/cdp.mjs
+  post` uses it plus real mouse clicks.

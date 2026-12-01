@@ -4,18 +4,41 @@
 // without the pgvector extension, and migrates to `vector(384)` + `<=>`
 // distance unchanged when pgvector is installed (same table/columns).
 // Enable with ANGELAGENT_PSQL (path to psql) + ANGELAGENT_PG_* connection env.
+//
+// TRANSPORT: 'psql' (default) runs psql on the host. 'guest' runs psql INSIDE
+// the user's VM through the vsock guest agent (ANGELAGENT_PG_AGENT_PORT points
+// at the agent's TCP relay) — that is the per-VM Postgres placement from
+// docs/SPEC.md: the tenant's L2 memory physically lives in their own VM.
 import { execFile } from 'node:child_process';
 import { embedText, cosine } from './store.js';
+import { GuestAgentClient } from './guest-agent.js';
 
 const quote = s => `'${String(s).replace(/'/g, "''")}'`;
 
 export class PgVectorStore {
-  constructor({ psql = process.env.ANGELAGENT_PSQL || 'psql', host = process.env.ANGELAGENT_PG_HOST || '127.0.0.1', port = Number(process.env.ANGELAGENT_PG_PORT || 55433), user = process.env.ANGELAGENT_PG_USER || 'angelagent', db = process.env.ANGELAGENT_PG_DB || 'angelagent' } = {}) {
+  constructor({
+    psql = process.env.ANGELAGENT_PSQL || 'psql',
+    host = process.env.ANGELAGENT_PG_HOST || '127.0.0.1',
+    port = Number(process.env.ANGELAGENT_PG_PORT || 55433),
+    user = process.env.ANGELAGENT_PG_USER || 'angelagent',
+    db = process.env.ANGELAGENT_PG_DB || 'angelagent',
+    // Guest-transport knobs (ignored by the host transport):
+    agentPort = process.env.ANGELAGENT_PG_AGENT_PORT ? Number(process.env.ANGELAGENT_PG_AGENT_PORT) : null,
+    guestAgent = null, // test injection seam; defaults to a real vsock client
+    guestPsql = process.env.ANGELAGENT_PG_GUEST_PSQL || '/usr/lib/postgresql/16/bin/psql',
+    guestHost = process.env.ANGELAGENT_PG_GUEST_HOST || '/tmp', // in-guest unix socket dir
+    guestPort = Number(process.env.ANGELAGENT_PG_GUEST_PORT || 5433),
+  } = {}) {
     this.psql = psql;
     this.args = ['-h', host, '-p', String(port), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-At'];
+    this.transport = agentPort || guestAgent ? 'guest' : 'psql';
+    this.guestAgent = guestAgent || (agentPort ? new GuestAgentClient({ port: agentPort }) : null);
+    this.guestPsql = guestPsql;
+    this.guestPsqlArgs = ['-h', guestHost, '-p', String(guestPort), '-U', user, '-d', db, '-v', 'ON_ERROR_STOP=1', '-tA'];
   }
 
   run(sql) {
+    if (this.transport === 'guest') return this.runInGuest(sql);
     return new Promise((resolve, reject) => {
       // A .mjs psql path runs through node (used by tests with a stub psql).
       const [cmd, prefix] = this.psql.endsWith('.mjs') ? [process.execPath, [this.psql]] : [this.psql, []];
@@ -24,6 +47,18 @@ export class PgVectorStore {
         resolve(String(stdout).trim());
       });
     });
+  }
+
+  // runInGuest: ship SQL into the VM as base64 and pipe it through psql there.
+  // base64 (busybox has it) sidesteps shell quoting entirely — the guest agent
+  // executes the line through a shell, so an inline SQL literal would need
+  // double-layer escaping; the encoding removes that whole hazard class.
+  async runInGuest(sql) {
+    const b64 = Buffer.from(sql, 'utf8').toString('base64');
+    const cmd = `echo ${b64} | base64 -d | ${this.guestPsql} ${this.guestPsqlArgs.join(' ')} -f - 2>&1`;
+    const r = await this.guestAgent.exec(cmd);
+    if (r.code !== 0) throw new Error(`guest psql failed: ${String(r.stdout || '').slice(0, 300)}`);
+    return String(r.stdout).trim();
   }
 
   async ensureSchema() {
@@ -51,7 +86,11 @@ export class PgVectorStore {
   async search(tenantId, query, role = '*', limit = 10) {
     const rowsJson = await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
       SELECT tenant_id, role, key, value, embedding FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)}) t`);
-    const rows = JSON.parse(rowsJson || '[]');
+    // Guarded parse: a truncated/garbled response (host psql or guest agent)
+    // must surface as a descriptive error, not a raw SyntaxError.
+    let rows;
+    try { rows = JSON.parse(rowsJson || '[]'); }
+    catch (err) { throw new Error(`fact rows were not valid JSON (${String(err.message)}): ${String(rowsJson).slice(0, 120)}`); }
     const q = embedText(query);
     const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
     return rows

@@ -22,7 +22,8 @@
 - [x] VM snapshot restore/rollback through the API (live RAM-state proof) (v0.26.0)
 - [x] Consolidated single-page dashboard + full UI coverage incl. Sandbox & VMs panel, audit, checkpoints (v0.27.0)
 - [x] Ops layer: system tray, start-all/stop-all orchestrators, deploy/README.md (v0.27.0)
-- [ ] Per-VM Postgres placement inside the VM (needs a Postgres-capable guest rootfs) (docs/SPEC.md)
+- [x] Per-VM Postgres placement: pg-rootfs boots, SQL + L2 vector memory run inside the user's VM via the vsock agent (`postgres-in-vm`) (v0.28.0)
+- [ ] Per-tenant routing of in-VM Postgres (map each tenant's memory to its sandbox session's guestPort) + pgvector `vector(384)` in the guest
 - [ ] P0: tenant config model + model-gateway interface
 - [ ] P0: provider adapters (2: one hosted API, one local)
 - [ ] P1: session/side-chat core, scheduled tasks, heartbeat
