@@ -601,6 +601,10 @@ export class AgentRuntime {
 							toolName: call.name,
 							approvalId: approval.id,
 							checkpointId: checkpoint.id,
+							// sessionId is the audit join key: the acceptance chain
+							// (requested -> approved -> executed) must be reconstructable
+							// from the audit trail alone, without store lookups.
+							sessionId: session.id,
 						},
 					);
 					// Push to subscribed clients (approvals are the owner's interrupt).
@@ -639,7 +643,11 @@ export class AgentRuntime {
 					tenant.id,
 					session.userId,
 					roleAllowed ? "tool.executed" : "tool.denied",
-					{ toolName: call.name, checkpointId: checkpoint.id },
+					{
+						toolName: call.name,
+						checkpointId: checkpoint.id,
+						sessionId: session.id,
+					},
 				);
 				messages = [
 					...messages,
@@ -689,6 +697,7 @@ export class AgentRuntime {
 				toolName: call.name,
 				checkpointId: checkpoint.id,
 				approvalId: approval.id,
+				sessionId: approval.sessionId,
 			},
 		);
 		const messages = [
@@ -744,6 +753,7 @@ export class AgentRuntime {
 			this.store.audit(tenant.id, session.userId, "tool.approval_requested", {
 				toolName,
 				approvalId: approval.id,
+				sessionId: session.id,
 			});
 			return { status: "approval_required", approval };
 		}
@@ -754,9 +764,14 @@ export class AgentRuntime {
 	decideApproval({ tenant, approvalId, decision, by }) {
 		const a = this.store.decideApproval(approvalId, decision, by);
 		if (a)
-			this.store.audit(tenant.id, by, `approval.${decision}`, {
+			// Audit under the APPROVAL's tenant, not the request-scoped one:
+			// a decision belongs to the tenant that raised it, and a caller who
+			// forgets ?tenant= must not silently move the evidence to another
+			// tenant's audit trail (found in the tenant-zero proof).
+			this.store.audit(a.tenantId || tenant.id, by, `approval.${decision}`, {
 				approvalId,
 				kind: a.kind,
+				sessionId: a.sessionId,
 			});
 		return a;
 	}

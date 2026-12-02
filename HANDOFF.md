@@ -222,3 +222,11 @@ CRITICAL DISCOVERY: the deployed kernel binary (v1.0.13, /opt/tormentnexus/torme
 CORRECTED CLAIM: HANDOFF previously said "/api/a2a/inbound" - that endpoint never existed; the real inbound surface is /api/messages/inbox/pull + MessagingService.receiveFromBus (the signing lives in messaging.js: signEnvelope/verifyEnvelope/canonicalEnvelope, NOT an a2a.js module). Suite 69/69.
 
 SHIP-GATE (consensus): proof returned CLEAN -> NEXT TARGET is the tenant-zero production proof: United Beats living on the platform end-to-end with a binary acceptance test. Gemini's ratification (6:58 PM) closed the consensus 4/4 unanimous.
+
+## 2026-12-02 - v0.36.0 TENANT-ZERO ACCEPTED 7/7 (this lane)
+
+The interop ship-gate said CLEAN -> tenant-zero. DONE: deploy/tenant-zero.mjs on the host provisions United Beats as tenant zero (layers ub-owner/ub-musicfest/ub-outreach, flow rules public-events tenant-visible + finance owner-visible, white-label brand, litellm provider) and runs a REAL work item: openrouter/fusion model calls the bash tool -> approval_required -> human approves -> real execution -> chat.tool_loop.done -> memory fact. Binary acceptance 7/7, chain reconstructable from /api/audit alone (join by sessionId).
+
+TWO LIVE-PROOF FINDINGS FIXED (ship-gate discipline - findings get fixed first): (1) approval decisions were audited under the REQUEST-scoped tenant (tenantOf() defaults to demo) instead of the approval's own tenant - decision evidence silently bled into demo's audit; now audited under a.tenantId (regression test added). (2) tool/audit rows lacked the sessionId join key, so the acceptance chain was not reconstructable from audit alone; added to tool.approval_requested/approval.*/tool.executed. Suite 70/70.
+
+OPERATIONAL NOTES: /api/approvals AND /api/audit are tenant-scoped via ?tenant= (default demo) - always pass it. The tenant-zero script is idempotent-ish (re-provisions by slug; run stamps keep work items distinct). NEXT per consensus: binary acceptance is one sentence - "a fresh observer reconstructs the full chain from /api/audit alone" - now TRUE. Remaining tenant-zero depth items: PWA branded tenant view verification (switch the app to unitedbeats tenant), one real recurring work item over multiple days, and the v0.9.0 isolation flaw list closure (BOUNDARIES.md) as the standing ship-gate.

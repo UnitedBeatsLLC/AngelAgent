@@ -2283,3 +2283,33 @@ test("interop Gate 4: coordinator is a non-principal - cannot send as a descenda
 	const msg = svc.send({ ...real, signature: signEnvelope(worker.privateKeyPem, real) });
 	assert.equal(msg.sender, "g4-worker");
 });
+
+test("tenant-zero regression: approval decisions audit under the approval's own tenant", async () => {
+	// Found in the live tenant-zero proof: decideApproval audited under the
+	// REQUEST-scoped tenant (?tenant= defaults to demo), silently moving the
+	// decision evidence into another tenant's audit trail. The chain must be
+	// reconstructable from the tenant's audit alone.
+	const { AgentRuntime } = await import("../src/agent.js");
+	const { Store } = await import("../src/store.js");
+	const store = new Store(null);
+	store.putTenant({ id: "tz-t", name: "T", brand: {}, roles: {}, provider: { kind: "mock" } });
+	const approval = store.createApproval({
+		tenantId: "tz-t",
+		sessionId: "tz-session",
+		kind: "send",
+		summary: "bash requested",
+		payload: { toolName: "bash" },
+	});
+	const rt = new AgentRuntime(store, null, null);
+	const decided = rt.decideApproval({
+		tenant: store.getTenant("demo") || { id: "demo" }, // wrong tenant context on purpose
+		approvalId: approval.id,
+		decision: "approved",
+		by: "tester",
+	});
+	assert.equal(decided.status, "approved");
+	const rows = store.db.audit.filter((x) => x.action === "approval.approved");
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0].tenantId, "tz-t"); // evidence stays with the owning tenant
+	assert.equal(rows[0].detail.sessionId, "tz-session"); // join key present
+});

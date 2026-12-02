@@ -132,6 +132,18 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.36.0] — 2026-12-02
+
+### Added
+- **TENANT-ZERO PRODUCTION PROOF — ACCEPTED (7/7)**: `deploy/tenant-zero.mjs` provisions United Beats as tenant zero (owner + Music Fest coordinator + Student outreach, flow rules, white-label brand, real provider) and runs a real work item end-to-end: real model → tool call → approval gate → human approval → real bash execution → memory persistence — with the binary acceptance criteria reconstructable FROM THE AUDIT TRAIL ALONE (tenant identity, requested→approved→executed chain joined by session id, tenant memory).
+
+### Fixed (found by the live proof)
+- **Audit attribution bug**: approval decisions were audited under the request-scoped tenant (`?tenant=` defaults to demo) instead of the approval's own tenant — decision evidence silently bled into the wrong tenant's audit trail. Now audited under `a.tenantId`.
+- Audit join keys: `sessionId` added to `tool.approval_requested`, `approval.*`, `tool.executed` rows so the acceptance chain joins without store lookups.
+
+### Tests
+- Regression: approval decisions audit under the approval's own tenant (70/70 suite).
+
 ## [0.35.0] — 2026-12-02
 
 ### Added
