@@ -27,10 +27,10 @@ echo "== 1/4 sync source -> $HOST:$DEST"
 # tar-over-ssh: portable across Git Bash / cwRsync quirks; no rsync path parsing
 ssh "$HOST" "mkdir -p $DEST"
 tar -czf - \
-  --exclude='./.git' --exclude='./node_modules' --exclude='./HyperNexus' \
-  --exclude='./logs' --exclude='./backend/data' --exclude='./deploy/vm' \
-  --exclude='./.pi' --exclude='*.log' \
-  -C "$REPO_ROOT" . | ssh "$HOST" "tar -xzf - -C $DEST"
+	--exclude='./.git' --exclude='./node_modules' --exclude='./HyperNexus' \
+	--exclude='./logs' --exclude='./backend/data' --exclude='./deploy/vm' \
+	--exclude='./.pi' --exclude='*.log' \
+	-C "$REPO_ROOT" . | ssh "$HOST" "tar -xzf - -C $DEST"
 
 echo "== 2/4 pm2 process '$PM2_NAME' on :$PORT"
 ssh "$HOST" bash -s <<REMOTE

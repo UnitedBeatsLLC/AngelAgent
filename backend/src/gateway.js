@@ -88,7 +88,9 @@ export class OpenAICompatibleProvider {
 			}),
 		});
 		if (!res.ok)
-			throw new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
+			throw new Error(
+				`provider ${res.status}: ${(await res.text()).slice(0, 200)}`,
+			);
 		const data = await res.json();
 		const msg = data.choices?.[0]?.message || {};
 		return {
@@ -128,7 +130,11 @@ export class OpenAICompatibleProvider {
 		let text = "";
 		const callAcc = new Map(); // index -> { id, name, args }
 		let usage = {
-			inputTokens: estimate(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ")),
+			inputTokens: estimate(
+				messages
+					.map((m) => (typeof m.content === "string" ? m.content : ""))
+					.join(" "),
+			),
 			outputTokens: 0,
 		};
 		for (;;) {
@@ -155,7 +161,11 @@ export class OpenAICompatibleProvider {
 						yield { type: "delta", text: delta.content };
 					}
 					for (const tc of delta.tool_calls || []) {
-						const slot = callAcc.get(tc.index ?? 0) || { id: "", name: "", args: "" };
+						const slot = callAcc.get(tc.index ?? 0) || {
+							id: "",
+							name: "",
+							args: "",
+						};
 						if (tc.id) slot.id = tc.id;
 						if (tc.function?.name) slot.name += tc.function.name;
 						if (tc.function?.arguments) slot.args += tc.function.arguments;
@@ -180,7 +190,12 @@ export class OpenAICompatibleProvider {
 			toolCalls,
 			content: [
 				...(text ? [{ type: "text", text }] : []),
-				...toolCalls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input })),
+				...toolCalls.map((c) => ({
+					type: "tool_use",
+					id: c.id,
+					name: c.name,
+					input: c.input,
+				})),
 			],
 			usage,
 		};
@@ -207,7 +222,11 @@ export class OpenAICompatibleProvider {
 		const decoder = new TextDecoder();
 		let buffer = "";
 		let usage = {
-			inputTokens: estimate(messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ")),
+			inputTokens: estimate(
+				messages
+					.map((m) => (typeof m.content === "string" ? m.content : ""))
+					.join(" "),
+			),
 			outputTokens: 0,
 		};
 		for (;;) {
@@ -261,7 +280,8 @@ export function toOpenAITools(tools) {
 		function: {
 			name: t.name,
 			description: t.description || "",
-			parameters: t.input_schema || t.inputSchema || { type: "object", properties: {} },
+			parameters: t.input_schema ||
+				t.inputSchema || { type: "object", properties: {} },
 		},
 	}));
 }
@@ -282,7 +302,10 @@ export function toOpenAIMessages(messages) {
 				out.push({
 					role: "tool",
 					tool_call_id: b.tool_use_id,
-					content: typeof b.content === "string" ? b.content : JSON.stringify(b.content ?? ""),
+					content:
+						typeof b.content === "string"
+							? b.content
+							: JSON.stringify(b.content ?? ""),
 				});
 			}
 		}

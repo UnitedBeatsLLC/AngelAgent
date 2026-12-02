@@ -132,6 +132,22 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.35.0] — 2026-12-02
+
+### Added
+- **Interop acceptance proof — CLEAN (10/10)**: `deploy/interop-proof.mjs` runs "two messages and one boundary test" (Gemini amendment to the three-model consensus) against the REAL HyperNexus kernel on the host: (1) signed AngelAgent→kernel envelope bridged + verified kernel-side, (2) kernel→AngelAgent signed envelope accepted after full §2.2 verification, (3) confused-deputy raw-pointer denial with `deny-because-scoped` reason + unsigned traffic dropped as hint + replay 409.
+- `POST /api/messages/inbox/pull`: kernel-bus inbound leg — pulls, verifies every envelope (§2.2), scoped to the caller's own transport (deny-because-scoped on foreign pointers).
+- `MessagingService.receiveFromBus()`: verified-envelope receipt from unauthenticated transports (hint-drop for unparseable text, per-rejection audit).
+- Dual-surface kernel bridge (session bus of newer kernels + a2a-broker history of the deployed build).
+
+### Fixed
+- Bridge marked `hypernexus-bus` delivery even on 404 (now requires `r.ok`).
+- String bus payloads were JSON-wrapped, so junk reported `sender is not registered` instead of `hint dropped`.
+- Spec/messaging contract tests: Gate 4 non-principal (coordinator cannot send as descendant) + bus-inbound verification + confused-deputy HTTP tests. Suite 69/69.
+
+### Docs
+- docs/A2A_INTEROP.md §7 proof results; HANDOFF claim corrected (the A2A surface is `/api/messages/*` + the bus bridge, not `/api/a2a/*`).
+
 ## [0.34.0] — 2026-12-02
 
 ### Added

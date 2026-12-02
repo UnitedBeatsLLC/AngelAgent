@@ -1,11 +1,11 @@
 ﻿// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
-import { composePrompt } from './prompts.js';
-import { toolAllowed, classifyKernelTool } from './tools.js';
-import { KernelClient } from './kernel.js';
-import { GatewayTurnClient, providerForTenant } from './gateway.js';
-import { nextRun } from './store.js';
-import { WorkspaceConfig } from './workspace.js';
+import { composePrompt } from "./prompts.js";
+import { toolAllowed, classifyKernelTool } from "./tools.js";
+import { KernelClient } from "./kernel.js";
+import { GatewayTurnClient, providerForTenant } from "./gateway.js";
+import { nextRun } from "./store.js";
+import { WorkspaceConfig } from "./workspace.js";
 
 // Context guard: providers bill (and eventually reject) unbounded history.
 // Keep the most recent turns; eager compaction (kernel-side, SPEC B1) replaces
@@ -13,10 +13,11 @@ import { WorkspaceConfig } from './workspace.js';
 const MAX_HISTORY_MESSAGES = 40;
 const MAX_HISTORY_CHARS = 120_000;
 export function trimHistory(messages) {
-  const out = messages.slice(-MAX_HISTORY_MESSAGES);
-  let chars = out.reduce((n, m) => n + String(m.content || '').length, 0);
-  while (out.length > 1 && chars > MAX_HISTORY_CHARS) chars -= String(out.shift().content || '').length;
-  return out;
+	const out = messages.slice(-MAX_HISTORY_MESSAGES);
+	let chars = out.reduce((n, m) => n + String(m.content || "").length, 0);
+	while (out.length > 1 && chars > MAX_HISTORY_CHARS)
+		chars -= String(out.shift().content || "").length;
+	return out;
 }
 
 // Compaction (SPEC B1 part 3): once history passes the threshold, replace the
@@ -27,394 +28,775 @@ export const COMPACTION_THRESHOLD_CHARS = 50_000;
 // summary is usually already computed before a turn needs it (Muse reference:
 // eager background compaction with ready-before-the-window-fills timing).
 export const EAGER_COMPACTION_THRESHOLD_CHARS = 35_000;
-export async function compactHistory(messages, summarizer, { thresholdChars = COMPACTION_THRESHOLD_CHARS, keepLast = 10 } = {}) {
-  const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
-  if (chars <= thresholdChars || messages.length <= keepLast + 1) return messages;
-  const older = messages.slice(0, -keepLast);
-  const recent = messages.slice(-keepLast);
-  let summary;
-  try {
-    summary = await summarizer(older);
-  } catch {
-    summary = older.map(m => `${m.role}: ${String(m.content || '').slice(0, 160)}`).join('\n');
-  }
-  return [{ role: 'user', content: `[compacted summary of ${older.length} earlier messages]\n${String(summary).slice(0, 8000)}` }, ...recent];
+export async function compactHistory(
+	messages,
+	summarizer,
+	{ thresholdChars = COMPACTION_THRESHOLD_CHARS, keepLast = 10 } = {},
+) {
+	const chars = messages.reduce(
+		(n, m) => n + String(m.content || "").length,
+		0,
+	);
+	if (chars <= thresholdChars || messages.length <= keepLast + 1)
+		return messages;
+	const older = messages.slice(0, -keepLast);
+	const recent = messages.slice(-keepLast);
+	let summary;
+	try {
+		summary = await summarizer(older);
+	} catch {
+		summary = older
+			.map((m) => `${m.role}: ${String(m.content || "").slice(0, 160)}`)
+			.join("\n");
+	}
+	return [
+		{
+			role: "user",
+			content: `[compacted summary of ${older.length} earlier messages]\n${String(summary).slice(0, 8000)}`,
+		},
+		...recent,
+	];
 }
 
 const MAX_TOOL_ITERATIONS = 6;
 
 export class AgentRuntime {
-  constructor(store, gateway, sandbox, kernel = null, workspace = null) {
-    this.store = store; this.gateway = gateway; this.sandbox = sandbox;
-    this.kernel = kernel || new KernelClient();
-    this.workspace = workspace || new WorkspaceConfig();
-  }
+	constructor(store, gateway, sandbox, kernel = null, workspace = null) {
+		this.store = store;
+		this.gateway = gateway;
+		this.sandbox = sandbox;
+		this.kernel = kernel || new KernelClient();
+		this.workspace = workspace || new WorkspaceConfig();
+	}
 
-  promptFor(tenant, role) {
-    let workspaceFiles = {};
-    try { workspaceFiles = this.workspace.promptFiles(tenant.id); } catch { /* prompt must never fail on config IO */ }
-    return composePrompt({ tenant, role, workspaceFiles });
-  }
+	promptFor(tenant, role) {
+		let workspaceFiles = {};
+		try {
+			workspaceFiles = this.workspace.promptFiles(tenant.id);
+		} catch {
+			/* prompt must never fail on config IO */
+		}
+		return composePrompt({ tenant, role, workspaceFiles });
+	}
 
-  async chat({ tenant, session, userText }) {
-    this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content })));
-    const prompt = this.promptFor(tenant, session.role);
-    const out = await this.gateway.complete(tenant, { system: prompt.text, messages: history });
-    const msg = this.store.addMessage(session.id, {
-      role: 'assistant', content: out.text,
-      meta: { provider: tenant.provider?.kind || 'mock', fallback: Boolean(out.fallback), promptVersion: prompt.version },
-    });
-    this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage: out.usage });
-    this.scheduleBackgroundCompaction(tenant, session);
-    return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
-  }
+	async chat({ tenant, session, userText }) {
+		this.store.addMessage(session.id, { role: "user", content: userText });
+		const history = trimHistory(
+			this.store
+				.listMessages(session.id)
+				.map((m) => ({ role: m.role, content: m.content })),
+		);
+		const prompt = this.promptFor(tenant, session.role);
+		const out = await this.gateway.complete(tenant, {
+			system: prompt.text,
+			messages: history,
+		});
+		const msg = this.store.addMessage(session.id, {
+			role: "assistant",
+			content: out.text,
+			meta: {
+				provider: tenant.provider?.kind || "mock",
+				fallback: Boolean(out.fallback),
+				promptVersion: prompt.version,
+			},
+		});
+		this.store.audit(tenant.id, session.userId, "chat.turn", {
+			sessionId: session.id,
+			usage: out.usage,
+		});
+		this.scheduleBackgroundCompaction(tenant, session);
+		return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
+	}
 
-  // Streaming variant of chat(): yields delta events as the provider produces
-  // them, persists the assembled assistant message at the end (SPEC B1).
-  async *chatStream({ tenant, session, userText }) {
-    this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content })));
-    const prompt = this.promptFor(tenant, session.role);
-    let text = '';
-    let usage = { inputTokens: 0, outputTokens: 0 };
-    let fallback = false;
-    for await (const evt of this.gateway.streamComplete(tenant, { system: prompt.text, messages: history })) {
-      if (evt.type === 'delta') { text += evt.text; yield { type: 'delta', text: evt.text }; }
-      if (evt.type === 'done') { usage = evt.usage || usage; fallback = Boolean(evt.fallback); }
-    }
-    const msg = this.store.addMessage(session.id, {
-      role: 'assistant', content: text,
-      meta: { provider: tenant.provider?.kind || 'mock', fallback, promptVersion: prompt.version, streamed: true },
-    });
-    this.store.audit(tenant.id, session.userId, 'chat.turn', { sessionId: session.id, usage, streamed: true });
-    yield { type: 'done', message: msg, usage, fallback };
-  }
+	// Streaming variant of chat(): yields delta events as the provider produces
+	// them, persists the assembled assistant message at the end (SPEC B1).
+	async *chatStream({ tenant, session, userText }) {
+		this.store.addMessage(session.id, { role: "user", content: userText });
+		const history = trimHistory(
+			this.store
+				.listMessages(session.id)
+				.map((m) => ({ role: m.role, content: m.content })),
+		);
+		const prompt = this.promptFor(tenant, session.role);
+		let text = "";
+		let usage = { inputTokens: 0, outputTokens: 0 };
+		let fallback = false;
+		for await (const evt of this.gateway.streamComplete(tenant, {
+			system: prompt.text,
+			messages: history,
+		})) {
+			if (evt.type === "delta") {
+				text += evt.text;
+				yield { type: "delta", text: evt.text };
+			}
+			if (evt.type === "done") {
+				usage = evt.usage || usage;
+				fallback = Boolean(evt.fallback);
+			}
+		}
+		const msg = this.store.addMessage(session.id, {
+			role: "assistant",
+			content: text,
+			meta: {
+				provider: tenant.provider?.kind || "mock",
+				fallback,
+				promptVersion: prompt.version,
+				streamed: true,
+			},
+		});
+		this.store.audit(tenant.id, session.userId, "chat.turn", {
+			sessionId: session.id,
+			usage,
+			streamed: true,
+		});
+		yield { type: "done", message: msg, usage, fallback };
+	}
 
-  // B1 part 2: real tool-calling loop against the TormentNexus kernel.
-  // Model proposes tool_use -> safe/read-only tools execute via kernel MCP,
-  // effectful or unknown tools pause on an approval intent; the whole turn
-  // is checkpointed after every step so a paused turn can resume exactly
-  // where it stopped (including across restarts, via the JSON store).
-  // If a background compaction already summarized a prefix of this session,
-  // reuse it verbatim instead of paying for a fresh summary at turn start.
-  withCachedCompaction(session, messages) {
-    const c = session?.compaction;
-    if (!c?.summary || !c.coveredCount || messages.length <= c.coveredCount) return messages;
-    const rest = messages.slice(c.coveredCount);
-    return [{ role: 'user', content: `[compacted summary of ${c.coveredCount} earlier messages]\n${c.summary}` }, ...rest];
-  }
+	// B1 part 2: real tool-calling loop against the TormentNexus kernel.
+	// Model proposes tool_use -> safe/read-only tools execute via kernel MCP,
+	// effectful or unknown tools pause on an approval intent; the whole turn
+	// is checkpointed after every step so a paused turn can resume exactly
+	// where it stopped (including across restarts, via the JSON store).
+	// If a background compaction already summarized a prefix of this session,
+	// reuse it verbatim instead of paying for a fresh summary at turn start.
+	withCachedCompaction(session, messages) {
+		const c = session?.compaction;
+		if (!c?.summary || !c.coveredCount || messages.length <= c.coveredCount)
+			return messages;
+		const rest = messages.slice(c.coveredCount);
+		return [
+			{
+				role: "user",
+				content: `[compacted summary of ${c.coveredCount} earlier messages]\n${c.summary}`,
+			},
+			...rest,
+		];
+	}
 
-  scheduleBackgroundCompaction(tenant, session) {
-    this._compactions ||= new Map();
-    if (this._compactions.has(session.id)) return;
-    const messages = this.store.listMessages(session.id);
-    const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
-    if (chars <= EAGER_COMPACTION_THRESHOLD_CHARS || messages.length <= 11) return;
-    const coveredCount = messages.length - 10;
-    if (session.compaction?.coveredCount >= coveredCount) return;
-    const job = (async () => {
-      try {
-        const older = messages.slice(0, coveredCount);
-        const transcript = older.map(m => `${m.role}: ${String(m.content || '')}`).join('\n').slice(0, 60_000);
-        const out = await this.gateway.complete(tenant, {
-          system: 'Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.',
-          messages: [{ role: 'user', content: transcript }],
-        });
-        this.store.updateSession(session.id, { compaction: { summary: String(out.text).slice(0, 8000), coveredCount, at: new Date().toISOString() } });
-        this.store.audit(tenant.id, 'compaction', 'compaction.eager', { sessionId: session.id, coveredCount });
-      } catch { /* background compaction is best-effort; hard path still covers the turn */ }
-      finally { this._compactions.delete(session.id); }
-    })();
-    this._compactions.set(session.id, job);
-  }
+	scheduleBackgroundCompaction(tenant, session) {
+		this._compactions ||= new Map();
+		if (this._compactions.has(session.id)) return;
+		const messages = this.store.listMessages(session.id);
+		const chars = messages.reduce(
+			(n, m) => n + String(m.content || "").length,
+			0,
+		);
+		if (chars <= EAGER_COMPACTION_THRESHOLD_CHARS || messages.length <= 11)
+			return;
+		const coveredCount = messages.length - 10;
+		if (session.compaction?.coveredCount >= coveredCount) return;
+		const job = (async () => {
+			try {
+				const older = messages.slice(0, coveredCount);
+				const transcript = older
+					.map((m) => `${m.role}: ${String(m.content || "")}`)
+					.join("\n")
+					.slice(0, 60_000);
+				const out = await this.gateway.complete(tenant, {
+					system:
+						"Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.",
+					messages: [{ role: "user", content: transcript }],
+				});
+				this.store.updateSession(session.id, {
+					compaction: {
+						summary: String(out.text).slice(0, 8000),
+						coveredCount,
+						at: new Date().toISOString(),
+					},
+				});
+				this.store.audit(tenant.id, "compaction", "compaction.eager", {
+					sessionId: session.id,
+					coveredCount,
+				});
+			} catch {
+				/* background compaction is best-effort; hard path still covers the turn */
+			} finally {
+				this._compactions.delete(session.id);
+			}
+		})();
+		this._compactions.set(session.id, job);
+	}
 
-  async awaitBackgroundCompaction(sessionId) {
-    const job = this._compactions?.get(sessionId);
-    if (job) await job;
-  }
+	async awaitBackgroundCompaction(sessionId) {
+		const job = this._compactions?.get(sessionId);
+		if (job) await job;
+	}
 
-  async compactedHistory(tenant, messages) {
-    return compactHistory(messages, async older => {
-      const transcript = older.map(m => `${m.role}: ${String(m.content || '')}`).join('\n').slice(0, 60_000);
-      const out = await this.gateway.complete(tenant, {
-        system: 'Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.',
-        messages: [{ role: 'user', content: transcript }],
-      });
-      return out.text;
-    });
-  }
+	async compactedHistory(tenant, messages) {
+		return compactHistory(messages, async (older) => {
+			const transcript = older
+				.map((m) => `${m.role}: ${String(m.content || "")}`)
+				.join("\n")
+				.slice(0, 60_000);
+			const out = await this.gateway.complete(tenant, {
+				system:
+					"Summarize this conversation history compactly. Preserve goals, decisions, names, numbers, and open tasks. Output only the summary.",
+				messages: [{ role: "user", content: transcript }],
+			});
+			return out.text;
+		});
+	}
 
-  // Multi-model council (ARCHITECTURE #2): ask several models the same
-  // prompt in parallel, then reconcile their answers into one synthesis.
-  // Models are kernel model ids; the reconciler is the tenant's gateway.
-  async council({ tenant, prompt, models = null, session = null }) {
-    if (!prompt) throw Object.assign(new Error('prompt required'), { status: 400 });
-    const kernel = this.kernelFor(tenant);
-    let modelIds = models?.length ? models : null;
-    if (!modelIds) {
-      try {
-        const res = await fetch(`${kernel.baseUrl}/v1/models`, { signal: AbortSignal.timeout(4000) });
-        const data = await res.json();
-        const ids = (data.data || []).map(m => m.id).filter(id => !id.includes('/'));
-        modelIds = [...new Set(ids)].slice(0, 3);
-      } catch { modelIds = [kernel.model]; }
-    }
-    if (!modelIds.length) modelIds = [kernel.model];
-    const answers = await Promise.all(modelIds.map(async model => {
-      try {
-        const client = new KernelClient({ baseUrl: kernel.baseUrl, model });
-        const out = await client.complete({ system: composePrompt({ tenant, role: session?.role || 'owner' }).text, messages: [{ role: 'user', content: prompt }] });
-        return { model, text: out.text, usage: out.usage, ok: true };
-      } catch (err) {
-        return { model, text: '', usage: { inputTokens: 0, outputTokens: 0 }, ok: false, error: String(err?.message || err) };
-      }
-    }));
-    const usable = answers.filter(a => a.ok);
-    let synthesis = '';
-    if (usable.length === 1) synthesis = usable[0].text;
-    else if (usable.length > 1) {
-      const joined = usable.map(a => `--- ${a.model} ---\n${a.text}`).join('\n\n');
-      const out = await this.gateway.complete(tenant, {
-        system: 'You reconcile independent model answers into one answer: keep agreements, flag disagreements, and give the best combined conclusion. Be concise.',
-        messages: [{ role: 'user', content: `Question: ${prompt}\n\n${joined}` }],
-      });
-      synthesis = out.text;
-    }
-    const usage = answers.reduce((acc, a) => ({ inputTokens: acc.inputTokens + (a.usage?.inputTokens || 0), outputTokens: acc.outputTokens + (a.usage?.outputTokens || 0) }), { inputTokens: 0, outputTokens: 0 });
-    if (session) {
-      this.store.addMessage(session.id, { role: 'assistant', content: synthesis, meta: { council: modelIds, promptVersion: 'council' } });
-    }
-    this.store.audit(tenant.id, session?.userId || 'council', 'council.run', { models: modelIds, okCount: usable.length });
-    return { models: modelIds, answers, synthesis, usage };
-  }
+	// Multi-model council (ARCHITECTURE #2): ask several models the same
+	// prompt in parallel, then reconcile their answers into one synthesis.
+	// Models are kernel model ids; the reconciler is the tenant's gateway.
+	async council({ tenant, prompt, models = null, session = null }) {
+		if (!prompt)
+			throw Object.assign(new Error("prompt required"), { status: 400 });
+		const kernel = this.kernelFor(tenant);
+		let modelIds = models?.length ? models : null;
+		if (!modelIds) {
+			try {
+				const res = await fetch(`${kernel.baseUrl}/v1/models`, {
+					signal: AbortSignal.timeout(4000),
+				});
+				const data = await res.json();
+				const ids = (data.data || [])
+					.map((m) => m.id)
+					.filter((id) => !id.includes("/"));
+				modelIds = [...new Set(ids)].slice(0, 3);
+			} catch {
+				modelIds = [kernel.model];
+			}
+		}
+		if (!modelIds.length) modelIds = [kernel.model];
+		const answers = await Promise.all(
+			modelIds.map(async (model) => {
+				try {
+					const client = new KernelClient({ baseUrl: kernel.baseUrl, model });
+					const out = await client.complete({
+						system: composePrompt({ tenant, role: session?.role || "owner" })
+							.text,
+						messages: [{ role: "user", content: prompt }],
+					});
+					return { model, text: out.text, usage: out.usage, ok: true };
+				} catch (err) {
+					return {
+						model,
+						text: "",
+						usage: { inputTokens: 0, outputTokens: 0 },
+						ok: false,
+						error: String(err?.message || err),
+					};
+				}
+			}),
+		);
+		const usable = answers.filter((a) => a.ok);
+		let synthesis = "";
+		if (usable.length === 1) synthesis = usable[0].text;
+		else if (usable.length > 1) {
+			const joined = usable
+				.map((a) => `--- ${a.model} ---\n${a.text}`)
+				.join("\n\n");
+			const out = await this.gateway.complete(tenant, {
+				system:
+					"You reconcile independent model answers into one answer: keep agreements, flag disagreements, and give the best combined conclusion. Be concise.",
+				messages: [
+					{ role: "user", content: `Question: ${prompt}\n\n${joined}` },
+				],
+			});
+			synthesis = out.text;
+		}
+		const usage = answers.reduce(
+			(acc, a) => ({
+				inputTokens: acc.inputTokens + (a.usage?.inputTokens || 0),
+				outputTokens: acc.outputTokens + (a.usage?.outputTokens || 0),
+			}),
+			{ inputTokens: 0, outputTokens: 0 },
+		);
+		if (session) {
+			this.store.addMessage(session.id, {
+				role: "assistant",
+				content: synthesis,
+				meta: { council: modelIds, promptVersion: "council" },
+			});
+		}
+		this.store.audit(tenant.id, session?.userId || "council", "council.run", {
+			models: modelIds,
+			okCount: usable.length,
+		});
+		return { models: modelIds, answers, synthesis, usage };
+	}
 
-  // Subagents (SPEC B1 rest): a child session (parentId) with its own
-  // transcript. The parent session gets only the subagent's final summary,
-  // mirroring the Muse hatch layout (agents/agent-<uuid>/sessions/*.jsonl).
-  async spawnSubagent({ tenant, session, task, useTools = false }) {
-    const child = this.store.createSession({
-      tenantId: tenant.id, userId: session.userId, role: session.role,
-      parentId: session.id, title: `Subagent: ${String(task).slice(0, 60)}`,
-    });
-    this.store.audit(tenant.id, session.userId, 'subagent.spawned', { sessionId: session.id, subagentId: child.id });
-    const out = useTools
-      ? await this.chatWithTools({ tenant, session: child, userText: task })
-      : await this.chat({ tenant, session: child, userText: task });
-    const summary = out.message?.content || out.content || '';
-    this.store.addMessage(session.id, {
-      role: 'assistant', content: `[subagent ${child.id} completed]\n${String(summary).slice(0, 4000)}`,
-      meta: { subagentId: child.id, subagentStatus: out.status || 'completed' },
-    });
-    this.store.audit(tenant.id, session.userId, 'subagent.done', { sessionId: session.id, subagentId: child.id, status: out.status || 'completed' });
-    return { subagent: child, status: out.status || 'completed', summary: String(summary), approval: out.approval || null, checkpointId: out.checkpointId || null };
-  }
+	// Subagents (SPEC B1 rest): a child session (parentId) with its own
+	// transcript. The parent session gets only the subagent's final summary,
+	// mirroring the Muse hatch layout (agents/agent-<uuid>/sessions/*.jsonl).
+	async spawnSubagent({ tenant, session, task, useTools = false }) {
+		const child = this.store.createSession({
+			tenantId: tenant.id,
+			userId: session.userId,
+			role: session.role,
+			parentId: session.id,
+			title: `Subagent: ${String(task).slice(0, 60)}`,
+		});
+		this.store.audit(tenant.id, session.userId, "subagent.spawned", {
+			sessionId: session.id,
+			subagentId: child.id,
+		});
+		const out = useTools
+			? await this.chatWithTools({ tenant, session: child, userText: task })
+			: await this.chat({ tenant, session: child, userText: task });
+		const summary = out.message?.content || out.content || "";
+		this.store.addMessage(session.id, {
+			role: "assistant",
+			content: `[subagent ${child.id} completed]\n${String(summary).slice(0, 4000)}`,
+			meta: { subagentId: child.id, subagentStatus: out.status || "completed" },
+		});
+		this.store.audit(tenant.id, session.userId, "subagent.done", {
+			sessionId: session.id,
+			subagentId: child.id,
+			status: out.status || "completed",
+		});
+		return {
+			subagent: child,
+			status: out.status || "completed",
+			summary: String(summary),
+			approval: out.approval || null,
+			checkpointId: out.checkpointId || null,
+		};
+	}
 
-  transcript(sessionId) {
-    return this.store.listMessages(sessionId)
-      .map(m => JSON.stringify({ ts: m.ts, role: m.role, content: m.content, meta: m.meta || null }))
-      .join('\n');
-  }
+	transcript(sessionId) {
+		return this.store
+			.listMessages(sessionId)
+			.map((m) =>
+				JSON.stringify({
+					ts: m.ts,
+					role: m.role,
+					content: m.content,
+					meta: m.meta || null,
+				}),
+			)
+			.join("\n");
+	}
 
-  // Objective workers (SPEC B1 part 3): scheduled goals that wake up, run a
-  // chat turn in their own session, record the result, and reschedule.
-  async runObjectives(tenant) {
-    const now = new Date().toISOString();
-    const due = this.store.listTasks(tenant.id)
-      .filter(t => t.objectivePrompt && t.schedule && t.nextRunAt && t.nextRunAt <= now && t.status !== 'done');
-    const ran = [];
-    for (const task of due) {
-      let session = task.sessionId ? this.store.getSession(task.sessionId) : null;
-      if (!session) {
-        session = this.store.createSession({ tenantId: tenant.id, userId: 'objective-worker', role: 'coordinator', title: `Objective: ${task.title}` });
-      }
-      const out = await this.chat({ tenant, session, userText: task.objectivePrompt });
-      this.store.updateTask(task.id, {
-        sessionId: session.id, status: 'in-progress',
-        lastRunAt: now, lastResult: String(out.message.content || '').slice(0, 2000),
-        nextRunAt: nextRun(task.schedule),
-      });
-      this.store.audit(tenant.id, 'objective-worker', 'objective.ran', { taskId: task.id, sessionId: session.id });
-      ran.push({ taskId: task.id, sessionId: session.id, messageId: out.message.id });
-    }
-    return ran;
-  }
+	// Objective workers (SPEC B1 part 3): scheduled goals that wake up, run a
+	// chat turn in their own session, record the result, and reschedule.
+	async runObjectives(tenant) {
+		const now = new Date().toISOString();
+		const due = this.store
+			.listTasks(tenant.id)
+			.filter(
+				(t) =>
+					t.objectivePrompt &&
+					t.schedule &&
+					t.nextRunAt &&
+					t.nextRunAt <= now &&
+					t.status !== "done",
+			);
+		const ran = [];
+		for (const task of due) {
+			let session = task.sessionId
+				? this.store.getSession(task.sessionId)
+				: null;
+			if (!session) {
+				session = this.store.createSession({
+					tenantId: tenant.id,
+					userId: "objective-worker",
+					role: "coordinator",
+					title: `Objective: ${task.title}`,
+				});
+			}
+			const out = await this.chat({
+				tenant,
+				session,
+				userText: task.objectivePrompt,
+			});
+			this.store.updateTask(task.id, {
+				sessionId: session.id,
+				status: "in-progress",
+				lastRunAt: now,
+				lastResult: String(out.message.content || "").slice(0, 2000),
+				nextRunAt: nextRun(task.schedule),
+			});
+			this.store.audit(tenant.id, "objective-worker", "objective.ran", {
+				taskId: task.id,
+				sessionId: session.id,
+			});
+			ran.push({
+				taskId: task.id,
+				sessionId: session.id,
+				messageId: out.message.id,
+			});
+		}
+		return ran;
+	}
 
-  // Tool-loop turn client: kernel-native when the tenant uses the kernel
-  // provider; otherwise a gateway-backed client (litellm/openai-compatible/
-  // local providers with tool calling) that keeps tool inventory + execution
-  // on the kernel's MCP surface. The tool loop therefore works with ANY
-  // provider, not only the kernel.
-  kernelFor(tenant) {
-    if (tenant.provider?.kind === 'kernel')
-      return new KernelClient({ baseUrl: tenant.provider.baseUrl, model: tenant.provider.model });
-    const provider = providerForTenant(tenant);
-    if (typeof provider.completeTurn === 'function')
-      return new GatewayTurnClient({ provider, toolHost: this.kernel, gateway: this.gateway, tenantId: tenant.id });
-    return this.kernel;
-  }
+	// Tool-loop turn client: kernel-native when the tenant uses the kernel
+	// provider; otherwise a gateway-backed client (litellm/openai-compatible/
+	// local providers with tool calling) that keeps tool inventory + execution
+	// on the kernel's MCP surface. The tool loop therefore works with ANY
+	// provider, not only the kernel.
+	kernelFor(tenant) {
+		if (tenant.provider?.kind === "kernel")
+			return new KernelClient({
+				baseUrl: tenant.provider.baseUrl,
+				model: tenant.provider.model,
+			});
+		const provider = providerForTenant(tenant);
+		if (typeof provider.completeTurn === "function")
+			return new GatewayTurnClient({
+				provider,
+				toolHost: this.kernel,
+				gateway: this.gateway,
+				tenantId: tenant.id,
+			});
+		return this.kernel;
+	}
 
-  async chatWithTools({ tenant, session, userText }) {
-    this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = await this.compactedHistory(tenant, this.withCachedCompaction(session, trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content })))));
-    const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
-    const tools = await this.kernelFor(tenant).listTools().catch(() => []);
-    const gen = this.runToolLoop({ tenant, session, checkpoint, tools });
+	async chatWithTools({ tenant, session, userText }) {
+		this.store.addMessage(session.id, { role: "user", content: userText });
+		const history = await this.compactedHistory(
+			tenant,
+			this.withCachedCompaction(
+				session,
+				trimHistory(
+					this.store
+						.listMessages(session.id)
+						.map((m) => ({ role: m.role, content: m.content })),
+				),
+			),
+		);
+		const checkpoint = this.store.createCheckpoint({
+			tenantId: tenant.id,
+			sessionId: session.id,
+			messages: history,
+		});
+		const tools = await this.kernelFor(tenant)
+			.listTools()
+			.catch(() => []);
+		const gen = this.runToolLoop({ tenant, session, checkpoint, tools });
 
-    let step;
-    while (!(step = await gen.next()).done) { /* events discarded in non-streaming mode */ }
-    return step.value;
-  }
+		let step;
+		while (!(step = await gen.next()).done) {
+			/* events discarded in non-streaming mode */
+		}
+		return step.value;
+	}
 
-  // Streaming variant: yields delta / tool / approval_required / done events.
-  async *chatWithToolsStream({ tenant, session, userText }) {
-    this.store.addMessage(session.id, { role: 'user', content: userText });
-    const history = await this.compactedHistory(tenant, this.withCachedCompaction(session, trimHistory(this.store.listMessages(session.id)
-      .map(m => ({ role: m.role, content: m.content })))));
-    const checkpoint = this.store.createCheckpoint({ tenantId: tenant.id, sessionId: session.id, messages: history });
-    const tools = await this.kernelFor(tenant).listTools().catch(() => []);
-    yield* this.runToolLoop({ tenant, session, checkpoint, tools, stream: true });
-  }
+	// Streaming variant: yields delta / tool / approval_required / done events.
+	async *chatWithToolsStream({ tenant, session, userText }) {
+		this.store.addMessage(session.id, { role: "user", content: userText });
+		const history = await this.compactedHistory(
+			tenant,
+			this.withCachedCompaction(
+				session,
+				trimHistory(
+					this.store
+						.listMessages(session.id)
+						.map((m) => ({ role: m.role, content: m.content })),
+				),
+			),
+		);
+		const checkpoint = this.store.createCheckpoint({
+			tenantId: tenant.id,
+			sessionId: session.id,
+			messages: history,
+		});
+		const tools = await this.kernelFor(tenant)
+			.listTools()
+			.catch(() => []);
+		yield* this.runToolLoop({
+			tenant,
+			session,
+			checkpoint,
+			tools,
+			stream: true,
+		});
+	}
 
-  async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
-    const kernel = this.kernelFor(tenant);
-    const prompt = this.promptFor(tenant, session.role);
-    let messages = checkpoint.messages;
-    let iteration = checkpoint.iteration || 0;
-    while (iteration < MAX_TOOL_ITERATIONS) {
-      iteration += 1;
-      let turn;
-      if (stream) {
-        for await (const evt of kernel.streamTurn({ system: prompt.text, messages, tools })) {
-          if (evt.type === 'delta') yield { type: 'delta', text: evt.text };
-          if (evt.type === 'turn') turn = evt;
-        }
-      } else {
-        turn = await kernel.completeTurn({ system: prompt.text, messages, tools });
-      }
-      this.gateway.record(tenant.id, kernel.kind || "kernel", turn.usage, true);
-      messages = [...messages, { role: 'assistant', content: turn.content }];
-      this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
-      if (!turn.toolCalls.length) {
-        const msg = this.store.addMessage(session.id, {
-          role: 'assistant', content: turn.text,
-          meta: { provider: kernel.kind || "kernel", promptVersion: prompt.version, toolLoop: true, iterations: iteration },
-        });
-        this.store.updateCheckpoint(checkpoint.id, { status: 'done', finalMessageId: msg.id, messages });
-        this.store.audit(tenant.id, session.userId, 'chat.tool_loop.done', { sessionId: session.id, checkpointId: checkpoint.id, iterations: iteration });
-        const result = { status: 'completed', message: msg, usage: turn.usage, checkpointId: checkpoint.id };
-        this.scheduleBackgroundCompaction(tenant, session);
-        if (stream) yield { type: 'done', ...result };
-        return result;
-      }
-      // Handle tool calls one at a time so an approval pause never loses prior results.
-      let paused = null;
-      for (const call of turn.toolCalls) {
-        const cls = classifyKernelTool(call.name);
-        // Tenants without explicit role config run with the demo default: owner = all tools.
-        const roleTools = tenant.roles?.[session.role]?.tools;
-        const roleAllowed = !roleTools || roleTools.includes('*') || roleTools.includes(call.name);
-        if (cls.requiresApproval) {
-          const approval = this.store.createApproval({
-            tenantId: tenant.id, sessionId: session.id, kind: cls.approvalKind,
-            summary: `${call.name} requested by ${session.role} (agent tool loop)`,
-            payload: { toolName: call.name, input: call.input, toolCallId: call.id, checkpointId: checkpoint.id, kernelTool: true },
-          });
-          this.store.updateCheckpoint(checkpoint.id, { status: 'awaiting_approval', pending: { approvalId: approval.id, toolCall: call }, messages, iteration });
-          this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName: call.name, approvalId: approval.id, checkpointId: checkpoint.id });
-          // Push to subscribed clients (approvals are the owner's interrupt).
-          this.push?.notifyAll({ title: 'AngelAgent: approval needed', body: approval.summary, url: '/' }).catch(() => {});
-          paused = { status: 'approval_required', approval, checkpointId: checkpoint.id };
-          if (stream) yield { type: 'approval_required', approval, checkpointId: checkpoint.id };
-          break;
-        }
-        const resultText = !roleAllowed
-          ? `Error: role ${session.role} is not allowed to use tool ${call.name}`
-          : await kernel.callTool(call.name, call.input).catch(err => `Error: ${String(err?.message || err)}`);
-        if (stream) yield { type: 'tool', name: call.name, status: roleAllowed ? 'executed' : 'denied' };
-        this.store.audit(tenant.id, session.userId, roleAllowed ? 'tool.executed' : 'tool.denied', { toolName: call.name, checkpointId: checkpoint.id });
-        messages = [...messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
-        this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
-      }
-      if (paused) return paused;
-    }
-    this.store.updateCheckpoint(checkpoint.id, { status: 'error', messages, iteration });
-    return { status: 'max_iterations', checkpointId: checkpoint.id };
-  }
+	async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
+		const kernel = this.kernelFor(tenant);
+		const prompt = this.promptFor(tenant, session.role);
+		let messages = checkpoint.messages;
+		let iteration = checkpoint.iteration || 0;
+		while (iteration < MAX_TOOL_ITERATIONS) {
+			iteration += 1;
+			let turn;
+			if (stream) {
+				for await (const evt of kernel.streamTurn({
+					system: prompt.text,
+					messages,
+					tools,
+				})) {
+					if (evt.type === "delta") yield { type: "delta", text: evt.text };
+					if (evt.type === "turn") turn = evt;
+				}
+			} else {
+				turn = await kernel.completeTurn({
+					system: prompt.text,
+					messages,
+					tools,
+				});
+			}
+			this.gateway.record(tenant.id, kernel.kind || "kernel", turn.usage, true);
+			messages = [...messages, { role: "assistant", content: turn.content }];
+			this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
+			if (!turn.toolCalls.length) {
+				const msg = this.store.addMessage(session.id, {
+					role: "assistant",
+					content: turn.text,
+					meta: {
+						provider: kernel.kind || "kernel",
+						promptVersion: prompt.version,
+						toolLoop: true,
+						iterations: iteration,
+					},
+				});
+				this.store.updateCheckpoint(checkpoint.id, {
+					status: "done",
+					finalMessageId: msg.id,
+					messages,
+				});
+				this.store.audit(tenant.id, session.userId, "chat.tool_loop.done", {
+					sessionId: session.id,
+					checkpointId: checkpoint.id,
+					iterations: iteration,
+				});
+				const result = {
+					status: "completed",
+					message: msg,
+					usage: turn.usage,
+					checkpointId: checkpoint.id,
+				};
+				this.scheduleBackgroundCompaction(tenant, session);
+				if (stream) yield { type: "done", ...result };
+				return result;
+			}
+			// Handle tool calls one at a time so an approval pause never loses prior results.
+			let paused = null;
+			for (const call of turn.toolCalls) {
+				const cls = classifyKernelTool(call.name);
+				// Tenants without explicit role config run with the demo default: owner = all tools.
+				const roleTools = tenant.roles?.[session.role]?.tools;
+				const roleAllowed =
+					!roleTools ||
+					roleTools.includes("*") ||
+					roleTools.includes(call.name);
+				if (cls.requiresApproval) {
+					const approval = this.store.createApproval({
+						tenantId: tenant.id,
+						sessionId: session.id,
+						kind: cls.approvalKind,
+						summary: `${call.name} requested by ${session.role} (agent tool loop)`,
+						payload: {
+							toolName: call.name,
+							input: call.input,
+							toolCallId: call.id,
+							checkpointId: checkpoint.id,
+							kernelTool: true,
+						},
+					});
+					this.store.updateCheckpoint(checkpoint.id, {
+						status: "awaiting_approval",
+						pending: { approvalId: approval.id, toolCall: call },
+						messages,
+						iteration,
+					});
+					this.store.audit(
+						tenant.id,
+						session.userId,
+						"tool.approval_requested",
+						{
+							toolName: call.name,
+							approvalId: approval.id,
+							checkpointId: checkpoint.id,
+						},
+					);
+					// Push to subscribed clients (approvals are the owner's interrupt).
+					this.push
+						?.notifyAll({
+							title: "AngelAgent: approval needed",
+							body: approval.summary,
+							url: "/",
+						})
+						.catch(() => {});
+					paused = {
+						status: "approval_required",
+						approval,
+						checkpointId: checkpoint.id,
+					};
+					if (stream)
+						yield {
+							type: "approval_required",
+							approval,
+							checkpointId: checkpoint.id,
+						};
+					break;
+				}
+				const resultText = !roleAllowed
+					? `Error: role ${session.role} is not allowed to use tool ${call.name}`
+					: await kernel
+							.callTool(call.name, call.input)
+							.catch((err) => `Error: ${String(err?.message || err)}`);
+				if (stream)
+					yield {
+						type: "tool",
+						name: call.name,
+						status: roleAllowed ? "executed" : "denied",
+					};
+				this.store.audit(
+					tenant.id,
+					session.userId,
+					roleAllowed ? "tool.executed" : "tool.denied",
+					{ toolName: call.name, checkpointId: checkpoint.id },
+				);
+				messages = [
+					...messages,
+					{
+						role: "user",
+						content: [
+							{
+								type: "tool_result",
+								tool_use_id: call.id,
+								content: String(resultText).slice(0, 8000),
+							},
+						],
+					},
+				];
+				this.store.updateCheckpoint(checkpoint.id, { messages, iteration });
+			}
+			if (paused) return paused;
+		}
+		this.store.updateCheckpoint(checkpoint.id, {
+			status: "error",
+			messages,
+			iteration,
+		});
+		return { status: "max_iterations", checkpointId: checkpoint.id };
+	}
 
-  // Resume a checkpoint paused on an approval. Approved: execute the tool via
-  // the kernel and keep looping. Denied: feed the denial back as the tool
-  // result so the model can adapt instead of hanging.
-  async resumeAfterApproval({ tenant, session, approval }) {
-    const checkpoint = this.store.getCheckpoint(approval.payload?.checkpointId);
-    if (!checkpoint || checkpoint.status !== 'awaiting_approval') return null;
-    const call = checkpoint.pending?.toolCall;
-    if (!call) return null;
-    const kernel = this.kernelFor(tenant);
-    const resultText = approval.status === 'approved'
-      ? await kernel.callTool(call.name, call.input).catch(err => `Error: ${String(err?.message || err)}`)
-      : 'Error: a human denied this tool call. Do not retry it; adapt your plan or ask the user.';
-    this.store.audit(tenant.id, approval.decidedBy || 'owner', approval.status === 'approved' ? 'tool.executed' : 'tool.denied', { toolName: call.name, checkpointId: checkpoint.id, approvalId: approval.id });
-    const messages = [...checkpoint.messages, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: String(resultText).slice(0, 8000) }] }];
-    this.store.updateCheckpoint(checkpoint.id, { status: 'running', pending: null, messages });
-    const tools = await kernel.listTools().catch(() => []);
-    const gen = this.runToolLoop({ tenant, session, checkpoint: this.store.getCheckpoint(checkpoint.id), tools });
-    let step;
-    while (!(step = await gen.next()).done) { /* discard events */ }
-    return step.value;
-  }
+	// Resume a checkpoint paused on an approval. Approved: execute the tool via
+	// the kernel and keep looping. Denied: feed the denial back as the tool
+	// result so the model can adapt instead of hanging.
+	async resumeAfterApproval({ tenant, session, approval }) {
+		const checkpoint = this.store.getCheckpoint(approval.payload?.checkpointId);
+		if (!checkpoint || checkpoint.status !== "awaiting_approval") return null;
+		const call = checkpoint.pending?.toolCall;
+		if (!call) return null;
+		const kernel = this.kernelFor(tenant);
+		const resultText =
+			approval.status === "approved"
+				? await kernel
+						.callTool(call.name, call.input)
+						.catch((err) => `Error: ${String(err?.message || err)}`)
+				: "Error: a human denied this tool call. Do not retry it; adapt your plan or ask the user.";
+		this.store.audit(
+			tenant.id,
+			approval.decidedBy || "owner",
+			approval.status === "approved" ? "tool.executed" : "tool.denied",
+			{
+				toolName: call.name,
+				checkpointId: checkpoint.id,
+				approvalId: approval.id,
+			},
+		);
+		const messages = [
+			...checkpoint.messages,
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: call.id,
+						content: String(resultText).slice(0, 8000),
+					},
+				],
+			},
+		];
+		this.store.updateCheckpoint(checkpoint.id, {
+			status: "running",
+			pending: null,
+			messages,
+		});
+		const tools = await kernel.listTools().catch(() => []);
+		const gen = this.runToolLoop({
+			tenant,
+			session,
+			checkpoint: this.store.getCheckpoint(checkpoint.id),
+			tools,
+		});
+		let step;
+		while (!(step = await gen.next()).done) {
+			/* discard events */
+		}
+		return step.value;
+	}
 
-  // Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.
-  requestTool({ tenant, session, toolName, summary, payload = {} }) {
-    const check = toolAllowed(tenant, session.role, toolName);
-    if (!check.allowed) {
-      this.store.audit(tenant.id, session.userId, 'tool.denied', { toolName, reason: check.reason });
-      return { status: 'denied', reason: check.reason };
-    }
-    if (check.requiresApproval) {
-      const approval = this.store.createApproval({
-        tenantId: tenant.id, sessionId: session.id,
-        kind: check.approvalKind, summary: summary || `${toolName} requested by ${session.role}`, payload: { toolName, ...payload },
-      });
-      this.store.audit(tenant.id, session.userId, 'tool.approval_requested', { toolName, approvalId: approval.id });
-      return { status: 'approval_required', approval };
-    }
-    this.store.audit(tenant.id, session.userId, 'tool.allowed', { toolName });
-    return { status: 'allowed', toolName };
-  }
+	// Tool attempt: gated by role scope; irreversible classes become approvals, never direct effects.
+	requestTool({ tenant, session, toolName, summary, payload = {} }) {
+		const check = toolAllowed(tenant, session.role, toolName);
+		if (!check.allowed) {
+			this.store.audit(tenant.id, session.userId, "tool.denied", {
+				toolName,
+				reason: check.reason,
+			});
+			return { status: "denied", reason: check.reason };
+		}
+		if (check.requiresApproval) {
+			const approval = this.store.createApproval({
+				tenantId: tenant.id,
+				sessionId: session.id,
+				kind: check.approvalKind,
+				summary: summary || `${toolName} requested by ${session.role}`,
+				payload: { toolName, ...payload },
+			});
+			this.store.audit(tenant.id, session.userId, "tool.approval_requested", {
+				toolName,
+				approvalId: approval.id,
+			});
+			return { status: "approval_required", approval };
+		}
+		this.store.audit(tenant.id, session.userId, "tool.allowed", { toolName });
+		return { status: "allowed", toolName };
+	}
 
-  decideApproval({ tenant, approvalId, decision, by }) {
-    const a = this.store.decideApproval(approvalId, decision, by);
-    if (a) this.store.audit(tenant.id, by, `approval.${decision}`, { approvalId, kind: a.kind });
-    return a;
-  }
+	decideApproval({ tenant, approvalId, decision, by }) {
+		const a = this.store.decideApproval(approvalId, decision, by);
+		if (a)
+			this.store.audit(tenant.id, by, `approval.${decision}`, {
+				approvalId,
+				kind: a.kind,
+			});
+		return a;
+	}
 
-  // Scheduler / heartbeat (B5 hardening): claim due work (single-process
-  // store makes the claim atomic), cap each tick, reschedule recurring
-  // tasks, complete one-offs, then run due objective workers.
-  async heartbeat(tenantId) {
-    const now = new Date().toISOString();
-    const MAX_PER_TICK = 20;
-    const due = this.store.listTasks(tenantId)
-      .filter(t => !t.objectivePrompt && t.schedule && t.nextRunAt && t.nextRunAt <= now && t.status !== 'done')
-      .slice(0, MAX_PER_TICK);
-    for (const t of due) {
-      const recurring = Boolean(t.schedule.everyMinutes);
-      this.store.updateTask(t.id, {
-        lastRunAt: now,
-        status: recurring ? 'todo' : 'done',
-        nextRunAt: recurring ? nextRun(t.schedule) : null,
-      });
-      this.store.audit(tenantId, 'heartbeat', 'task.due', { taskId: t.id, title: t.title, recurring });
-    }
-    const tenant = this.store.getTenant(tenantId);
-    const objectives = tenant ? await this.runObjectives(tenant) : [];
-    return { dueTaskIds: due.map(t => t.id), objectiveRuns: objectives.length, objectives };
-  }
+	// Scheduler / heartbeat (B5 hardening): claim due work (single-process
+	// store makes the claim atomic), cap each tick, reschedule recurring
+	// tasks, complete one-offs, then run due objective workers.
+	async heartbeat(tenantId) {
+		const now = new Date().toISOString();
+		const MAX_PER_TICK = 20;
+		const due = this.store
+			.listTasks(tenantId)
+			.filter(
+				(t) =>
+					!t.objectivePrompt &&
+					t.schedule &&
+					t.nextRunAt &&
+					t.nextRunAt <= now &&
+					t.status !== "done",
+			)
+			.slice(0, MAX_PER_TICK);
+		for (const t of due) {
+			const recurring = Boolean(t.schedule.everyMinutes);
+			this.store.updateTask(t.id, {
+				lastRunAt: now,
+				status: recurring ? "todo" : "done",
+				nextRunAt: recurring ? nextRun(t.schedule) : null,
+			});
+			this.store.audit(tenantId, "heartbeat", "task.due", {
+				taskId: t.id,
+				title: t.title,
+				recurring,
+			});
+		}
+		const tenant = this.store.getTenant(tenantId);
+		const objectives = tenant ? await this.runObjectives(tenant) : [];
+		return {
+			dueTaskIds: due.map((t) => t.id),
+			objectiveRuns: objectives.length,
+			objectives,
+		};
+	}
 }
-
-
-

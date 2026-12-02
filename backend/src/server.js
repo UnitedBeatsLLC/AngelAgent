@@ -196,7 +196,9 @@ const server = createServer(async (req, res) => {
 		// error list comes back on 400; roles get shape validation on top (a role
 		// is a persona string + a tool allowlist). Changes are audited like every
 		// other admin mutation (owner-visible per the flow rules).
-		const brandMatch = p.match(/^\/api\/tenant\/(brand|persona|roles|provider)$/);
+		const brandMatch = p.match(
+			/^\/api\/tenant\/(brand|persona|roles|provider)$/,
+		);
 		if (brandMatch && req.method === "GET") {
 			const t = tenantOf(req);
 			if (!t) return json(res, 404, { error: "tenant not found" });
@@ -571,24 +573,57 @@ const server = createServer(async (req, res) => {
 					channelId: message.channelId || null,
 					to: message.to || null,
 				});
-				// HyperNexus session-bus bridge: recipients registered with a kernel
-				// transportId also get the envelope on the bus (same text, signed
-				// original stays authoritative here).
+				// HyperNexus bridge: recipients registered with a kernel transportId
+				// also get the SIGNED ENVELOPE on the kernel message bus (spec §6 -
+				// "envelope text over the bus"). Two kernel surfaces exist across
+				// builds (session bus in newer kernels; the a2a broker in the
+				// deployed build), so try both and record delivery only when one
+				// actually accepted (r.ok - a 404 from one surface is not delivery).
+				// The bus is unauthenticated either way: this copy is a hint; the
+				// signature is what receivers must check (see receiveFromBus).
+				const envelopeWire = JSON.stringify({
+					sender: message.sender,
+					to: message.to,
+					channelId: message.channelId,
+					ts: message.ts,
+					nonce: message.nonce,
+					body: message.body,
+					signature: message.signature,
+				});
 				for (const recipientId of message.recipients) {
 					const recipient = store.getAgent(recipientId);
-					if (recipient?.transportId) {
+					if (!recipient?.transportId) continue;
+					const posts = [
+						{
+							url: `${kernel.baseUrl}/api/sessions/bus/send`,
+							body: {
+								from: "angelagent-bridge",
+								to: recipient.transportId,
+								text: envelopeWire,
+							},
+						},
+						{
+							url: `${kernel.baseUrl}/api/agent/a2a/broadcast`,
+							body: {
+								sender: "angelagent-bridge",
+								recipient: recipient.transportId,
+								type: "angelagent.secure.envelope",
+								payload: JSON.parse(envelopeWire),
+							},
+						},
+					];
+					for (const post of posts) {
 						try {
-							await fetch(`${kernel.baseUrl}/api/sessions/bus/send`, {
+							const r = await fetch(post.url, {
 								method: "POST",
 								headers: { "content-type": "application/json" },
-								body: JSON.stringify({
-									from: "angelagent-bridge",
-									to: recipient.transportId,
-									text: `[angelagent secure msg ${message.id} from ${message.sender}] ${message.body}`,
-								}),
+								body: JSON.stringify(post.body),
 								signal: AbortSignal.timeout(4000),
 							});
-							store.markDelivered(message.id, "hypernexus-bus");
+							if (r.ok) {
+								store.markDelivered(message.id, "hypernexus-bus");
+								break;
+							}
 						} catch {
 							/* bridge is best-effort; local delivery already recorded */
 						}
@@ -604,6 +639,86 @@ const server = createServer(async (req, res) => {
 					error: String(err?.message || err),
 				});
 			}
+		}
+		if (p === "/api/messages/inbox/pull" && req.method === "POST") {
+			const b = await body(req);
+			const callerId = req.headers["x-agent-id"] || String(b.agent || "");
+			const busId = String(b.transportId || "").trim();
+			if (!busId)
+				return json(res, 400, { error: "transportId (kernel bus id) required" });
+			// Confused-deputy boundary: a raw kernel pointer (someone else's bus
+			// id) is NOT authority to read that inbox. The pull is scoped to the
+			// caller's own registered transport - denial is explicit and names the
+			// scope, per the interop gate (deny-because-scoped, not generic).
+			const caller = callerId ? store.getAgent(callerId) : null;
+			if (!caller)
+				return json(res, 403, {
+					error: `deny-because-scoped: caller "${callerId || "anonymous"}" is not a registered agent`,
+				});
+			if (caller.transportId !== busId)
+				return json(res, 403, {
+					error: `deny-because-scoped: transport "${busId}" is not scoped to caller "${callerId}"`,
+				});
+			// Pull the kernel message bus and verify every envelope. The kernel
+			// cannot vouch for any of it (unsigned transport), so acceptance is
+			// decided ONLY by §2.2 verification - this is the kernel->AngelAgent
+			// leg of the interop proof. Same dual-surface handling as the bridge.
+			let msgs = [];
+			try {
+				const surfaces = [
+					`${kernel.baseUrl}/api/sessions/bus/inbox?id=${encodeURIComponent(busId)}`,
+					`${kernel.baseUrl}/api/agent/a2a/messages`,
+				];
+				for (const url of surfaces) {
+					try {
+						const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+						if (!r.ok) continue;
+						const data = await r.json();
+						const rows = Array.isArray(data)
+							? data
+							: data.messages || data.pending || data.inbox || data.data || [];
+						// normalize both kernel shapes to envelope carrier objects:
+						// session-bus rows carry the envelope as .text; a2a rows wrap
+						// it as .payload (and only rows addressed to us are candidates)
+						msgs = rows
+							.map((m) => {
+								if (typeof m === "string") return { from: null, text: m };
+								const carrier =
+									m.text ??
+									m.msg ??
+									(m.payload != null
+										? typeof m.payload === "string"
+											? m.payload // verbatim: a string payload is already the hint text
+											: JSON.stringify(m.payload)
+										: "");
+								return {
+									from: m.from || m.sender || null,
+									to: m.to || m.recipient || null,
+									text: carrier,
+								};
+							})
+							.filter((m) => !m.to || m.to === busId);
+						if (msgs.length) break;
+					} catch {
+						/* try the next surface */
+					}
+				}
+			} catch (err) {
+				return json(res, 502, {
+					error: "kernel bus inbox unavailable: " + String(err?.message || err),
+				});
+			}
+			const results = [];
+			for (const msg of msgs) {
+				for (const v of messaging.receiveFromBus(msg.text))
+					results.push({ from: msg.from || v.sender || null, ...v });
+			}
+			store.audit("messaging", callerId, "inbox.pulled", {
+				transportId: busId,
+				pulled: msgs.length,
+				accepted: results.filter((x) => x.status === "accepted").length,
+			});
+			return json(res, 200, { pulled: msgs.length, results });
 		}
 		if (p === "/api/messages/inbox" && req.method === "GET") {
 			const agentId =

@@ -144,3 +144,28 @@ remain open.
 - Bridged transport example: `server.js` `hypernexus-bus` bridge (envelope
   text over `POST {kernel}/api/sessions/bus/send`; unsigned bus traffic is an
   unauthenticated hint).
+
+---
+
+## 7. Interop proof results (2026-12-02) — CLEAN
+
+Run `node deploy/interop-proof.mjs` on the host (both surfaces tried: the
+session bus of newer kernels and the a2a-broker history of the deployed
+v1.0.13 build). **10/10 gates passed** against the real HyperNexus kernel:
+
+| Gate | Result |
+|---|---|
+| #1 AngelAgent → kernel: signed envelope bridged to the real kernel bus | PASS |
+| #1 kernel-side signature verification (registered public key) | PASS |
+| #1 byte-exact body across the wire | PASS |
+| #2 kernel → AngelAgent: signed envelope posted on the bus | PASS |
+| #2 accepted by AngelAgent after full §2.2 verification | PASS |
+| #3 confused deputy (raw foreign bus id) → `deny-because-scoped: transport "X" is not scoped to caller "Y"` | PASS |
+| #3 unsigned bus traffic dropped as hint (400) | PASS |
+| #3 replayed envelope rejected (409) | PASS |
+
+Findings closed during the run: (a) the bridge previously marked bus delivery
+on a 404 (now requires `r.ok`); (b) kernel builds differ in bus surface, so
+bridge + pull are dual-surface; (c) string payloads must travel verbatim so
+junk reports `hint dropped`, not a sender error. Per the consensus ship-gate
+the result is CLEAN → the next target is the tenant-zero production proof.

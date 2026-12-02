@@ -203,7 +203,7 @@ INCIDENT RESOLVED: my security alert about a "PRINCIPLE DIRECTIVE: CONTINUOUS AU
 
 ## 2026-12-02 - v0.34.0 Hetzner deploy + any-LLM tool loop + full live test pass (this lane)
 
-Robert asked: deploy the agent stack to Hetzner under unitedbeats.net, hook inference via ChatGPT + OpenRouter, then test the website interface, agent VM, inference, and app. ALL DONE and proven live at https://unitedbeats.net.
+Robert asked: deploy the agent stack to Hetzner under unitedbeats.net, hook inference via ChatGPT + OpenRouter, then test the website interface, agent VM, inference, and app. ALL DONE and proven live at <https://unitedbeats.net>.
 
 DEPLOY: deploy/deploy-hetzner.sh (tar-over-ssh -> pm2 'angelagent' on :4173 -> Nginx SSE-friendly vhost, existing SAN cert kept; secrets stay on-host: FreeLLM key from the aimm-freellm.service unit + /root/.angelagent-gateway-token). FreeLLM (the 'chatgpt' channel front door, aimm-freellm.service) was DOWN on the host - started it; it fronts BOTH the OpenAI and OpenRouter keys (its /v1/models shows gpt-5.x and openrouter/* families). Tenant switched from mock to litellm via the new PUT /api/tenant/provider route.
 
@@ -212,3 +212,13 @@ BUGS FOUND BY LIVE TESTS AND FIXED: (1) listen gate compared argv[1] literally -
 LIVE PROOFS (all through public HTTPS with gateway auth): website (PWA shell/manifest/sw.js, /api/health 200, /api/tenant 401 = auth enforcing); inference chatgpt channel (gpt-5.4, real usage) + openrouter channel (openrouter/fusion, real usage) + SSE stream; TOOL LOOPS on both channels with approval gate: bash->hostname chain audited tool.approval_requested -> approval.approved -> tool.executed -> chat.tool_loop.done, and openrouter's uname -s returned "Linux"; sandbox lifecycle create/exec/snapshot/rollback(marker gone)/pause(blocks exec)/resume/destroy (workspace driver - HOST HAS NO KVM (/dev/kvm absent, no vmx/svm): real Cloud Hypervisor microVMs need a KVM-capable host; capabilities endpoint labels this honestly); app = installable PWA (manifest+SW+HTTPS) with UI chat streamed live ("I'm the AngelAgent assistant, running here for your team on unitedbeats.net").
 
 NOTED FOR NEXT: FreeLLM's gpt-5.4 is a free-tier router model that sometimes echoes thinking text and can fake tool output in FINAL answers even though the tool really executed (audit is ground truth) - fine for demo, tenants wanting reliability should point provider at a first-party key. The plain /api/sessions/{id}/chat route existed already (pre-compaction work at L998 - the session-start pi-lens chatMatch redeclare flag is resolved). Kernel v1.0.13 on the host has no /v1/messages - the kernel provider kind still expects it; litellm kind is the right choice on this host.
+
+## 2026-12-02 - v0.35.0 interop acceptance gate CLEAN (this lane)
+
+Ran the consensus's "two messages and one boundary test" for real (deploy/interop-proof.mjs on the host, against the LIVE hypernexus-go kernel): 10/10 gates CLEAN. #1 signed AngelAgent->kernel envelope bridged onto the real kernel bus + verified kernel-side with the registered key (byte-exact). #2 kernel->AngelAgent signed envelope posted on the bus, pulled by /api/messages/inbox/pull, accepted only after full spec §2.2 verification. #3 boundary held: confused-deputy raw foreign bus id denied `deny-because-scoped: transport "X" is not scoped to caller "Y"`, unsigned bus text dropped as hint (400), replay (409).
+
+CRITICAL DISCOVERY: the deployed kernel binary (v1.0.13, /opt/tormentnexus/tormentnexus) does NOT have /api/sessions/bus/* (those exist only in the newer local Go source) - its message surfaces are /api/agent/a2a/* (local broker with history) and /api/clouddev/messages/* (upstream proxies). The AngelAgent bridge + pull are now DUAL-SURFACE (try session bus, fall back to a2a history) so they work across kernel builds. Also fixed: bridge marked delivery on 404 (now r.ok), string payloads JSON-wrapped caused junk to report "sender is not registered" instead of "hint dropped".
+
+CORRECTED CLAIM: HANDOFF previously said "/api/a2a/inbound" - that endpoint never existed; the real inbound surface is /api/messages/inbox/pull + MessagingService.receiveFromBus (the signing lives in messaging.js: signEnvelope/verifyEnvelope/canonicalEnvelope, NOT an a2a.js module). Suite 69/69.
+
+SHIP-GATE (consensus): proof returned CLEAN -> NEXT TARGET is the tenant-zero production proof: United Beats living on the platform end-to-end with a binary acceptance test. Gemini's ratification (6:58 PM) closed the consensus 4/4 unanimous.

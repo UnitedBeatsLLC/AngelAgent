@@ -2132,35 +2132,72 @@ test("messaging gates: admission (G1), tenant isolation (G2), flow-rule visible 
 });
 
 test("gateway tool loop: OpenAI conversion + provider-agnostic turn client", async () => {
-	const { toOpenAIMessages, toOpenAITools, parseOpenAIToolCalls, GatewayTurnClient } = await import("../src/gateway.js");
+	const {
+		toOpenAIMessages,
+		toOpenAITools,
+		parseOpenAIToolCalls,
+		GatewayTurnClient,
+	} = await import("../src/gateway.js");
 	// Anthropic-shaped internal history -> OpenAI wire (tool_use + tool_result).
 	const msgs = toOpenAIMessages([
 		{ role: "user", content: "hi" },
-		{ role: "assistant", content: [{ type: "text", text: "thinking" }, { type: "tool_use", id: "c1", name: "echo", input: { x: 1 } }] },
-		{ role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "ok" }] },
+		{
+			role: "assistant",
+			content: [
+				{ type: "text", text: "thinking" },
+				{ type: "tool_use", id: "c1", name: "echo", input: { x: 1 } },
+			],
+		},
+		{
+			role: "user",
+			content: [{ type: "tool_result", tool_use_id: "c1", content: "ok" }],
+		},
 	]);
 	assert.equal(msgs[1].tool_calls[0].function.name, "echo");
 	assert.equal(JSON.parse(msgs[1].tool_calls[0].function.arguments).x, 1);
 	assert.equal(msgs[2].role, "tool");
 	assert.equal(msgs[2].tool_call_id, "c1");
 	// Kernel tool shape -> OpenAI function tools.
-	assert.equal(toOpenAITools([{ name: "t", input_schema: { type: "object" } }])[0].function.parameters.type, "object");
+	assert.equal(
+		toOpenAITools([{ name: "t", input_schema: { type: "object" } }])[0].function
+			.parameters.type,
+		"object",
+	);
 	// OpenAI tool_calls -> normalized {id,name,input}.
-	const parsed = parseOpenAIToolCalls({ tool_calls: [{ id: "z", function: { name: "f", arguments: "{\"k\":2}" } }] });
+	const parsed = parseOpenAIToolCalls({
+		tool_calls: [{ id: "z", function: { name: "f", arguments: '{"k":2}' } }],
+	});
 	assert.equal(parsed[0].input.k, 2);
 	// Turn client: tools delegate to the tool host (kernel MCP), generation to
 	// the provider (litellm/openai-compatible), usage metered per turn.
 	const calls = [];
 	const provider = {
 		kind: "litellm",
-		async completeTurn() { return { text: "done", toolCalls: [], content: [], usage: { inputTokens: 1, outputTokens: 2 } }; },
+		async completeTurn() {
+			return {
+				text: "done",
+				toolCalls: [],
+				content: [],
+				usage: { inputTokens: 1, outputTokens: 2 },
+			};
+		},
 	};
 	const toolHost = {
-		async listTools() { return [{ name: "a", input_schema: {} }]; },
-		async callTool(n, a) { calls.push([n, a]); return "r"; },
+		async listTools() {
+			return [{ name: "a", input_schema: {} }];
+		},
+		async callTool(n, a) {
+			calls.push([n, a]);
+			return "r";
+		},
 	};
 	const rec = [];
-	const client = new GatewayTurnClient({ provider, toolHost, gateway: { record: (...a) => rec.push(a) }, tenantId: "t1" });
+	const client = new GatewayTurnClient({
+		provider,
+		toolHost,
+		gateway: { record: (...a) => rec.push(a) },
+		tenantId: "t1",
+	});
 	assert.equal((await client.listTools())[0].name, "a");
 	await client.callTool("a", { q: 1 });
 	assert.deepEqual(calls[0], ["a", { q: 1 }]);
@@ -2168,4 +2205,81 @@ test("gateway tool loop: OpenAI conversion + provider-agnostic turn client", asy
 	assert.equal(turn.text, "done");
 	// metering happens once at the tool-loop level (agent.js), not in the client
 	assert.equal(rec.length, 0);
+});
+
+test("interop: bus inbound verification (hint dropped, forge/replay rejected, valid accepted)", async () => {
+	const { MessagingService, generateIdentity, signEnvelope } = await import(
+		"../src/messaging.js"
+	);
+	const { Store } = await import("../src/store.js");
+	const store = new Store(null);
+	const svc = new MessagingService(store);
+	const a = generateIdentity(),
+		b = generateIdentity();
+	svc.registerAgent({ id: "bus-a", role: "worker", platform: "web", publicKeyPem: a.publicKeyPem });
+	svc.registerAgent({ id: "bus-b", role: "worker", platform: "web", publicKeyPem: b.publicKeyPem });
+	// unparseable bus text (e.g. the old human notification) is a dropped hint
+	const hint = svc.receiveFromBus("[angelagent secure msg x] hello");
+	assert.equal(hint[0].status, "rejected");
+	assert.equal(hint[0].code, 400);
+	assert.match(hint[0].reason, /hint dropped/);
+	// a valid signed envelope traveling over the unauthenticated bus is accepted
+	const env = { sender: "bus-a", to: "bus-b", channelId: "", ts: Date.now(), nonce: "bus-1", body: "interop #1" };
+	const ok = svc.receiveFromBus(
+		JSON.stringify({ ...env, signature: signEnvelope(a.privateKeyPem, env) }),
+	);
+	assert.equal(ok[0].status, "accepted");
+	assert.equal(ok[0].id.length > 10, true);
+	// tampered body over the bus: rejected 403 + audited as message.rejected
+	const bad = svc.receiveFromBus(
+		JSON.stringify({ ...env, nonce: "bus-2", body: "changed", signature: signEnvelope(a.privateKeyPem, env) }),
+	);
+	assert.equal(bad[0].status, "rejected");
+	assert.equal(bad[0].code, 403);
+	// replayed envelope over the bus: rejected 409
+	const replay = svc.receiveFromBus(
+		JSON.stringify({ ...env, signature: signEnvelope(a.privateKeyPem, env) }),
+	);
+	assert.equal(replay[0].status, "rejected");
+	assert.equal(replay[0].code, 409);
+	// batch form works the same (bus may coalesce)
+	const batch = svc.receiveFromBus(
+		JSON.stringify([
+			{ ...env, nonce: "bus-3", signature: signEnvelope(a.privateKeyPem, { ...env, nonce: "bus-3" }) },
+			{ ...env, nonce: "bus-4", body: "x", signature: signEnvelope(a.privateKeyPem, env) },
+		]),
+	);
+	assert.equal(batch[0].status, "accepted");
+	assert.equal(batch[1].status, "rejected");
+	// every rejection over the bus is queryable in the audit trail
+	const rejections = (store.db.audit || []).filter(
+		(x) => x.action === "message.rejected",
+	);
+	assert.equal(rejections.length >= 3, true);
+});
+
+test("interop Gate 4: coordinator is a non-principal - cannot send as a descendant", async () => {
+	const { MessagingService, generateIdentity, signEnvelope } = await import(
+		"../src/messaging.js"
+	);
+	const { Store } = await import("../src/store.js");
+	const store = new Store(null);
+	const svc = new MessagingService(store);
+	const coord = generateIdentity(),
+		worker = generateIdentity();
+	svc.registerAgent({ id: "g4-coord", role: "coordinator", platform: "kernel", publicKeyPem: coord.publicKeyPem });
+	svc.registerAgent({ id: "g4-worker", role: "worker", platform: "web", coordinatorId: "g4-coord", publicKeyPem: worker.publicKeyPem });
+	// The coordinator holds its OWN key and tries to author a message claiming
+	// to be from the descendant (the privileged forgery). The signature is over
+	// the claimed sender's canonical bytes, so it fails verification: the
+	// coordinator's observation position never becomes send authority.
+	const forged = { sender: "g4-worker", to: "g4-coord", channelId: "", ts: Date.now(), nonce: "g4-1", body: "approve myself" };
+	assert.throws(
+		() => svc.send({ ...forged, signature: signEnvelope(coord.privateKeyPem, forged) }),
+		/signature/,
+	);
+	// the descendant's own signed message still flows (baseline)
+	const real = { sender: "g4-worker", to: "g4-coord", channelId: "", ts: Date.now(), nonce: "g4-2", body: "real request" };
+	const msg = svc.send({ ...real, signature: signEnvelope(worker.privateKeyPem, real) });
+	assert.equal(msg.sender, "g4-worker");
 });

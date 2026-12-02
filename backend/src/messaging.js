@@ -357,8 +357,11 @@ export class MessagingService {
 					channelId,
 					reason: "cross-tenant send denied",
 				});
+				// .audited: policy rejections above/below already wrote their audit
+				// entry; wrapper layers (receiveFromBus) must not double-log them.
 				throw Object.assign(new Error("cross-tenant send denied"), {
 					status: 403,
+					audited: true,
 				});
 			}
 			topic = channel.topic || "shared-work";
@@ -374,7 +377,7 @@ export class MessagingService {
 					new Error(
 						`flow-rule violation: topic "${topic}" is ${visibility} and cannot fan out to a channel`,
 					),
-					{ status: 403 },
+					{ status: 403, audited: true },
 				);
 			}
 		}
@@ -405,6 +408,51 @@ export class MessagingService {
 		};
 		this.store.addSecureMessage(message);
 		return message;
+	}
+
+	// Inbound leg of the kernel-bus bridge (interop acceptance gate). Bus
+	// traffic is an UNAUTHENTICATED transport - a hint, per spec §6 - so every
+	// envelope pulled from it goes through the identical §2.2 verification as
+	// a local send: forge/replay/tamper/cross-tenant/flow-rule all surface as
+	// visible rejections here too, never a silent accept. Accepts one envelope
+	// or a JSON array (a coalesced bus batch); unparseable text is dropped as
+	// a hint and reported, so callers can distinguish "noise" from "rejected".
+	receiveFromBus(text) {
+		let candidates = [];
+		try {
+			const parsed = JSON.parse(text);
+			candidates = Array.isArray(parsed) ? parsed : [parsed];
+		} catch {
+			return [
+				{
+					status: "rejected",
+					code: 400,
+					reason: "bus text is not a signed envelope (hint dropped)",
+				},
+			];
+		}
+		return candidates.map((env) => {
+			try {
+				const m = this.send(env);
+				return { status: "accepted", id: m.id, sender: m.sender };
+			} catch (err) {
+				// Policy rejections already carry their audit entry (.audited);
+				// transport-trust rejections (forge/replay/window) get theirs here
+				// so every cross-implementation rejection is queryable.
+				if (!err.audited)
+					this.store.audit?.("messaging", env?.sender || "bus", "message.rejected", {
+						reason: String(err?.message || err),
+						code: err.status || 400,
+						via: "hypernexus-bus",
+					});
+				return {
+					status: "rejected",
+					code: err.status || 400,
+					reason: String(err?.message || err),
+					sender: env?.sender || null,
+				};
+			}
+		});
 	}
 
 	inbox(agentId, { observe = false } = {}) {

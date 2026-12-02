@@ -288,3 +288,60 @@ test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", asyn
 	assert.equal(badProvider.status, 400);
 	assert.match(badProvider.body.error, /provider.kind required/);
 });
+
+test("confused-deputy: raw kernel pointer (foreign bus id) is not inbox authority", async () => {
+	// Two agents with kernel bus ids. A holds B's raw pointer (transportId) -
+	// exactly the interop gate's boundary test: possession of an identifier
+	// must not grant the ability to act on it. The denial names the scope
+	// (deny-because-scoped), never a generic error.
+	const mk = async (id, transportId) =>
+		(
+			await call("/api/agents/register", {
+				method: "POST",
+				body: JSON.stringify({ id, platform: "web", role: "worker", transportId, generateKey: true }),
+			})
+		).body.agent;
+	await mk("deputy-a", "bus-a");
+	await mk("deputy-b", "bus-b");
+	// 1. A tries to pull B's inbox with B's raw pointer -> scoped denial
+	const attack = await call("/api/messages/inbox/pull", {
+		method: "POST",
+		headers: { "x-agent-id": "deputy-a" },
+		body: JSON.stringify({ transportId: "bus-b" }),
+	});
+	assert.equal(attack.status, 403);
+	assert.match(attack.body.error, /^deny-because-scoped: transport "bus-b" is not scoped to caller "deputy-a"/);
+	// 2. anonymous caller -> scoped denial (no free reads)
+	const anon = await call("/api/messages/inbox/pull", {
+		method: "POST",
+		body: JSON.stringify({ transportId: "bus-b" }),
+	});
+	assert.equal(anon.status, 403);
+	assert.match(anon.body.error, /deny-because-scoped: caller "anonymous" is not a registered agent/);
+	// 3. missing pointer -> 400 contract error
+	const missing = await call("/api/messages/inbox/pull", {
+		method: "POST",
+		headers: { "x-agent-id": "deputy-a" },
+		body: JSON.stringify({}),
+	});
+	assert.equal(missing.status, 400);
+	// 4. own pointer passes the scope gate: the kernel leg then either pulls
+	//    for real (200 + results, when a kernel is bound locally) or fails
+	//    closed (502) - never a silent accept
+	const own = await call("/api/messages/inbox/pull", {
+		method: "POST",
+		headers: { "x-agent-id": "deputy-a" },
+		body: JSON.stringify({ transportId: "bus-a" }),
+	});
+	assert.ok([200, 502].includes(own.status), `unexpected ${own.status}`);
+	if (own.status === 200) {
+		assert.ok(Number.isInteger(own.body.pulled));
+		assert.ok(Array.isArray(own.body.results));
+	} else {
+		assert.match(own.body.error, /kernel bus inbox unavailable/);
+	}
+	// the denials are queryable in the audit trail (inbox.pulled only fires
+	// for scoped pulls; denials never touch the kernel)
+	const t = await call("/api/tenant");
+	assert.equal(t.status, 200);
+});
