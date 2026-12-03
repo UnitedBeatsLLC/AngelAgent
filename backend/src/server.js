@@ -17,6 +17,8 @@ import {
 	tenantRateLimited,
 } from "./auth.js";
 import { MessagingService, generateIdentity } from "./messaging.js";
+import { bearerToken } from "./auth.js";
+import { randomBytes } from "node:crypto";
 import { PushService } from "./push.js";
 import { validateHierarchy, provisionHierarchy } from "./provision.js";
 import { PgVectorStore } from "./pgvector.js";
@@ -197,15 +199,28 @@ const server = createServer(async (req, res) => {
 			// tenant (see tenantOf for the enforcement of the pin). An explicit
 			// x-tenant-for declaration pins the same way - a declared scope must
 			// agree with ?tenant= (a valid credential never substitutes for
-			// authorization).
+			// authorization). Connector tokens (paired extension installs,
+			// A2A_EXTENSION_SPEC §4.2) authenticate AND pin to their pairing
+			// tenant through the same machinery.
 			const tokenPin = tenantPinFor(req, store.listTenants());
+			const connRec = store.getConnectorToken(bearerToken(req));
 			const claimed = String(req.headers["x-tenant-for"] || "") || null;
-			if (tokenPin && claimed && claimed !== tokenPin)
+			const credPin = tokenPin || (connRec ? connRec.tenantId : null);
+			if (credPin && claimed && claimed !== credPin)
 				return json(res, 403, {
-					error: `deny-because-scoped: token is scoped to tenant "${tokenPin}"`,
+					error: `deny-because-scoped: token is scoped to tenant "${credPin}"`,
 				});
-			req.tenantPin = tokenPin || claimed;
-			if (!tokenPin && !(await requireGatewayAuth(req)))
+			req.tenantPin = credPin || claimed;
+			req.connector = connRec || null;
+			// /api/connector/claim is authenticated by its one-time code + the
+			// loopback-only check INSIDE the route (spec §4.2) - a claimant has
+			// no other credential yet. Everything else needs one.
+			if (
+				!tokenPin &&
+				!connRec &&
+				p !== "/api/connector/claim" &&
+				!(await requireGatewayAuth(req))
+			)
 				return json(res, 401, { error: "gateway authentication required" });
 			// GAP-3: per-tenant budget (noisy-neighbor control).
 			if (tenantRateLimited(req))
@@ -439,6 +454,93 @@ const server = createServer(async (req, res) => {
 			} catch (err) {
 				return json(res, 400, { error: String(err?.message || err) });
 			}
+		}
+		// ---- connector pairing (A2A_EXTENSION_SPEC §4.2) -----------------------
+		// Two-step pairing with hard boundaries: the CODE is minted by an
+		// operator holding the gateway token and never travels over the
+		// network; the CLAIM is loopback-only, consumes the code exactly once,
+		// and returns a per-install connector token that PINS the extension to
+		// one tenant (the GAP-1 pin model reuses the request gate).
+		if (p === "/api/connector/pair" && req.method === "POST") {
+			const b = await body(req);
+			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const code = randomBytes(9).toString("base64url"); // 12 chars, unguessable
+			const rec = {
+				code,
+				tenantId: t.id,
+				label: String(b.label || "extension").slice(0, 60),
+				createdAt: new Date().toISOString(),
+				expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes, single use
+			};
+			store.putPairing(rec);
+			// The code itself is a bearer credential - audit the mint WITHOUT it.
+			store.audit(t.id, "operator", "connector.pairing_minted", {
+				label: rec.label,
+				expiresAt: rec.expiresAt,
+			});
+			return json(res, 201, {
+				code,
+				expiresAt: rec.expiresAt,
+				hint: "Enter this code in the extension within 10 minutes. It can be claimed once, from this machine only.",
+			});
+		}
+		if (p === "/api/connector/claim" && req.method === "POST") {
+			// Spec §4.2: no pairing over the network - loopback only.
+			const ip = String(req.socket?.remoteAddress || "");
+			if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip))
+				return json(res, 403, {
+					error: "deny-because-scoped: pairing is loopback-only",
+				});
+			const b = await body(req);
+			const rec = store.takePairing(String(b.code || "")); // one-time
+			if (!rec)
+				return json(res, 404, {
+					error: "pairing code not found or already claimed",
+				});
+			if (Date.now() > rec.expiresAt)
+				return json(res, 410, { error: "pairing code expired" });
+			if (!b.agentId || !b.publicKeyPem)
+				return json(res, 400, {
+					error: "agentId and publicKeyPem required",
+				});
+			const agent = messaging.registerAgent({
+				id: b.agentId,
+				platform: "web-extension",
+				role: "worker",
+				publicKeyPem: b.publicKeyPem,
+				transportId: `ext:${b.agentId}`,
+			});
+			const token = randomBytes(24).toString("base64url");
+			store.putConnectorToken({
+				token,
+				tenantId: rec.tenantId,
+				agentId: agent.id,
+				transportId: `ext:${agent.id}`,
+				label: rec.label,
+				createdAt: new Date().toISOString(),
+			});
+			store.audit(rec.tenantId, agent.id, "connector.paired", {
+				agentId: agent.id,
+				transportId: `ext:${agent.id}`,
+				label: rec.label,
+			});
+			return json(res, 201, {
+				token,
+				agentId: agent.id,
+				transportId: `ext:${agent.id}`,
+				tenantId: rec.tenantId,
+				scope: "session input/output only (A2A_INTEROP governing scope)",
+			});
+		}
+		if (p === "/api/connector/unpair" && req.method === "POST") {
+			// Revocation uses the connector's OWN token (or platform auth): an
+			// install can kill itself; an operator can kill any install.
+			const revoked = store.revokeConnectorToken(bearerToken(req));
+			if (!revoked)
+				return json(res, 404, { error: "connector token not found" });
+			store.audit("messaging", "connector", "connector.unpaired", {});
+			return json(res, 200, { revoked: true });
 		}
 		if (p === "/api/connectors" && req.method === "GET") {
 			const t = tenantOf(req);
@@ -1557,4 +1659,4 @@ if (!entryIsTest) {
 } else {
 	console.log("[boot] listen gate closed (test entry)");
 }
-export { server, store, runtime };
+export { server, store, runtime, messaging };

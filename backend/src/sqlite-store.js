@@ -5,7 +5,7 @@
 // Select with ANGELAGENT_STORE=sqlite (file: ANGELAGENT_DB with .sqlite suffix).
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
-import { Store } from './store.js';
+import { Store, emptyDb } from './store.js';
 
 export class SqliteStore extends Store {
   constructor(file) {
@@ -15,7 +15,10 @@ export class SqliteStore extends Store {
     this.sqlite.exec('CREATE TABLE IF NOT EXISTS angelagent_db (key TEXT PRIMARY KEY, value TEXT)');
     const row = this.sqlite.prepare('SELECT value FROM angelagent_db WHERE key = ?').get('db');
     if (row?.value) {
-      try { this.db = { tenants: {}, sessions: {}, messages: {}, tasks: {}, approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {}, agents: {}, channels: {}, secureMessages: [], nonces: {}, settings: {}, pushSubs: [], spaces: {}, ...JSON.parse(row.value) }; }
+      // Hydrate through emptyDb() - the schema's single source of truth.
+      // (A hand-copied table list here silently dropped new tables like
+      // pairing/connectorTokens and 500'd the connector API on the host.)
+      try { this.db = { ...emptyDb(), ...JSON.parse(row.value) }; }
       catch { /* keep the empty db from super */ }
     }
   }

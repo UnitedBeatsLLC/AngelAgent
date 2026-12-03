@@ -1,5 +1,7 @@
 # Version
 
+**0.42.0** — 2026-12-03. UNIVERSAL CONNECTOR v0.1: the no-CDP browser bridge exists - extension (MV3, key-custody worker, verified muse adapter, pairing popup), backend pairing surface (one-time loopback codes, tenant-pinned per-install tokens), and the signed round-trip proven headlessly + live on the host (92/92). Fixed a SqliteStore schema-hydration drift that 500'd new tables in prod while tests stayed green.
+
 **0.41.2** — 2026-12-03. FAULT-INJECTION SUITE SHIPPED (F1-F5): pause-mid-tool-call, stream-death, restart durability, PII boundary, noisy-neighbor isolation - all green (90/90) and running live inside the daily tenant-zero soak (criterion (e) is tested evidence now). Day 1: 8/8 SOAK-OK. Connector specs consolidated cross-lane into A2A_EXTENSION_SPEC.md.
 
 **0.41.0** — 2026-12-03. TENANT-ZERO SOAK LIVE (day 1: 8/8 SOAK-OK): recurring Music Fest objective executed by the platform scheduler + daily acceptance ledger (traceability, approval-backed effectful executions, isolation spot-checks, durability, honest recovery status) with local mirror + daily Windows task TenantZero-Soak. Objective create is upsert-by-title and recurring items are due on creation. Suite: 85.

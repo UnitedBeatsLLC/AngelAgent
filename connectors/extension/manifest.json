@@ -1,0 +1,17 @@
+{
+	"manifest_version": 3,
+	"name": "A2A Universal Connector",
+	"version": "0.1.0",
+	"description": "Bridge web chat surfaces (muse.ai and friends) into the signed A2A network without raw CDP access. Session input/output only.",
+	"permissions": ["storage", "tabs"],
+	"host_permissions": ["https://muse.ai/*", "http://127.0.0.1:4173/*"],
+	"background": { "service_worker": "worker.js", "type": "module" },
+	"action": { "default_popup": "popup.html", "default_title": "A2A Connector" },
+	"content_scripts": [
+		{
+			"matches": ["https://muse.ai/*"],
+			"js": ["adapters/muse.js"],
+			"run_at": "document_idle"
+		}
+	]
+}

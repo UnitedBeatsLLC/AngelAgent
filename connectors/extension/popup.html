@@ -1,0 +1,63 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				font: 13px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+				width: 320px;
+				margin: 0;
+				padding: 14px;
+				color: #111827;
+			}
+			h1 {
+				font-size: 14px;
+				margin: 0 0 4px;
+			}
+			.sub {
+				color: #6b7280;
+				font-size: 11.5px;
+				margin-bottom: 10px;
+			}
+			input,
+			button {
+				font: inherit;
+				padding: 7px 10px;
+				border-radius: 8px;
+				border: 1px solid #d1d5db;
+			}
+			button {
+				cursor: pointer;
+				background: #6d28d9;
+				color: #fff;
+				border: 0;
+			}
+			#status {
+				margin-top: 10px;
+				font-size: 11.5px;
+				color: #374151;
+				white-space: pre-wrap;
+			}
+			.notice {
+				background: #fef2f2;
+				color: #b91c1c;
+				border-radius: 8px;
+				padding: 8px;
+				margin-top: 8px;
+				font-size: 11px;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>A2A Universal Connector</h1>
+		<div class="sub">
+			Pair this browser with your local AngelAgent/HyperNexus bus. Keys are
+			generated here and never leave the device. Session input/output only.
+		</div>
+		<input id="code" placeholder="pairing code (from Admin or the CLI)" />
+		<button id="pair">Pair</button>
+		<div id="status">checking…</div>
+		<div id="notice"></div>
+		<script type="module" src="popup.js"></script>
+	</body>
+</html>

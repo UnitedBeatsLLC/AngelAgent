@@ -2417,3 +2417,24 @@ test("provision preserves operator-set provider across re-provisions", async () 
 		"openrouter/fusion",
 	);
 });
+
+test("sqlite hydration keeps the full schema (emptyDb is the single source)", async () => {
+	const { SqliteStore } = await import("../src/sqlite-store.js");
+	const { mkdtempSync, writeFileSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const dir = mkdtempSync(join(tmpdir(), "sqlitedrift-"));
+	const file = join(dir, "drift.sqlite");
+	// a stale document row predating the pairing/connectorTokens tables
+	writeFileSync(join(dir, "seed.json"), "{}"); // keep dir non-empty
+	const s = new SqliteStore(file);
+	s.save();
+	const s2 = new SqliteStore(file);
+	// every schema key must exist after hydration - a hand-copied table list
+	// in the sqlite loader is what dropped pairing/connectorTokens in v0.42
+	for (const key of Object.keys(s.db)) {
+		assert.notEqual(s2.db[key], undefined, `hydrated db lost key ${key}`);
+	}
+	assert.ok(s2.db.pairing && s2.db.connectorTokens, "newest tables survive hydration");
+	assert.equal(typeof s2.putPairing, "function", "pairing API available on SqliteStore");
+});

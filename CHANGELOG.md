@@ -132,6 +132,18 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.42.0] — 2026-12-03
+
+### Added — Universal connector v0.1 (A2A_EXTENSION_SPEC §6 phase 1)
+- **`connectors/extension/`**: the browser extension — MV3 manifest, background service worker (Ed25519 identity with **no private-key export path**, canonical §2.1 signing, bounded outbox, dual-source receive: local mailbox + kernel-bus pull, seen-id dedupe, loud failures via badge/notice), `envelope.js` shared pure core (identical canonical bytes in browser and Node), muse.ai adapter (harvest → signed `surface.observation`; `surface.prompt` → `focus-type-send` injection **verified against the DOM** — a failed verify reports `inject.failed`, never fakes), and the pairing popup.
+- **Backend pairing surface** (`POST /api/connector/pair|claim|unpair`): one-time codes minted by the operator (10-min expiry, never logged), **loopback-only claim** (spec §4.2: no pairing over the network), per-install connector tokens that **pin to the pairing tenant** through the GAP-1 machinery (`deny-because-scoped` on any cross-tenant address), revocation kills the token dead.
+- **`backend/test/connector-v01.test.js`** (acceptance gates 1+2): one REAL signed round-trip (surface → coordinator verified with the registry key; coordinator → surface verified locally before injection would happen) + negatives (one-time code, unsigned inbound rejected, tenant-pinned token, revocation). Suite **92/92**.
+
+### Fixed (found by the live smoke)
+- **SqliteStore hydration dropped new schema tables** (it hand-copied the table list instead of using `emptyDb()`) — the pairing API 500'd on the host while tests (JSON store) passed. Now hydrated through `emptyDb()` (single source of truth) + a regression test pinning the whole-key hydration.
+- **`/api/connector/claim` is auth-exempt by design** (its one-time code + loopback check IS the auth — a claimant has no other credential yet); everything else still requires a credential.
+- The extension pull must present `x-agent-id` (the confused-deputy scope check) — added to the worker's calls.
+
 ## [0.41.2] — 2026-12-03
 
 ### Added

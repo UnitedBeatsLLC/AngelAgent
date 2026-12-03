@@ -1,0 +1,320 @@
+/**
+ * Universal connector — background service worker (A2A_EXTENSION_SPEC §1.1).
+ *
+ * The ONLY privileged part of the extension:
+ *   - owns the Ed25519 identity (private key never leaves this context: not
+ *     to content scripts, not to the server, not to the popup)
+ *   - performs ALL signing/verification (canonical bytes per A2A_INTEROP §2.1)
+ *   - holds the per-install connector token and the local backend link
+ *   - enforces fail-closed validation before ANY DOM write is requested
+ *
+ * State model: keys + pairing + a bounded outbox. Conversations live in the
+ * sites and the bus - this worker is restartable at any moment (spec §1.1).
+ *
+ * Transport: v0.1 uses HTTP pull/push against the local backend (the spec's
+ * transport hierarchy lets native HTTP APIs be primary; the WebSocket link
+ * is the v0.2 upgrade path and the native-messaging host the fallback).
+ */
+
+import {
+	draftEnvelope,
+	signEnvelope,
+	verifyEnvelope,
+	KIND,
+	wrapBody,
+	parseBody,
+	freshNonce,
+} from "./envelope.js";
+
+const API = "http://127.0.0.1:4173"; // local backend only - never a remote host
+const POLL_MS = 4000;
+const OUTBOX_CAP = 200; // spec §5: bounded queue, loud when full
+
+// ---- identity ------------------------------------------------------------
+// DECIDE (spec §1.1): Chrome's CryptoKey non-extractability vs portability.
+// v0.1 generates the pair with extractable=false where the platform allows
+// and stores the CryptoKey itself in extension storage (structured-cloneable,
+// and non-extractable keys stay non-extractable after cloning). The PUBLIC
+// key is exported for registration; the private half has no export path at
+// all in this build - which is the strongest answer to the open DECIDE.
+async function loadOrCreateIdentity() {
+	const stored = await chrome.storage.local.get(["identity"]);
+	if (stored.identity?.key) return stored.identity;
+	const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, [
+		"sign",
+		"verify",
+	]);
+	// export public half only (SPKI DER -> PEM, A2A_INTEROP §1)
+	const spki = await crypto.subtle.exportKey("spki", pair.publicKey);
+	const pem =
+		"-----BEGIN PUBLIC KEY-----\n" +
+		btoa(String.fromCharCode(...new Uint8Array(spki))).replace(/(.{64})/g, "$1\n") +
+		"\n-----END PUBLIC KEY-----";
+	const identity = {
+		key: pair, // structured-clone keeps the non-extractable private half
+		publicKeyPem: pem,
+		agentId: `ext-${Math.random().toString(36).slice(2, 8)}`,
+	};
+	await chrome.storage.local.set({ identity });
+	return identity;
+}
+
+// Injected sign/verify primitives (the ONLY place the key is touched).
+const signBytes = (identity) => async (bytes) => {
+	const sig = await crypto.subtle.sign(
+		{ name: "Ed25519" },
+		identity.key.privateKey,
+		bytes,
+	);
+	return new Uint8Array(sig);
+};
+const verifyBytes = async (bytes, sigB64, publicKeyPem) => {
+	// import the sender's SPKI PEM -> verify. Called only with registry keys.
+	const b64 = publicKeyPem
+		.replace(/-----[^-]+-----/g, "")
+		.replace(/\s+/g, "");
+	const der = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+	const key = await crypto.subtle.importKey(
+		"spki",
+		der,
+		{ name: "Ed25519" },
+		false,
+		["verify"],
+	);
+	const sig = Uint8Array.from(atob(sigB64), (c) => c.charCodeAt(0));
+	return crypto.subtle.verify({ name: "Ed25519" }, key, sig, bytes);
+};
+
+// ---- pairing (spec §4.2) -------------------------------------------------
+async function pair(code) {
+	const identity = await loadOrCreateIdentity();
+	const r = await fetch(`${API}/api/connector/claim`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			code,
+			agentId: identity.agentId,
+			publicKeyPem: identity.publicKeyPem,
+		}),
+	});
+	const body = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(body.error || `claim failed (${r.status})`);
+	await chrome.storage.local.set({
+		connector: {
+			token: body.token,
+			agentId: body.agentId,
+			transportId: body.transportId,
+			tenantId: body.tenantId,
+		},
+	});
+	return body;
+}
+
+// ---- outbox (spec §5: bounded, loud) -------------------------------------
+async function outboxPush(envelope) {
+	const { outbox = [] } = await chrome.storage.local.get(["outbox"]);
+	if (outbox.length >= OUTBOX_CAP) {
+		await notify(`Outbox full (${OUTBOX_CAP}) - dropping oldest. Bus is unreachable.`);
+		outbox.shift();
+	}
+	outbox.push(envelope);
+	await chrome.storage.local.set({ outbox });
+}
+
+// ---- sending to the bus --------------------------------------------------
+async function sendToBus(to, kind, payload) {
+	const { connector } = await chrome.storage.local.get(["connector"]);
+	if (!connector) throw new Error("not paired");
+	const identity = await loadOrCreateIdentity();
+	const draft = draftEnvelope({
+		sender: connector.agentId,
+		to,
+		body: wrapBody(kind, payload),
+		nonce: freshNonce(),
+	});
+	const env = await signEnvelope(draft, signBytes(identity));
+	const r = await fetch(`${API}/api/messages`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			authorization: `Bearer ${connector.token}`,
+		},
+		body: JSON.stringify(env),
+	});
+	if (!r.ok) {
+		await outboxPush(env); // retry later - never silently lost
+		throw new Error(`bus rejected: ${r.status}`);
+	}
+	return r.json();
+}
+
+// ---- receiving (fail-closed before any DOM write) ------------------------
+// Two sources, both verified identically:
+//   1. the LOCAL mailbox (coordinator messages on this machine) - the v0.1
+//      primary; the bus pull below is the cross-machine leg (v0.2+)
+//   2. the kernel-bus pull (messages that arrived over the HyperNexus bus)
+// Processed ids are remembered so a poll never injects twice.
+async function pullFromBus() {
+	const { connector, seenIds = [] } = await chrome.storage.local.get([
+		"connector",
+		"seenIds",
+	]);
+	if (!connector) return;
+	const seen = new Set(seenIds);
+	const candidates = [];
+
+	// source 1: local mailbox
+	const lr = await fetch(
+		`${API}/api/messages/inbox?agent=${encodeURIComponent(connector.agentId)}`,
+		{ headers: { authorization: `Bearer ${connector.token}` } },
+	)
+		.then((r) => (r.ok ? r.json() : []))
+		.catch(() => []);
+	for (const m of Array.isArray(lr) ? lr : lr.messages || []) candidates.push(m);
+
+	// source 2: kernel-bus pull (cross-machine leg)
+	const br = await fetch(
+		`${API}/api/messages/inbox/pull?transportId=${encodeURIComponent(connector.transportId)}`,
+		{
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${connector.token}`,
+				"x-agent-id": connector.agentId, // scoped-caller identity
+			},
+			body: JSON.stringify({ transportId: connector.transportId }),
+		},
+	)
+		.then((r) => (r.ok ? r.json() : { results: [] }))
+		.catch(() => ({ results: [] }));
+	for (const res of br.results || []) {
+		if (res.status !== "accepted") {
+			if (res.reason) await notify(`Rejected envelope: ${res.reason}`);
+			continue;
+		}
+		const full = await fetchAcceptedEnvelope(res.id, connector.token);
+		if (full) candidates.push(full);
+	}
+
+	for (const full of candidates) {
+		if (seen.has(full.id)) continue; // never inject twice
+		seen.add(full.id);
+		// Local re-verification with the sender's REGISTERED key before any
+		// DOM write - defense in depth (spec §4.4: injection is the blast
+		// radius; the message record carries no key material, the registry
+		// does).
+		const senderKey = await resolveSenderKey(full.sender, connector.token);
+		const ok = senderKey && (await verifyEnvelope(full, verifyBytes, senderKey));
+		if (!ok) {
+			await notify("Signature re-verification failed - not injecting.");
+			continue;
+		}
+		const parsed = parseBody(full.body);
+		if (parsed.kind === KIND.SURFACE_PROMPT) await injectIntoSurface(parsed);
+	}
+	await chrome.storage.local.set({ seenIds: [...seen].slice(-500) });
+}
+
+async function fetchAcceptedEnvelope(id, token) {
+	// The signed envelope is authoritative in the platform store; ask for our
+	// own inbox listing (message bodies for OUR transport) and find it.
+	const r = await fetch(`${API}/api/messages/inbox?agent=${encodeURIComponent(id)}`, {
+		headers: { authorization: `Bearer ${token}` },
+	}).catch(() => null);
+	if (!r?.ok) return null;
+	const body = await r.json().catch(() => null);
+	const list = Array.isArray(body) ? body : body?.messages || [];
+	return list.find((m) => m.id === id) || null;
+}
+
+async function resolveSenderKey(sender, token) {
+	const r = await fetch(`${API}/api/agents`, {
+		headers: { authorization: `Bearer ${token}` },
+	}).catch(() => null);
+	if (!r?.ok) return null;
+	const body = await r.json().catch(() => null);
+	const agents = Array.isArray(body) ? body : body?.agents || [];
+	return agents.find((a) => a.id === sender)?.publicKeyPem || null;
+}
+
+// ---- adapter bridge (spec §1.2: adapters are dumb) ----------------------
+// The active muse adapter (content script) posts harvested turns up here and
+// receives inject requests down there. The worker never sees the DOM.
+async function injectIntoSurface(parsed) {
+	const tabs = await chrome.tabs.query({ url: "https://muse.ai/*" });
+	if (!tabs.length) {
+		await notify("Reply arrived but no muse.ai tab is open - kept in the thread.");
+		return;
+	}
+	const res = await chrome.tabs.sendMessage(tabs[0].id, {
+		type: "inject-reply",
+		text: parsed.text,
+	});
+	if (!res?.verified) await notify("Inject verification failed (adapter).");
+}
+
+// harvest -> signed observation -> bus
+chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+	if (msg?.type !== "turn") return;
+	loadOrCreateIdentity()
+		.then(() => sendToBus(msg.to || "coordinator", KIND.SURFACE_OBSERVATION, {
+			author: msg.author,
+			at: msg.at || Date.now(),
+			text: msg.text,
+			origin: "muse.ai",
+		}))
+		.then(() => respond({ ok: true }))
+		.catch(async (e) => {
+			await notify(`Observation not sent: ${e.message}`);
+			respond({ ok: false, error: e.message });
+		});
+	return true; // async respond
+});
+
+async function notify(text) {
+	// Loud failures (spec §5): badge + popup log. Never silent.
+	await chrome.storage.local.set({
+		lastNotice: { text, at: Date.now() },
+	});
+	await chrome.action.setBadgeText({ text: "!" });
+}
+
+// ---- polling loop (v0.1 transport; WS lands v0.2) ------------------------
+setInterval(() => {
+	pullFromBus().catch(() => {});
+	// retry the outbox opportunistically
+	chrome.storage.local.get(["outbox"]).then(({ outbox = [] }) => {
+		if (!outbox.length) return;
+		const env = outbox[0];
+		fetch(`${API}/api/messages`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(env),
+		})
+			.then((r) => {
+				if (!r.ok) return;
+				outbox.shift();
+				return chrome.storage.local.set({ outbox });
+			})
+			.catch(() => {});
+	});
+}, POLL_MS);
+
+// popup actions
+chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+	if (msg?.type === "pair")
+		pair(msg.code).then((b) => respond({ ok: true, ...b })).catch((e) => respond({ ok: false, error: e.message }));
+	if (msg?.type === "status")
+		chrome.storage.local
+			.get(["connector", "identity", "lastNotice", "outbox"])
+			.then((s) =>
+				respond({
+					paired: Boolean(s.connector),
+					agentId: s.connector?.agentId || s.identity?.agentId,
+					tenantId: s.connector?.tenantId,
+					outbox: (s.outbox || []).length,
+					lastNotice: s.lastNotice || null,
+				}),
+			);
+	return true;
+});

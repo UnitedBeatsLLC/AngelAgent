@@ -188,7 +188,7 @@ export function rateLimited(
 // apiToken (timing-safe); a match both authenticates the caller and PINS it.
 // The platform token (requireGatewayAuth) stays admin-scoped (any tenant).
 // Returns the pinned tenant id or null (not a tenant token).
-function bearerToken(req) {
+export function bearerToken(req) {
 	const auth = String(req.headers?.authorization || "");
 	return (
 		auth.replace(/^Bearer\s+/i, "") ||

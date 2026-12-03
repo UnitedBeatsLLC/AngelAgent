@@ -288,3 +288,13 @@ BOUNDARIES.md backlog -> executable evidence: backend/test/fault-injection.test.
 Cross-lane consolidation: two connector specs landed in the same hour (mine UNIVERSAL_CONNECTOR_SPEC.md + a sibling lane's A2A_EXTENSION_SPEC.md). Merged into A2A_EXTENSION_SPEC.md (its A2A_* name matches the family): my adapter manifest + acceptance gates + repo layout + GAP-1 tie-in now live as §8-§10; the old file is a resolving stub. If the sibling lane is still active: the merge was content-preserving, see the stub header.
 
 SOAK: day 1 = 2026-12-03, 8/8 OK (incl. 5/5 fault-injection). Daily automation TenantZero-Soak 09:00 runs it unattended and mirrors the ledger to J:\backups\hetzner-. NEXT in queue: universal connector v0.1 implementation (worker + pairing + muse adapter per the phased plan in A2A_EXTENSION_SPEC.md §6), then the remaining backlog item (pgvector fail-soft) and the 7-day soak completion (due 2026-12-10).
+
+## 2026-12-03 - v0.42.0 universal connector v0.1 shipped (this lane)
+
+The no-CDP bridge EXISTS (A2A_EXTENSION_SPEC §6 phase 1): connectors/extension/ (MV3 + worker with no-private-key-export-path identity + envelope.js shared pure core + muse adapter with DOM-verified injection + pairing popup) + backend pairing surface (POST /api/connector/pair|claim|unpair: one-time 10-min codes minted by the operator, loopback-only claim, per-install tokens pinned to the pairing tenant via the GAP-1 machinery). Acceptance gates 1+2 proven headlessly (connector-v01.test.js: full signed round-trip both directions + negatives) AND live on the host (pair -> one-time claim -> tenant-pinned token, replay refused). Suite 92/92.
+
+LIVE-SMOKE FINDING (the interesting one): SqliteStore hydration hand-copied the table list and dropped the new pairing/connectorTokens tables - the API 500'd in prod while ALL tests stayed green (tests run the JSON Store). Fixed by hydrating through emptyDb() (now the single schema source) + a whole-key hydration regression test. LESSON FOR LANES: any new db table MUST go in emptyDb() only; if you see "Cannot read properties of undefined (reading '<hash>')" in prod but not tests, that's this drift class.
+
+Also: /api/connector/claim is deliberately auth-exempt (one-time code + loopback IS its auth); extension pull calls must send x-agent-id (the scope check).
+
+NEXT: load the unpacked extension in a real browser + drive one muse.ai workflow end-to-end (the phase-1 proof "signed round-trip replaces CDP for one workflow" is headless-proven; the live-in-browser run is the demo), then pgvector fail-soft (last backlog item), then the 7-day soak (due 2026-12-10). The council DECIDE list (A2A_EXTENSION_SPEC §7) still awaits Gemini/ChatGPT.

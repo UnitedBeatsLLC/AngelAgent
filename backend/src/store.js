@@ -4,11 +4,15 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, copyFil
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const emptyDb = () => ({
+export const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
   settings: {}, pushSubs: [], spaces: {},
+  // connector pairing (A2A_EXTENSION_SPEC §4.2): one-time codes minted by the
+  // operator, consumed once by an extension install; connectorTokens are the
+  // per-install scoped credentials the extension keeps afterwards.
+  pairing: {}, connectorTokens: {},
 });
 
 export class Store {
@@ -178,6 +182,26 @@ export class Store {
     const key = `${tenantId}:${name}`;
     if (!this.db.connectors[key]) return false;
     delete this.db.connectors[key]; this.save(); return true;
+  }
+
+  // ---- connector pairing (A2A_EXTENSION_SPEC §4.2) ----
+  // One-time pairing codes are minted by an operator holding the gateway
+  // token and consumed exactly once by an extension install over loopback.
+  // The claim that consumes a code receives a per-install connector token;
+  // that token PINS the extension to one tenant (the GAP-1 model) via the
+  // request gate. takePairing is atomic-on-purpose: a second claim of the
+  // same code finds nothing.
+  putPairing(code) { this.db.pairing[code.code] = code; this.save(); return code; }
+  takePairing(code) {
+    const rec = this.db.pairing[code];
+    if (!rec) return null;
+    delete this.db.pairing[code]; this.save(); return rec;
+  }
+  putConnectorToken(rec) { this.db.connectorTokens[rec.token] = rec; this.save(); return rec; }
+  getConnectorToken(token) { return this.db.connectorTokens[token] || null; }
+  revokeConnectorToken(token) {
+    if (!this.db.connectorTokens[token]) return false;
+    delete this.db.connectorTokens[token]; this.save(); return true;
   }
 
   // ---- L2 facts (shared memory, tenant+role scoped) ----
