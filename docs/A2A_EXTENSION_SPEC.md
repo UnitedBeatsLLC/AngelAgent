@@ -145,3 +145,58 @@ defines — the extension adds no addressing of its own.
   access to shared memory joins.
 - `DECIDE:` whether the coordinator channel itself can live on a web surface,
   or must stay on a local console (blast-radius question).
+
+## 8. Adapter manifest (declarative half of the §1.2 contract)
+
+The JS contract in §1.2 is the runtime; this manifest is what the registry
+stores and the worker enforces (capability declarations are load-bearing:
+the worker refuses to sign output from a capability the manifest lacks).
+
+```yaml
+# adapter manifest (example: muse.ai)
+id: muse
+matches: ["https://muse.ai/*"]
+roles: [history-read, prompt-inject]      # what this surface may do
+selectors:
+  thread_root: "[data-thread]"
+  message: ".message-card"
+  author: ".msg-name"
+  timestamp: ".msg-time"
+  composer: "textarea[aria-label='Message']"
+  send_button: "button[aria-label='Send']"
+harvest:
+  fields: { author: author, at: timestamp, text: message }
+inject:
+  strategy: focus-type-send          # trusted-IME-level input
+  verify_after: "message appears in thread"   # failed verify = inject.failed,
+                                              # never faked (loud failures §5)
+```
+
+## 9. Acceptance gates (mirror the interop proof's discipline)
+
+1. **One real signed round-trip per adapter**: observation in, prompt out,
+   verified end-to-end (surface → worker → bus → worker → surface).
+2. **Negative tests on every adapter**: unsigned inbound is never injected;
+   cross-tenant envelopes are `deny-because-scoped` (the GAP-1 closed model
+   applies at the extension layer too); replayed envelopes are 409-class
+   rejected.
+3. **DOM-fallback demotion test**: with the native API stubbed out, the
+   adapter demotes to DOM transport and `deliveredVia[]` records it
+   (transport hierarchy §2).
+4. **Key-custody test**: no code path returns private-key bytes outside the
+   worker's explicit, user-visible export flow.
+
+## 10. Repo layout (planned) + cross-references
+
+```
+connectors/            (new top-level, this repo)
+  extension/           manifest + service worker + popup
+  adapters/            muse.js, chatgpt.js, grok.js, dot.js, duet.js, generic.js
+  native-host/         WS/native-messaging bridge binary
+```
+
+- Wire format: `A2A_INTEROP.md` (normative; this spec never overrides it).
+- Tenant-scoping model: `docs/TENANT-BOUNDARY-MATRIX.md` (GAP-1 closed —
+  token↔tenant binding; the worker applies the same pin semantics).
+- Evolution of this document: `UNIVERSAL_CONNECTOR_SPEC.md` (2026-12-03
+  cross-lane consolidation source — see that file's header).
