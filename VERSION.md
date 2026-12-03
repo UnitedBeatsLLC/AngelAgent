@@ -1,5 +1,7 @@
 # Version
 
+**0.41.2** — 2026-12-03. FAULT-INJECTION SUITE SHIPPED (F1-F5): pause-mid-tool-call, stream-death, restart durability, PII boundary, noisy-neighbor isolation - all green (90/90) and running live inside the daily tenant-zero soak (criterion (e) is tested evidence now). Day 1: 8/8 SOAK-OK. Connector specs consolidated cross-lane into A2A_EXTENSION_SPEC.md.
+
 **0.41.0** — 2026-12-03. TENANT-ZERO SOAK LIVE (day 1: 8/8 SOAK-OK): recurring Music Fest objective executed by the platform scheduler + daily acceptance ledger (traceability, approval-backed effectful executions, isolation spot-checks, durability, honest recovery status) with local mirror + daily Windows task TenantZero-Soak. Objective create is upsert-by-title and recurring items are due on creation. Suite: 85.
 
 **0.40.0** — 2026-12-03. UNIVERSAL CONNECTOR SPEC + SANITIZATION AUDIT: docs/UNIVERSAL_CONNECTOR_SPEC.md defines the no-CDP browser-extension bridge (A2A envelopes end-to-end, SW key custody, thin site adapters, native→MCP→DOM transport hierarchy, 4 acceptance gates); SANITIZATION_LOG.md records the content-filter audit with two ask-first escalations; tray launcher found and running.

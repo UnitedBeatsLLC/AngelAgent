@@ -132,6 +132,16 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.41.2] — 2026-12-03
+
+### Added
+- **Fault-injection suite shipped** (`backend/test/fault-injection.test.js`, F1–F5): the docs/BOUNDARIES.md failure-mode backlog is now executable evidence — F1 paused-mid-tool-call fails loudly + resume/rollback recover, F2 stream-death-mid-SSE closes cleanly (no hang), F3 restart durability (no lost/no duplicate runs), F4 PII/chat-content boundary (aggregates + audit never leak message content), F5 noisy-neighbor 429 isolation. Suite 90/90.
+- Tenant-zero soak criterion (e) now RUNS the suite on the host every day (tested evidence, not a promise) — day 1: 8/8 SOAK-OK with 5/5 fault-injection green.
+
+### Fixed
+- node --test summary markers differ across versions (`# pass` vs `ℹ pass`) — the soak's parser accepts both (it saw 0/0 and false-failed on the host).
+- Cross-lane doc consolidation: the two parallel connector specs merged into `A2A_EXTENSION_SPEC.md` (§8–§10 carry the adapter manifest, acceptance gates, repo layout, GAP-1 tie-in); `UNIVERSAL_CONNECTOR_SPEC.md` is a resolving stub.
+
 ## [0.41.0] — 2026-12-03
 
 ### Added

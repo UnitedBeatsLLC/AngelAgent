@@ -33,11 +33,21 @@
 5. **Model-name wall**: no third-party model name is ever surfaced as the
    product (prompt contract + tests).
 
-## Failure-mode & fault-injection backlog (Gemini's addition, to be tested)
+## Failure-mode & fault-injection (Gemini's addition) — SUITE SHIPPED v0.41.2
 
-- VM pause/rollback mid-tool-call: what does the tool loop see? (checkpointed turns exist; verify)
-- LiteLLM/Bifrost timeout/rate-limit mid-stream: SSE degradation path
-- Postgres/pgvector degradation: memory search fail-soft behavior
-- Worker/supervisor restart: objective + message delivery recovery (background result delivery is still TODO)
-- Noisy-neighbor quota/backpressure: per-tenant limits (none yet)
-- PII/chat-content boundary tests: aicrm aggregates + observation surfaces must never carry chat payloads (design says no; prove it)
+Executable evidence: `backend/test/fault-injection.test.js` (F1–F5), run on
+the host by every tenant-zero soak (criterion (e)) — day 1: 5/5 green.
+
+- [x] **F1** VM pause/rollback mid-tool-call: paused exec fails LOUDLY (`/paused/`),
+      resume recovers, rollback still works after the cycle
+- [x] **F2** provider stream death mid-SSE: the pre-fault frame survives, the
+      stream CLOSES (no hang); death surfaces as an error frame or clean close
+- [ ] Postgres/pgvector degradation: memory search fail-soft behavior (needs a
+      pg fault harness — the pgvector backend is pluggable, low risk)
+- [x] **F3** worker/supervisor restart: objective + task state survives a
+      restart with no lost and no duplicate runs (background result delivery
+      remains TODO)
+- [x] **F5** noisy-neighbor quota/backpressure: per-tenant rate limit (GAP-3)
+      isolates a runaway tenant's 429s from a quiet tenant's budget
+- [x] **F4** PII/chat-content boundary: aggregates + audit rows never carry
+      chat payloads (sentinel-based test)

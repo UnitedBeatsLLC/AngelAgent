@@ -174,12 +174,30 @@ check(
 	`health=${health.status} memory=${mem.status} backup=${backupOk}`,
 );
 
-// ---- 3e. recovery: fault-injection status (honest) ------------------------
-check(
-	"(e) recovery: fault-injection suite",
-	"pending-suite",
-	"recorded as pending until the docs/BOUNDARIES.md failure-mode suite ships (not a soak failure)",
-);
+// ---- 3e. recovery: run the fault-injection suite (v0.41.2) ----------------
+// The docs/BOUNDARIES.md failure-mode backlog is now executable evidence:
+// F1 paused-mid-tool-call, F2 stream-death-mid-SSE, F3 restart durability,
+// F4 PII/chat-content boundary, F5 noisy-neighbor isolation. The soak runs
+// it on the host so criterion (e) is tested evidence, not a promise.
+let fiPass = false;
+let fiSummary = "not run";
+try {
+	const { execSync } = await import("node:child_process");
+	const out = execSync("node --test test/fault-injection.test.js 2>&1 | tail -8", {
+		cwd: "/var/www/angelagent/backend",
+		encoding: "utf8",
+		timeout: 120000,
+	});
+	// node --test summary markers differ across versions: "# pass" (older) vs
+	// "ℹ pass" (newer) - accept both or the soak sees 0/0 everywhere.
+	const pass = /(?:#|ℹ)\s*pass\s+(\d+)/.exec(out)?.[1] || "0";
+	const fail = /(?:#|ℹ)\s*fail\s+(\d+)/.exec(out)?.[1] || "0";
+	fiPass = fail === "0" && Number(pass) >= 5;
+	fiSummary = `fault-injection ${pass} pass / ${fail} fail`;
+} catch (e) {
+	fiSummary = "suite run failed: " + String(e?.message || e).slice(0, 80);
+}
+check("(e) recovery: fault-injection suite green", fiPass, fiSummary);
 
 // ---- 4. soak ledger --------------------------------------------------------
 const failed = checks.filter((c) => c.pass === false);
