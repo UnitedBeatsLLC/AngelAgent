@@ -121,3 +121,49 @@ export function rateLimited(req, rpm = Number(process.env.ANGELAGENT_RATE_LIMIT_
   if (buckets.size > 1000) for (const k of buckets.keys()) if (!k.endsWith(`:${windowStart}`)) buckets.delete(k);
   return count > rpm;
 }
+
+// GAP-1 (docs/TENANT-BOUNDARY-MATRIX.md): tenant tokens bind a credential to
+// ONE tenant. The presented Bearer is compared against every tenant's
+// apiToken (timing-safe); a match both authenticates the caller and PINS it.
+// The platform token (requireGatewayAuth) stays admin-scoped (any tenant).
+// Returns the pinned tenant id or null (not a tenant token).
+function bearerToken(req) {
+  const auth = String(req.headers?.authorization || '');
+  return (
+    auth.replace(/^Bearer\s+/i, '') ||
+    req.headers?.['x-angelagent-gateway-token'] ||
+    ''
+  );
+}
+export function tenantPinFor(req, tenants) {
+  const raw = bearerToken(req);
+  if (!raw) return null;
+  for (const t of tenants || []) {
+    if (t && t.apiToken && tokenMatches(raw, t.apiToken)) return t.id;
+  }
+  return null;
+}
+
+// GAP-3: noisy-neighbor control - a per-tenant request budget so one tenant
+// cannot exhaust the shared gateway limit. Keyed by the PINNED or asserted
+// tenant (unscoped callers share one bucket).
+const tenantBuckets = new Map();
+export function tenantRateLimited(
+  req,
+  rpm = Number(process.env.ANGELAGENT_TENANT_RATE_LIMIT_RPM || 600),
+  nowMs = Date.now(),
+) {
+  if (!rpm) return false;
+  const id =
+    req.tenantPin ||
+    new URL(req.url, 'http://x').searchParams.get('tenant') ||
+    'unscoped';
+  const windowStart = Math.floor(nowMs / 60000);
+  const key = `${id}:${windowStart}`;
+  const count = (tenantBuckets.get(key) || 0) + 1;
+  tenantBuckets.set(key, count);
+  if (tenantBuckets.size > 1000)
+    for (const k of tenantBuckets.keys())
+      if (!k.endsWith(`:${windowStart}`)) tenantBuckets.delete(k);
+  return count > rpm;
+}

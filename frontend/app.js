@@ -33,6 +33,74 @@ function h(tag, attrs = {}, ...children) {
 const fill = (sel, ...nodes) =>
 	$(sel).replaceChildren(...nodes.flat(9).filter((n) => n != null));
 
+// ---- muse-style message cards ----------------------------------------------
+// Every message renders as: avatar circle + name/time line + content card +
+// quiet actions. The content node is exposed as .msgNode on the wrapper so
+// streaming turns can mutate it in place.
+const ago = (ts) => {
+	const t = new Date(ts || Date.now()).getTime();
+	if (!Number.isFinite(t)) return "just now";
+	const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+	if (s < 60) return "just now";
+	if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+	if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+	return `${Math.floor(s / 86400)}d ago`;
+};
+const assistantName = () =>
+	($('#brandName')?.textContent || "Assistant").trim() + " assistant";
+function msgRow(role, content = "", ts = Date.now()) {
+	const contentNode = h("div", { class: `msg ${role} msg-card` }, content);
+	const row = h(
+		"div",
+		{ class: `msg-row ${role}` },
+		h(
+			"div",
+			{ class: "msg-avatar", "aria-hidden": "true" },
+			role === "user" ? "Y" : (($('#logo')?.textContent || "A").trim()[0] || "A"),
+		),
+		h(
+			"div",
+			{ class: "msg-col" },
+			h(
+				"div",
+				{ class: "msg-meta" },
+				h("span", { class: "msg-name" }, role === "user" ? "You" : assistantName()),
+				h("span", { class: "msg-time" }, ago(ts)),
+			),
+			contentNode,
+			h(
+				"div",
+				{ class: "msg-actions" },
+				h(
+					"button",
+					{
+						type: "button",
+						title: "Copy this message to your clipboard",
+						onclick: () =>
+							navigator.clipboard?.writeText(contentNode.textContent || ""),
+					},
+					"Copy",
+				),
+				h(
+					"button",
+					{
+						type: "button",
+						title: "Quote the start of this message into the composer so you can reply to it",
+						onclick: () => {
+							const first = (contentNode.textContent || "").slice(0, 70);
+							$("#input").value = `Re: ${first}…\n`;
+							$("#input").focus();
+						},
+					},
+					"Reply",
+				),
+			),
+		),
+	);
+	row.msgNode = contentNode;
+	return row;
+}
+
 // confirmButton: two-step inline confirm replacing window.confirm(). Modal
 // dialogs freeze embedded/automated browsers and interrupt keyboard flow; an
 // arm-then-fire button is kinder UX and equally safe (first click arms for 4s,
@@ -76,14 +144,17 @@ async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
 	const { headers: extraHeaders, ...rest } = opts;
 	const sep = path.includes("?") ? "&" : "?";
-	const r = await fetch(API + path + sep + "tenant=" + encodeURIComponent(TENANT), {
-		...rest,
-		headers: {
-			"content-type": "application/json",
-			...(token ? { authorization: `Bearer ${token}` } : {}),
-			...(extraHeaders || {}),
+	const r = await fetch(
+		API + path + sep + "tenant=" + encodeURIComponent(TENANT),
+		{
+			...rest,
+			headers: {
+				"content-type": "application/json",
+				...(token ? { authorization: `Bearer ${token}` } : {}),
+				...(extraHeaders || {}),
+			},
 		},
-	});
+	);
 	if (!r.ok)
 		throw new Error((await r.json().catch(() => ({}))).error || r.status);
 	return r.json();
@@ -97,6 +168,13 @@ async function loadTenant() {
 	$("#logo").textContent = t.brand.logoText || "I";
 	$("#logo").style.background = t.brand.primaryColor;
 	document.documentElement.style.setProperty("--brand", t.brand.primaryColor);
+	// Chat header (muse-style): who you are talking to + a plain-language
+	// status line describing the live setup.
+	const who = $("#chatWith");
+	if (who) who.textContent = `Chat with ${t.brand.displayName}`;
+	const st = $("#chatStatus");
+	if (st)
+		st.textContent = `Online · ${t.providerKind || "mock"} provider · tenant ${t.id} · tool calls pause for your approval`;
 }
 
 // ---- Console: sessions & chat --------------------------------------------
@@ -111,9 +189,23 @@ async function loadSessions() {
 					class: s.id === currentSession ? "active" : "",
 					"data-id": s.id,
 					onclick: () => selectSession(s.id),
-					title: "Open this session",
+					title: "Open this conversation",
 				},
-				s.title + (s.parentId ? " (side)" : ""),
+				h("span", { class: "session-avatar" }, (s.title || "C").trim()[0] || "C"),
+				h(
+					"span",
+					{ class: "session-col" },
+					h(
+						"span",
+						{ class: "session-title" },
+						s.title + (s.parentId ? " (side chat)" : ""),
+					),
+					h(
+						"span",
+						{ class: "session-meta" },
+						`${s.role || "owner"} · ${ago(s.updatedAt || s.createdAt)}`,
+					),
+				),
 			),
 		),
 	);
@@ -123,7 +215,7 @@ async function selectSession(id) {
 	const { messages } = await api("/api/sessions/" + id);
 	fill(
 		"#messages",
-		messages.map((m) => h("div", { class: `msg ${m.role}` }, m.content)),
+		messages.map((m) => msgRow(m.role, m.content, m.ts)),
 	);
 	$("#messages").scrollTop = 1e9;
 	$("#transcriptLink").href = `/api/sessions/${id}/transcript`;
@@ -220,20 +312,13 @@ $("#councilBtn").onclick = async () => {
 	const box = $("#messages");
 	for (const a of out.answers) {
 		box.append(
-			h(
-				"div",
-				{ class: "msg assistant" },
-				`[${a.model}] ${a.ok ? a.text : "error: " + a.error}`,
-			),
+			msgRow("assistant", `[${a.model}] ${a.ok ? a.text : "error: " + a.error}`),
 		);
 	}
 	box.append(
-		h(
-			"div",
-			{ class: "msg assistant" },
-			h("strong", {}, "Council synthesis"),
-			h("br"),
-			out.synthesis,
+		msgRow(
+			"assistant",
+			[h("strong", {}, "Council synthesis"), h("br"), out.synthesis],
 		),
 	);
 	box.scrollTop = 1e9;
@@ -266,9 +351,10 @@ $("#subagentBtn").onclick = async () => {
 // to the plain /chat endpoint if the stream fails before the first delta.
 async function streamChat(text) {
 	const box = $("#messages");
-	const userDiv = h("div", { class: "msg user" }, text);
-	const div = h("div", { class: "msg assistant" }, "...");
-	box.append(userDiv, div);
+	const userDiv = msgRow("user", text);
+	const asstRow = msgRow("assistant", "...");
+	const div = asstRow.msgNode;
+	box.append(userDiv, asstRow);
 	box.scrollTop = 1e9;
 	let gotDelta = false;
 	try {
@@ -308,6 +394,7 @@ async function streamChat(text) {
 			return;
 		}
 		div.remove();
+		asstRow.remove();
 		userDiv.remove();
 		const out = await api(`/api/sessions/${currentSession}/chat`, {
 			method: "POST",
@@ -326,9 +413,10 @@ $("#composer").onsubmit = async (e) => {
 	if ($("#toolMode")?.checked) {
 		// Streaming tool loop: render text deltas + tool activity as they happen.
 		const box = $("#messages");
-		box.append(h("div", { class: "msg user" }, text));
-		const live = h("div", { class: "msg assistant" });
-		box.append(live);
+		const userRow = msgRow("user", text);
+		const liveRow = msgRow("assistant", "");
+		const live = liveRow.msgNode;
+		box.append(userRow, liveRow);
 		try {
 			const r = await fetch(
 				`/api/sessions/${currentSession}/chat/tools/stream`,
@@ -1616,6 +1704,8 @@ $("#pushUnsubBtn")?.addEventListener("click", async () => {
 });
 
 // ---- navigation & boot -------------------------------------------------------
+// Composer + button (muse's circular plus): a fresh conversation.
+$("#composerPlus").onclick = () => newChat();
 // Area switch: lazy-loads each area's data the first time it is opened so the
 // Console (the hot path) stays instant.
 document.querySelectorAll(".nav").forEach(

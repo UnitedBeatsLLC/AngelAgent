@@ -132,6 +132,22 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.39.0] — 2026-12-03
+
+### Changed
+- **Web client redesigned to the muse look**: left sidebar (brand card, descriptive area navigation with subtitles, conversation list rows with avatars/timestamps, session internals), centered chat column with message cards (avatar + name + relative time + Copy/Reply actions), rounded composer with circular +/send buttons, mode row, and a tip banner. All wording rewritten descriptively: every panel has a plain-language subtitle, empty states explain what to do next, and every control carries an explanatory tooltip. Live-verified on https://unitedbeats.net/?tenant=unitedbeats.
+
+### Fixed — the full tenant-isolation GAP list is now CLOSED (84/84 suite, 0 skipped)
+- **GAP-1** (tenant attribution caller-asserted): per-tenant `apiToken` credentials bind a token to one tenant (timing-safe, server-side pin); `x-tenant-for` declarations pin and must agree with `?tenant=`; platform token stays admin-scoped. Cross-tenant addressing with a valid credential → 403 `deny-because-scoped`.
+- **GAP-2** (silent demo fallback): `tenantOf`/`tenantFromBody` fail closed — 400 "tenant must be explicit" (verified live: 400 without `?tenant=`, 200 with).
+- **GAP-3** (no per-tenant rate limit): per-tenant fixed-window limiter (`ANGELAGENT_TENANT_RATE_LIMIT_RPM`, default 600/min) → 429 without starving other tenants.
+- **GAP-4** (sandbox lifecycle unscoped): exec/snapshot/rollback/pause/resume/destroy require the owning user; foreign/missing user → 403 `deny-because-scoped` (the matrix's catastrophic case).
+- **GAP-5** (manifest 500s): closed earlier (404 guard), now pinned as regression.
+- `tenant-isolation.test.js` joined the npm test script (was missing — the suite silently skipped the whole adversarial pack; now 84 tests).
+
+### Docs
+- docs/TENANT-BOUNDARY-MATRIX.md: all GAPs marked closed with the shipped mechanism + test names; tenant-caller row updated to the pinned-credential model.
+
 ## [0.38.0] — 2026-12-03
 
 ### Added

@@ -459,6 +459,7 @@ test("objective worker runs a due objective and reschedules it", async () => {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
+					tenantId: "demo",
 					title: "daily check",
 					prompt: "Check in and summarize.",
 					schedule: { at: "2000-01-01T00:00:00.000Z" },
@@ -560,7 +561,9 @@ test("subagent spawn runs in a child session with its own transcript", async () 
 			body: JSON.stringify(body),
 		});
 	try {
-		const parent = await (await post("/api/sessions", {})).json();
+		const parent = await (
+			await post("/api/sessions", { tenantId: "demo" })
+		).json();
 		const out = await (
 			await post(`/api/sessions/${parent.id}/subagents`, {
 				task: "Summarize the onboarding doc.",
@@ -598,15 +601,17 @@ test("memory search ranks hybrid keyword+vector matches", async () => {
 		});
 	try {
 		await post("/api/memory", {
+			tenantId: "demo",
 			key: "supplier",
 			value: "Acme plumbing supplier pricing and delivery",
 		});
 		await post("/api/memory", {
+			tenantId: "demo",
 			key: "dessert",
 			value: "Chocolate cake recipe for the cafe menu",
 		});
 		const hits = await (
-			await fetch(`${b}/api/memory/search?q=plumbing supplier pricing`)
+			await fetch(`${b}/api/memory/search?tenant=demo&q=plumbing supplier pricing`)
 		).json();
 		assert.ok(hits.length >= 1);
 		assert.equal(hits[0].key, "supplier");
@@ -836,14 +841,18 @@ test("scheduler: recurring tasks reschedule, one-offs complete, objectives count
 			title: "once",
 			schedule: { at: "2000-01-01T00:00:00.000Z" },
 		});
-		const out = await (await post("/api/scheduler/run", {})).json();
+		const out = await (
+			await post("/api/scheduler/run?tenant=demo", {})
+		).json();
 		assert.ok(
 			out.dueTaskIds.includes(rec.id) && out.dueTaskIds.includes(once.id),
 		);
 		assert.equal(store.getTask(rec.id).status, "todo");
 		assert.ok(store.getTask(rec.id).nextRunAt > new Date().toISOString());
 		assert.equal(store.getTask(once.id).status, "done");
-		const again = await (await post("/api/scheduler/run", {})).json();
+		const again = await (
+			await post("/api/scheduler/run?tenant=demo", {})
+		).json();
 		assert.ok(!again.dueTaskIds.includes(rec.id));
 	} finally {
 		server.close();
@@ -855,7 +864,7 @@ test("connectors API: register, list, probe, delete", async () => {
 	await new Promise((r) => server.listen(0, r));
 	const b = `http://localhost:${server.address().port}`;
 	try {
-		const bad = await fetch(b + "/api/connectors", {
+		const bad = await fetch(b + "/api/connectors?tenant=demo", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
@@ -865,7 +874,7 @@ test("connectors API: register, list, probe, delete", async () => {
 			}),
 		});
 		assert.equal(bad.status, 400);
-		const good = await fetch(b + "/api/connectors", {
+		const good = await fetch(b + "/api/connectors?tenant=demo", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
@@ -875,7 +884,7 @@ test("connectors API: register, list, probe, delete", async () => {
 			}),
 		});
 		assert.equal(good.status, 201);
-		const list = await (await fetch(b + "/api/connectors")).json();
+		const list = await (await fetch(b + "/api/connectors?tenant=demo")).json();
 		assert.ok(
 			list.some(
 				(c) =>
@@ -883,7 +892,7 @@ test("connectors API: register, list, probe, delete", async () => {
 			),
 		);
 		const probed = await (
-			await fetch(b + "/api/connectors/kernel-health/test", {
+			await fetch(b + "/api/connectors/kernel-health/test?tenant=demo", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: "{}",
@@ -923,14 +932,14 @@ test("flow rules: defaults visible, changes require employees to be shown first"
 	await new Promise((r) => server.listen(0, r));
 	const b = `http://localhost:${server.address().port}`;
 	try {
-		const got = await (await fetch(b + "/api/flow-rules")).json();
+		const got = await (await fetch(b + "/api/flow-rules?tenant=demo")).json();
 		assert.ok(
 			got.rules.some(
 				(r) => r.topic === "private-chats" && r.visibility === "employee-only",
 			),
 		);
 		assert.equal(got.employeeVisible, true);
-		const rejected = await fetch(b + "/api/flow-rules", {
+		const rejected = await fetch(b + "/api/flow-rules?tenant=demo", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
@@ -938,7 +947,7 @@ test("flow rules: defaults visible, changes require employees to be shown first"
 			}),
 		});
 		assert.equal(rejected.status, 400);
-		const ok = await fetch(b + "/api/flow-rules", {
+		const ok = await fetch(b + "/api/flow-rules?tenant=demo", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
@@ -953,7 +962,7 @@ test("flow rules: defaults visible, changes require employees to be shown first"
 			}),
 		});
 		assert.equal(ok.status, 200);
-		const after = await (await fetch(b + "/api/flow-rules")).json();
+		const after = await (await fetch(b + "/api/flow-rules?tenant=demo")).json();
 		assert.equal(after.rules.length, 1);
 	} finally {
 		server.close();
@@ -965,16 +974,16 @@ test("gateway auth: open by default, token required when configured", async () =
 	await new Promise((r) => server.listen(0, r));
 	const b = `http://localhost:${server.address().port}`;
 	try {
-		assert.equal((await fetch(b + "/api/tenant")).status, 200);
+		assert.equal((await fetch(b + "/api/tenant?tenant=demo")).status, 200);
 		process.env.ANGELAGENT_AUTH_TOKEN = "test-gateway-secret";
 		try {
-			assert.equal((await fetch(b + "/api/tenant")).status, 401);
+			assert.equal((await fetch(b + "/api/tenant?tenant=demo")).status, 401);
 			assert.equal((await fetch(b + "/api/health")).status, 200);
-			const ok = await fetch(b + "/api/tenant", {
+			const ok = await fetch(b + "/api/tenant?tenant=demo", {
 				headers: { authorization: "Bearer test-gateway-secret" },
 			});
 			assert.equal(ok.status, 200);
-			const ok2 = await fetch(b + "/api/tenant", {
+			const ok2 = await fetch(b + "/api/tenant?tenant=demo", {
 				headers: { "x-angelagent-gateway-token": "test-gateway-secret" },
 			});
 			assert.equal(ok2.status, 200);
@@ -1223,11 +1232,11 @@ test("aicrm surface: aggregates count work, audit carries actions (no chat conte
 	await new Promise((r) => server.listen(0, r));
 	const b = `http://localhost:${server.address().port}`;
 	try {
-		const agg = await (await fetch(b + "/api/aggregates")).json();
+		const agg = await (await fetch(b + "/api/aggregates?tenant=demo")).json();
 		assert.equal(agg.tenantId, "demo");
 		assert.ok(agg.sessions >= 1);
 		assert.ok("pending" in agg.approvals && "calls" in agg.usage);
-		const audit = await (await fetch(b + "/api/audit?limit=50")).json();
+		const audit = await (await fetch(b + "/api/audit?limit=50&tenant=demo")).json();
 		assert.ok(Array.isArray(audit));
 		assert.ok(
 			audit.every(
@@ -1505,7 +1514,7 @@ test("spaces: publish, serve with sandbox CSP, list without html, delete", async
 	const b = `http://localhost:${server.address().port}`;
 	try {
 		const created = await (
-			await fetch(b + "/api/spaces", {
+			await fetch(b + "/api/spaces?tenant=demo", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ name: "Hello", html: "<h1>hi space</h1>" }),
@@ -1516,10 +1525,10 @@ test("spaces: publish, serve with sandbox CSP, list without html, delete", async
 		assert.match(served.headers.get("content-type"), /text\/html/);
 		assert.match(served.headers.get("content-security-policy"), /sandbox/);
 		assert.match(await served.text(), /hi space/);
-		const list = await (await fetch(b + "/api/spaces")).json();
+		const list = await (await fetch(b + "/api/spaces?tenant=demo")).json();
 		assert.equal(list.length, 1);
 		assert.equal(list[0].html, undefined);
-		const del = await fetch(b + "/api/spaces/" + created.id, {
+		const del = await fetch(b + "/api/spaces/" + created.id + "?tenant=demo", {
 			method: "DELETE",
 		});
 		assert.equal(del.status, 200);
@@ -1561,10 +1570,10 @@ test("SSO RS256 via JWKS: real RSA keys verify, tampering rejected", async () =>
 			return `${h}.${c}.${sig}`;
 		};
 		const good = mint({ sub: "u1", exp: Math.floor(Date.now() / 1000) + 600 });
-		assert.equal((await fetch(b + "/api/tenant")).status, 401);
+		assert.equal((await fetch(b + "/api/tenant?tenant=demo")).status, 401);
 		assert.equal(
 			(
-				await fetch(b + "/api/tenant", {
+				await fetch(b + "/api/tenant?tenant=demo", {
 					headers: { authorization: `Bearer ${good}` },
 				})
 			).status,

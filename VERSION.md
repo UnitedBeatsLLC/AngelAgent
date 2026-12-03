@@ -1,5 +1,7 @@
 # Version
 
+**0.39.0** — 2026-12-03. MUSE-STYLE REDESIGN + ISOLATION GAP LIST CLOSED: the web client mirrors muse (sidebar with descriptive nav + conversation rows, message cards with avatars/timestamps/Copy-Reply, rounded composer with circular buttons, tip banner) with descriptively worded panels, subtitles and empty states throughout. Simultaneously closed every tenant-isolation GAP: token<->tenant binding with deny-because-scoped (GAP-1), fail-closed explicit tenants (GAP-2), per-tenant rate limit (GAP-4 scoping for sandbox lifecycle), and fixed the npm test script that silently skipped the adversarial pack (84/84, 0 skipped). Live-verified.
+
 **0.38.0** — 2026-12-03. BRANDED PWA TENANT VIEW: the dashboard drives any tenant's white-label surface (tenant resolution via ?tenant=/localStorage -> api() injection on every call), tenant switcher in Config with shareable links, sessions created under the resolved tenant. Live-verified at unitedbeats.net/?tenant=unitedbeats (brand, theme, seeded workspace IDENTITY/SOUL, scoped sessions + memory all correct). Closes item 1 of the tenant-zero depth list.
 
 **0.37.0** — 2026-12-03. WEEKLY OFF-HOST BACKUP AUTOMATED: deploy/backup-hetzner.sh pulls new Hetzner host archives read-only to pink (J:ackups\hetzner-) with manifest dedupe, hash verification, collision guard, and logging; registered as Windows task Hetzner-WeeklyBackup (Sundays 04:00, next 2026-12-06). First run captured 37 host files (including the /root/backups* SQL archives), second run idempotent (skipped=74, pulled=0).

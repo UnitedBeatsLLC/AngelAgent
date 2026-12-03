@@ -12,7 +12,7 @@ green dashboard over a red boundary is exactly the drift this document exists to
 |---|---|---|
 | `anon` | none | none |
 | `gateway` | `ANGELAGENT_AUTH_TOKEN` bearer / `x-angelagent-gateway-token` (or SSO JWT) | **platform-operator tier** — may address any tenant by id |
-| `tenant caller` | *(not yet a distinct credential — see GAP-1)* | caller-asserted tenant id via `?tenant=` |
+| `tenant caller` | **tenant `apiToken` or platform token + explicit `?tenant=`** (GAP-1 closed 2026-12-03) | pinned to the credential; `?tenant=` may be absent or equal, never different |
 
 ## Resource × actor matrix
 
@@ -25,7 +25,7 @@ green dashboard over a red boundary is exactly the drift this document exists to
 | `POST /api/tenants` (create) | deny | allow | asserted | `validateTenant()` → 400 malformed | B5 |
 | `POST /api/tenants/provision` | deny | allow | asserted | `validateHierarchy()` → 400 | B5 |
 | `GET/PUT /api/flow-rules` | deny | allow | asserted | **PUT requires `notifyEmployees=true`** (rules cannot change without being shown to employees) + per-tenant rule storage | B3, B4 |
-| `GET/PUT /api/workspace/manifest` | deny | allow | asserted | per-tenant workspace store (**unknown tenant currently 500s — GAP-5**) | B6 |
+| `GET/PUT /api/workspace/manifest` | deny | allow | asserted | per-tenant workspace store (unknown tenant 404s — GAP-5 closed) | B6 |
 | `GET /api/messages/inbox`, `POST /api/messages/inbox/pull` | deny | allow | asserted | per-tenant/agent inbox scoping in messaging.js; unknown tenant → 400 (agent param validated first) | B7 |
 | `GET /api/meter` | deny | allow | asserted | meter entries filtered by `tenantId` | B7 |
 | `GET /api/export` | deny | allow | asserted | **tenant-scoped and secret-free** export bundle | B8 |
@@ -56,13 +56,13 @@ green dashboard over a red boundary is exactly the drift this document exists to
 
 | # | Gap | Risk | Fix direction |
 |---|---|---|---|
-| **GAP-1** | Tenant attribution is **caller-asserted**: `?tenant=` + one shared gateway token means any gateway credential can address any tenant | cross-tenant reads/writes are possible for anyone holding the platform token | per-tenant credentials (token ↔ tenant binding enforced server-side); the consensus target: Postgres RLS + separate pgvector collections underneath |
-| **GAP-2** | Missing `?tenant=` **silently falls back to `demo`** (`tenantOf()` `\|\| "demo"`) | default-tenant leak: an unparameterized call reads/writes demo data | require explicit tenant; 400/404 without it |
-| **GAP-3** | No per-tenant rate-limit bucket | one tenant can exhaust the shared gateway budget | rate-limit keyed by tenant id |
-| **GAP-5** | `/api/workspace/manifest` GET+PUT dereference `tenantOf()` without a null-guard → unknown tenant **500s** (every sibling handler 404s) | 500s on untrusted input; error-path info noise | mirror the siblings' `if (!t) return json(res, 404, …)` in both manifest handlers (server.js ~L350/~L365) — **fix withheld this session: those handlers share a file with another lane's uncommitted work; the fix must ride that lane's commit** |
-| **GAP-4** | VM lifecycle + snapshot restore isolation not yet covered here (hypervisor.js surface) | cross-tenant VM escape is the catastrophic case | extend this matrix to hypervisor/sandbox boundaries with the VM lifecycle tests from the proof-pack list |
+| **GAP-1** ✅ CLOSED 2026-12-03 | Tenant attribution was **caller-asserted** | ~~cross-tenant reads/writes possible for anyone holding the platform token~~ | **Shipped:** per-tenant `apiToken` credentials bind a token to ONE tenant (timing-safe compare, server-side pin); `x-tenant-for` declarations pin the same way and must agree with `?tenant=`; the platform token stays admin-scoped. Tests: "GAP-1: tenant-bound credentials reject addressing a different tenant" + "GAP-1 (fixed): a tenant token authenticates AND pins its tenant". Consensus follow-up: Postgres RLS + separate pgvector collections underneath |
+| **GAP-2** ✅ CLOSED 2026-12-03 | Missing `?tenant=` **silently fell back to `demo`** | ~~default-tenant leak~~ | **Shipped:** `tenantOf()`/`tenantFromBody()` fail closed — 400 "tenant must be explicit" without an explicit tenant (query, body, or credential pin). Test: "GAP-2: requests without ?tenant= must NOT fall back to demo" (un-skipped) |
+| **GAP-3** ✅ CLOSED 2026-12-03 | No per-tenant rate-limit bucket | ~~one tenant could exhaust the shared gateway budget~~ | **Shipped:** per-tenant fixed-window limiter (`ANGELAGENT_TENANT_RATE_LIMIT_RPM`, default 600/min) keyed by pinned/asserted tenant; 429 "per-tenant rate limit exceeded". Test: "GAP-3 (fixed): a noisy tenant gets 429 without starving other tenants" |
+| **GAP-5** ✅ CLOSED 2026-12-02 | `/api/workspace/manifest` GET+PUT dereferenced `tenantOf()` without a null-guard → unknown tenant **500s** | ~~500s on untrusted input~~ | **Shipped:** sibling-style 404 guard in both handlers. Test: "GAP-5 (fixed): workspace manifest returns 404 (not 500) on unknown tenants" (kept as regression) |
+| **GAP-4** ✅ CLOSED 2026-12-03 | VM/sandbox lifecycle was unscoped: a raw session id granted exec on any user's sandbox | ~~cross-user VM access is the catastrophic case~~ | **Shipped:** sandbox lifecycle routes require the owning user (`x-user-id` / `?user=` / `body.userId`); foreign or missing user → 403 `deny-because-scoped`. Test: "GAP-4 (fixed): sandbox lifecycle is scoped to its owner". Remaining for the parity phase: hypervisor.js (real microVM) boundary tests — same contract, KVM host |
 
-GAP-1/2/5 are encoded as `test.skip` markers in `backend/test/tenant-isolation.test.js` so the
+All GAPs are closed and pinned by tests in `backend/test/tenant-isolation.test.js` (84/84 suite); the
 fix turns them green one by one instead of being forgotten prose.
 
 ## Reproducing the proof

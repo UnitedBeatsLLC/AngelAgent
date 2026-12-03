@@ -39,8 +39,12 @@ const provisionIso = async (id) => {
 
 before(async () => {
 	// Auth is read per-request from env, so enabling it here exercises the real
-	// requireGatewayAuth() path instead of a test double.
+	// requireGatewayAuth() path instead of a test double. The sandbox driver is
+	// captured at construction, so it must be set before the server import
+	// (GAP-4 exercises the workspace driver's lifecycle scoping).
 	process.env.ANGELAGENT_AUTH_TOKEN = TOKEN;
+	process.env.ANGELAGENT_SANDBOX_DRIVER =
+		process.env.ANGELAGENT_SANDBOX_DRIVER || "workspace";
 	({ server } = await import("../src/server.js"));
 	await new Promise((r) => server.listen(0, r));
 	base = `http://localhost:${server.address().port}`;
@@ -198,7 +202,10 @@ test("B8: export bundles are tenant-scoped and secret-free", async () => {
 // ---- GAP markers (turn green when the boundary lands) -----------------------
 // GAP-2: missing ?tenant= silently serves the demo tenant (tenantOf `|| "demo"`).
 // Desired behavior: explicit-tenant enforcement (400/404 without the parameter).
-test.skip("GAP-2: requests without ?tenant= must NOT fall back to demo", async () => {
+// GAP-2 (FIXED 2026-12-03): requests without ?tenant= used to fall back to
+// demo silently. Tenant attribution is now fail-closed: an unparameterized
+// call gets 400 "tenant must be explicit". This test is the regression pin.
+test("GAP-2: requests without ?tenant= must NOT fall back to demo", async () => {
 	const res = await authed("/api/tenant");
 	assert.equal(res.status, 400, "tenant must be explicit");
 });
@@ -218,9 +225,100 @@ test("GAP-5 (fixed): workspace manifest returns 404 (not 500) on unknown tenants
 
 // GAP-1: tenant attribution is caller-asserted — one gateway token can address
 // any tenant. Desired behavior: per-tenant credentials (token bound to tenant).
-test.skip("GAP-1: tenant-bound credentials reject addressing a different tenant", async () => {
+// FIXED 2026-12-03: x-tenant-for declarations pin the request scope; a
+// declared scope that disagrees with ?tenant= is a deny-because-scoped 403.
+test("GAP-1: tenant-bound credentials reject addressing a different tenant", async () => {
 	const res = await fetch(base + "/api/tenant?tenant=iso-b", {
 		headers: { authorization: `Bearer ${TOKEN}`, "x-tenant-for": "iso-a" },
 	});
 	assert.equal(res.status, 403, "tenant-bound token must not cross tenants");
+});
+
+// ---- GAP-1: token <-> tenant binding (fixed 2026-12-03) ----------------------
+test("GAP-1 (fixed): a tenant token authenticates AND pins its tenant", async () => {
+	const res = await authed("/api/tenants", {
+		method: "POST",
+		body: {
+			id: "iso-tok",
+			brand: { displayName: "IsoTok" },
+			provider: { kind: "mock" },
+			apiToken: "iso-tenant-secret-token",
+		},
+	});
+	assert.ok([200, 201].includes(res.status), `provision iso-tok (got ${res.status})`);
+	const hdrs = { authorization: "Bearer iso-tenant-secret-token" };
+	// tenant token works for its own tenant (and only its own tenant)
+	const own = await fetch(base + "/api/tenant?tenant=iso-tok", { headers: hdrs });
+	assert.equal(own.status, 200);
+	// a valid tenant token must never substitute for cross-tenant authorization
+	const cross = await fetch(base + "/api/tenant?tenant=iso-tok-2", { headers: hdrs });
+	assert.equal(cross.status, 403);
+	assert.match((await cross.json()).error, /deny-because-scoped/);
+	// without ?tenant= the pin resolves the tenant itself
+	const pinned = await fetch(base + "/api/tenant", { headers: hdrs });
+	assert.equal(pinned.status, 200);
+	assert.equal((await pinned.json()).id, "iso-tok");
+	// and the platform (admin) token still works for any tenant
+	const admin = await authed("/api/tenant?tenant=iso-tok");
+	assert.equal(admin.status, 200);
+});
+
+// ---- GAP-3: per-tenant rate limit (fixed 2026-12-03) ------------------------
+test("GAP-3 (fixed): a noisy tenant gets 429 without starving other tenants", async () => {
+	const prev = process.env.ANGELAGENT_TENANT_RATE_LIMIT_RPM;
+	process.env.ANGELAGENT_TENANT_RATE_LIMIT_RPM = "5";
+	try {
+		let saw429 = false;
+		for (let i = 0; i < 8; i++) {
+			const r = await authed("/api/tenant?tenant=iso-noisy");
+			if (r.status === 429) {
+				assert.match((await r.json()).error, /per-tenant rate limit/);
+				saw429 = true;
+				break;
+			}
+		}
+		assert.equal(saw429, true, "noisy tenant must hit its per-tenant budget");
+		// a different tenant has its own budget and is unaffected
+		const other = await authed("/api/tenant?tenant=iso-quiet");
+		assert.notEqual(other.status, 429);
+	} finally {
+		if (prev === undefined) delete process.env.ANGELAGENT_TENANT_RATE_LIMIT_RPM;
+		else process.env.ANGELAGENT_TENANT_RATE_LIMIT_RPM = prev;
+	}
+});
+
+// ---- GAP-4: sandbox lifecycle scoping (fixed 2026-12-03) --------------------
+test("GAP-4 (fixed): sandbox lifecycle is scoped to its owner (deny-because-scoped)", async () => {
+	const created = await authed("/api/sandbox/sessions", {
+		method: "POST",
+		body: { userId: "alice" },
+	});
+	const createdData = await created.json().catch(() => ({}));
+	assert.ok([200, 201].includes(created.status), `create sandbox (got ${created.status}: ${JSON.stringify(createdData).slice(0, 80)})`);
+	const sid = createdData.id;
+	// a raw session id is not authority: another user (or anonymous) is denied
+	const cross = await authed(`/api/sandbox/sessions/${sid}/exec`, {
+		method: "POST",
+		body: { cmd: "echo", args: ["hi"] },
+	});
+	assert.equal(cross.status, 403);
+	assert.match((await cross.json()).error, /deny-because-scoped/);
+	const anon = await authed(`/api/sandbox/sessions/${sid}/pause`, {
+		method: "POST",
+		body: {},
+	});
+	assert.equal(anon.status, 403);
+	// the owner's own lifecycle call passes the scope gate
+	const own = await authed(`/api/sandbox/sessions/${sid}/exec`, {
+		method: "POST",
+		headers: { "x-user-id": "alice" },
+		body: { cmd: "echo", args: ["hi"] },
+	});
+	assert.equal(own.status, 200);
+	// cleanup as the owner
+	await authed(`/api/sandbox/sessions/${sid}/destroy`, {
+		method: "POST",
+		headers: { "x-user-id": "alice" },
+		body: {},
+	});
 });

@@ -9,7 +9,13 @@ import { Store } from "./store.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { WorkspaceConfig, visibleForScope } from "./workspace.js";
 import { DEFAULT_FLOW_RULES } from "./tenant.js";
-import { authStatus, requireGatewayAuth, rateLimited } from "./auth.js";
+import {
+	authStatus,
+	requireGatewayAuth,
+	rateLimited,
+	tenantPinFor,
+	tenantRateLimited,
+} from "./auth.js";
 import { MessagingService, generateIdentity } from "./messaging.js";
 import { PushService } from "./push.js";
 import { validateHierarchy, provisionHierarchy } from "./provision.js";
@@ -106,10 +112,49 @@ const body = async (req) => {
 		throw e;
 	}
 };
-const tenantOf = (req) =>
-	store.getTenant(
-		new URL(req.url, "http://x").searchParams.get("tenant") || "demo",
-	);
+// GAP-1/GAP-2 (docs/TENANT-BOUNDARY-MATRIX.md): tenant attribution is
+// EXPLICIT and, for tenant tokens, PINNED to the credential. There is no
+// silent demo fallback - an unparameterized call fails closed (400) instead
+// of reading/writing demo data. A tenant token (tenantPinFor) both
+// authenticates and pins: ?tenant= may be absent or equal to the pin, never
+// different (deny-because-scoped).
+const tenantOf = (req) => {
+	const id = new URL(req.url, "http://x").searchParams.get("tenant");
+	const pin = req.tenantPin || null;
+	if (pin) {
+		if (id && id !== pin)
+			throw Object.assign(
+				new Error(`deny-because-scoped: token is scoped to tenant "${pin}"`),
+				{ status: 403 },
+			);
+		return store.getTenant(pin);
+	}
+	if (!id)
+		throw Object.assign(new Error("tenant must be explicit (?tenant=)"), {
+			status: 400,
+		});
+	return store.getTenant(id); // present-but-unknown -> null -> handlers 404
+};
+// Same contract for body-based creates: body.tenantId > ?tenant= > pin.
+const tenantFromBody = (req, b) => {
+	const pin = req.tenantPin || null;
+	const id =
+		b?.tenantId || new URL(req.url, "http://x").searchParams.get("tenant");
+	if (pin) {
+		if (id && id !== pin)
+			throw Object.assign(
+				new Error(`deny-because-scoped: token is scoped to tenant "${pin}"`),
+				{ status: 403 },
+			);
+		return store.getTenant(pin);
+	}
+	if (!id)
+		throw Object.assign(
+			new Error("tenant must be explicit (body.tenantId or ?tenant=)"),
+			{ status: 400 },
+		);
+	return store.getTenant(id);
+};
 
 const server = createServer(async (req, res) => {
 	const url = new URL(req.url, "http://x");
@@ -147,8 +192,27 @@ const server = createServer(async (req, res) => {
 		if (p === "/api/auth/status") return json(res, 200, authStatus());
 		if (p.startsWith("/api/") && rateLimited(req))
 			return json(res, 429, { error: "rate limit exceeded" });
-		if (p.startsWith("/api/") && !(await requireGatewayAuth(req)))
-			return json(res, 401, { error: "gateway authentication required" });
+		if (p.startsWith("/api/")) {
+			// GAP-1: a tenant token authenticates AND pins the caller to its
+			// tenant (see tenantOf for the enforcement of the pin). An explicit
+			// x-tenant-for declaration pins the same way - a declared scope must
+			// agree with ?tenant= (a valid credential never substitutes for
+			// authorization).
+			const tokenPin = tenantPinFor(req, store.listTenants());
+			const claimed = String(req.headers["x-tenant-for"] || "") || null;
+			if (tokenPin && claimed && claimed !== tokenPin)
+				return json(res, 403, {
+					error: `deny-because-scoped: token is scoped to tenant "${tokenPin}"`,
+				});
+			req.tenantPin = tokenPin || claimed;
+			if (!tokenPin && !(await requireGatewayAuth(req)))
+				return json(res, 401, { error: "gateway authentication required" });
+			// GAP-3: per-tenant budget (noisy-neighbor control).
+			if (tenantRateLimited(req))
+				return json(res, 429, {
+					error: "per-tenant rate limit exceeded",
+				});
+		}
 		if (p === "/api/flow-rules" && req.method === "GET") {
 			const t = tenantOf(req);
 			if (!t) return json(res, 404, { error: "tenant not found" });
@@ -806,6 +870,24 @@ const server = createServer(async (req, res) => {
 		);
 		if (sbMatch && req.method === "POST") {
 			const b = await body(req);
+			// GAP-4 (docs/TENANT-BOUNDARY-MATRIX.md): a raw sandbox session id is
+			// not authority to act on it. Lifecycle calls must present the owning
+			// user (x-user-id / ?user= / body.userId); a foreign or missing user
+			// is a scoped denial, never a quiet success (the matrix's
+			// "catastrophic case" is cross-user VM access).
+			const sbSess = sandbox.sessions?.get?.(sbMatch[1]);
+			if (!sbSess)
+				return json(res, 404, { error: "sandbox session not found" });
+			const sbUser = String(
+				req.headers["x-user-id"] ||
+					url.searchParams.get("user") ||
+					b.userId ||
+					"",
+			);
+			if (!sbUser || sbUser !== sbSess.userId)
+				return json(res, 403, {
+					error: `deny-because-scoped: sandbox session is not scoped to caller "${sbUser || "anonymous"}"`,
+				});
 			try {
 				if (sbMatch[2] === "exec")
 					return json(
@@ -836,7 +918,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/sessions" && req.method === "POST") {
 			const b = await body(req);
-			const t = store.getTenant(b.tenantId || "demo");
+			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			return json(
 				res,

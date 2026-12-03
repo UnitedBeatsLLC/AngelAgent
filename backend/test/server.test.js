@@ -22,7 +22,14 @@ before(async () => {
 after(() => server.close());
 
 const call = async (path, opts = {}) => {
-	const r = await fetch(base + path, {
+	// GAP-2 contract: tenant attribution is explicit (no silent demo
+	// fallback server-side), so the harness names its tenant on every call.
+	// Tests with their own tenants include ?tenant= already and pass through.
+	const p =
+		path.includes("tenant=") || !path.startsWith("/api/")
+			? path
+			: path + (path.includes("?") ? "&" : "?") + "tenant=demo";
+	const r = await fetch(base + p, {
 		headers: { "content-type": "application/json" },
 		...opts,
 	});
