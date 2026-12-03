@@ -27,19 +27,42 @@ import {
 } from "./envelope.js";
 
 const API = "http://127.0.0.1:4173"; // local backend only - never a remote host
-const POLL_MS = 4000;
 const OUTBOX_CAP = 200; // spec §5: bounded queue, loud when full
 
 // ---- identity ------------------------------------------------------------
-// DECIDE (spec §1.1): Chrome's CryptoKey non-extractability vs portability.
-// v0.1 generates the pair with extractable=false where the platform allows
-// and stores the CryptoKey itself in extension storage (structured-cloneable,
-// and non-extractable keys stay non-extractable after cloning). The PUBLIC
-// key is exported for registration; the private half has no export path at
-// all in this build - which is the strongest answer to the open DECIDE.
+// Key storage DECIDE (spec §1.1) - RESOLVED by the live demo: chrome.storage
+// is JSON-based and silently turns CryptoKey objects into dead plain objects
+// ("parameter 2 is not of type 'CryptoKey'"), so keys live in IndexedDB (real
+// structured clone: non-extractable CryptoKeys survive worker suspension and
+// still cannot be exported). chrome.storage keeps only metadata.
+const KEY_DB = "a2a-connector";
+function keyStore(mode) {
+	return new Promise((resolve, reject) => {
+		const open = indexedDB.open(KEY_DB, 1);
+		open.onupgradeneeded = () =>
+			open.result.createObjectStore("identity", { keyPath: "id" });
+		open.onerror = () => reject(open.error);
+		open.onsuccess = () => {
+			const tx = open.result.transaction("identity", mode);
+			const store = tx.objectStore("identity");
+			const req = mode === "readonly" ? store.get("device") : null;
+			resolve({ store, req });
+		};
+	});
+}
+
 async function loadOrCreateIdentity() {
-	const stored = await chrome.storage.local.get(["identity"]);
-	if (stored.identity?.key) return stored.identity;
+	const meta = (await chrome.storage.local.get(["identity"])).identity;
+	if (meta?.agentId) {
+		const { req } = await keyStore("readonly");
+		const row = await new Promise((res) => {
+			req.onsuccess = () => res(req.result);
+			req.onerror = () => res(null);
+		});
+		// Trust the row ONLY if it is a real CryptoKey (a JSON round-trip would
+		// have degraded it - regenerate rather than sign with a dead object).
+		if (row?.key?.privateKey instanceof CryptoKey) return { ...meta, key: row.key };
+	}
 	const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, [
 		"sign",
 		"verify",
@@ -51,11 +74,15 @@ async function loadOrCreateIdentity() {
 		btoa(String.fromCharCode(...new Uint8Array(spki))).replace(/(.{64})/g, "$1\n") +
 		"\n-----END PUBLIC KEY-----";
 	const identity = {
-		key: pair, // structured-clone keeps the non-extractable private half
+		key: pair, // stays in IndexedDB - never JSON-serialized
 		publicKeyPem: pem,
 		agentId: `ext-${Math.random().toString(36).slice(2, 8)}`,
 	};
-	await chrome.storage.local.set({ identity });
+	const { store } = await keyStore("readwrite");
+	store.put({ id: "device", key: pair }); // structured clone keeps CryptoKey
+	await chrome.storage.local.set({
+		identity: { agentId: identity.agentId, publicKeyPem: pem },
+	});
 	return identity;
 }
 
@@ -198,7 +225,6 @@ async function pullFromBus() {
 
 	for (const full of candidates) {
 		if (seen.has(full.id)) continue; // never inject twice
-		seen.add(full.id);
 		// Local re-verification with the sender's REGISTERED key before any
 		// DOM write - defense in depth (spec §4.4: injection is the blast
 		// radius; the message record carries no key material, the registry
@@ -206,11 +232,19 @@ async function pullFromBus() {
 		const senderKey = await resolveSenderKey(full.sender, connector.token);
 		const ok = senderKey && (await verifyEnvelope(full, verifyBytes, senderKey));
 		if (!ok) {
+			seen.add(full.id); // permanently rejected - never retry
 			await notify("Signature re-verification failed - not injecting.");
 			continue;
 		}
 		const parsed = parseBody(full.body);
-		if (parsed.kind === KIND.SURFACE_PROMPT) await injectIntoSurface(parsed);
+		if (parsed.kind === KIND.SURFACE_PROMPT) {
+			const done = await injectIntoSurface(parsed);
+			if (done) seen.add(full.id);
+			// inject failure = retryable (a stale tab may gain a live script on
+			// reload) - leave it unseen so the next tick tries again
+		} else {
+			seen.add(full.id);
+		}
 	}
 	await chrome.storage.local.set({ seenIds: [...seen].slice(-500) });
 }
@@ -244,13 +278,36 @@ async function injectIntoSurface(parsed) {
 	const tabs = await chrome.tabs.query({ url: "https://muse.ai/*" });
 	if (!tabs.length) {
 		await notify("Reply arrived but no muse.ai tab is open - kept in the thread.");
-		return;
+		return false;
 	}
-	const res = await chrome.tabs.sendMessage(tabs[0].id, {
-		type: "inject-reply",
-		text: parsed.text,
-	});
-	if (!res?.verified) await notify("Inject verification failed (adapter).");
+	// Pick the FIRST tab with a LIVE content script (tabs opened before an
+	// extension reload carry orphaned scripts that never answer - learned in
+	// the live demo). Ping each until one responds, then inject there.
+	for (const tab of tabs) {
+		let alive = false;
+		try {
+			alive =
+				(await chrome.tabs.sendMessage(tab.id, { type: "ping" }))?.ok === true;
+		} catch {
+			/* orphaned or non-matching - try the next */
+		}
+		if (!alive) continue;
+		const res = await chrome.tabs.sendMessage(tab.id, {
+			type: "inject-reply",
+			text: parsed.text,
+		});
+		if (res?.verified) return true;
+		// composer-not-found means WRONG TAB (a thread-less muse page also
+		// matches the URL pattern) - keep looking; anything else is a real
+		// adapter failure worth reporting.
+		if (res?.reason === "composer-not-found") continue;
+		await notify(`Inject verification failed (adapter): ${res?.reason || "unknown"}`);
+		return false;
+	}
+	await notify(
+		"No muse tab with a live connector - reload a muse tab; reply kept.",
+	);
+	return false;
 }
 
 // harvest -> signed observation -> bus
@@ -280,25 +337,53 @@ async function notify(text) {
 }
 
 // ---- polling loop (v0.1 transport; WS lands v0.2) ------------------------
-setInterval(() => {
-	pullFromBus().catch(() => {});
+// MV3 gotcha (learned live): service workers SUSPEND - setInterval dies with
+// the worker after ~30s idle and the whole receive path goes quiet. Alarms
+// are the platform's wake mechanism (min period 30s); we re-claim the loop
+// every tick and keep the work small.
+async function tick() {
+	await pullFromBus().catch(() => {});
 	// retry the outbox opportunistically
-	chrome.storage.local.get(["outbox"]).then(({ outbox = [] }) => {
-		if (!outbox.length) return;
-		const env = outbox[0];
-		fetch(`${API}/api/messages`, {
+	const { outbox = [] } = await chrome.storage.local.get(["outbox"]);
+	if (!outbox.length) return;
+	const env = outbox[0];
+	try {
+		const r = await fetch(`${API}/api/messages`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify(env),
-		})
-			.then((r) => {
-				if (!r.ok) return;
-				outbox.shift();
-				return chrome.storage.local.set({ outbox });
-			})
-			.catch(() => {});
-	});
-}, POLL_MS);
+		});
+		if (r.ok) {
+			outbox.shift();
+			await chrome.storage.local.set({ outbox });
+		}
+	} catch {
+		/* stays queued */
+	}
+}
+chrome.alarms.onAlarm.addListener(() => tick());
+chrome.alarms.create("a2a-poll", { periodInMinutes: 0.5 }); // 30s floor
+// run once at startup too (install/browser-start wakes the worker)
+tick();
+
+// ---- automation/status hook ------------------------------------------------
+// A tiny global mirroring the popup's actions, used by the live-demo driver
+// and future health checks (extension popups cannot be navigated to from
+// automation, so the worker exposes the same two verbs). No secrets here:
+// pair() consumes a one-time code; status() returns metadata only.
+globalThis.__a2a = {
+	pair: (code) => pair(code),
+	status: async () => {
+		const s = await chrome.storage.local.get(["connector", "lastNotice", "outbox"]);
+		return {
+			paired: Boolean(s.connector),
+			agentId: s.connector?.agentId,
+			tenantId: s.connector?.tenantId,
+			outbox: (s.outbox || []).length,
+			lastNotice: s.lastNotice || null,
+		};
+	},
+};
 
 // popup actions
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {

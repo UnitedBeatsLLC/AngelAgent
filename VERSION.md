@@ -1,5 +1,7 @@
 # Version
 
+**0.42.1** — 2026-12-03. CONNECTOR v0.1 LIVE-DEMO FIXES: the browser demo found four bugs the tests structurally could not (CryptoKey JSON-kill -> IndexedDB keystore; Node-only Buffer in the shared core -> universal base64 + shadow-guard; MV3 worker suspension -> chrome.alarms; injection targeting -> ping-select + composer-tab hop + retryable-seen). Leg 1 proven live end-to-end (signed envelope from the muse DOM with real signatures); leg 2's final DOM write awaits the one-click "allow site access" user gesture automation cannot perform (spec §11 + new DECIDE). Suite: 93.
+
 **0.42.0** — 2026-12-03. UNIVERSAL CONNECTOR v0.1: the no-CDP browser bridge exists - extension (MV3, key-custody worker, verified muse adapter, pairing popup), backend pairing surface (one-time loopback codes, tenant-pinned per-install tokens), and the signed round-trip proven headlessly + live on the host (92/92). Fixed a SqliteStore schema-hydration drift that 500'd new tables in prod while tests stayed green.
 
 **0.41.2** — 2026-12-03. FAULT-INJECTION SUITE SHIPPED (F1-F5): pause-mid-tool-call, stream-death, restart durability, PII boundary, noisy-neighbor isolation - all green (90/90) and running live inside the daily tenant-zero soak (criterion (e) is tested evidence now). Day 1: 8/8 SOAK-OK. Connector specs consolidated cross-lane into A2A_EXTENSION_SPEC.md.

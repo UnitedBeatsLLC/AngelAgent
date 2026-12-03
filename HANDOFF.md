@@ -298,3 +298,13 @@ LIVE-SMOKE FINDING (the interesting one): SqliteStore hydration hand-copied the 
 Also: /api/connector/claim is deliberately auth-exempt (one-time code + loopback IS its auth); extension pull calls must send x-agent-id (the scope check).
 
 NEXT: load the unpacked extension in a real browser + drive one muse.ai workflow end-to-end (the phase-1 proof "signed round-trip replaces CDP for one workflow" is headless-proven; the live-in-browser run is the demo), then pgvector fail-soft (last backlog item), then the 7-day soak (due 2026-12-10). The council DECIDE list (A2A_EXTENSION_SPEC §7) still awaits Gemini/ChatGPT.
+
+## 2026-12-03 - v0.42.1 connector v0.1 live browser demo + 4 live-found fixes (this lane)
+
+Ran the extension LIVE in real browsers (Edge shared + a dedicated Chrome) against the host through a loopback tunnel (ssh -L 4173 - the intended local-backend link). LOADING GOTCHA: --load-extension is dead since Chromium 137; the modern path is the CDP Extensions.loadUnpacked command (enabled by --enable-unsafe-extension-debugging). 
+
+EVIDENCE CHAIN (docs/A2A_EXTENSION_SPEC.md §11): (1) loads in real browsers ✅ (2) pairing live ✅ one-time code -> loopback claim -> tenant-pinned token, replay refused (3) LEG 1 LIVE ✅ turn from the muse DOM via the real content-script path -> worker signed -> coordinator received verifiable envelopes (sigs 0XsyNP6L…/KJ9kdLj3…) (4) LEG 2: worker pulled + verified the reply (loud paths all proven: replay 409, composer-not-found, no-live-connector) but the FINAL DOM write is blocked in automated browsers: after repeated extension reloads Chrome stops injecting content scripts until the user grants site access (user-gesture-only). Normal users: one click. NEW DECIDE in the spec (site-access ritual vs native-messaging host vs userScripts).
+
+FOUR BUGS THE TESTS STRUCTURALLY COULD NOT CATCH (all fixed, 93/93): chrome.storage JSON-kills CryptoKeys (IndexedDB keystore now - resolves the key-custody DECIDE); Buffer is Node-only in the shared core (universal base64 + a Buffer-shadowing regression test - the "portable core" was NOT portable and every Node-side test stayed green); MV3 workers suspend so setInterval polling dies (chrome.alarms now); injection must ping-select a tab with a LIVE content script and hop composer-less muse pages (orphans from pre-reload never answer). LESSON: any "shared browser+node module" needs a shadow-guard test; any extension polling needs alarms; any tab-targeting needs liveness probing.
+
+OPERATIONAL: the shared Edge CDP is heavily churned by sibling lanes mid-demo (tabs drift between commands) - the demo driver used atomic per-step scripts (C:\tmp\ext-driver.cjs, world-probe.cjs patterns). A lane tab-claim rule keeps being needed.

@@ -132,6 +132,17 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.42.1] — 2026-12-03
+
+### Fixed (found by the v0.1 live browser demo — all green in tests, red in the browser)
+- **CryptoKey survival**: `chrome.storage` JSON-serializes and kills CryptoKeys ("parameter 2 is not of type 'CryptoKey'") — the identity now lives in IndexedDB (real structured clone, non-extractable, survives MV3 worker suspension). This resolves spec §1.1 DECIDE: IndexedDB + non-extractable CryptoKey.
+- **Shared core portability**: `Buffer` is Node-only — `envelope.js` now uses universal base64 (btoa-first) + a regression guard that shadows `Buffer` and round-trips anyway (93/93 suite).
+- **MV3 worker suspension**: `setInterval` polling died with the worker → `chrome.alarms` wake loop (30s floor) + startup tick.
+- **Injection targeting**: the worker pings tabs for a LIVE content script (orphans from before extension reloads never answer), hops past composer-less muse pages (`composer-not-found` = wrong tab), and keeps failed injections UNSEEN so the next tick retries.
+
+### Demo record
+- docs/A2A_EXTENSION_SPEC.md §11: the full live-demo evidence chain (loads in real browsers via `Extensions.loadUnpacked`, pairing live, leg 1 signed envelope observed with real signatures, leg 2 signature-verification proven via loud failure paths) + the site-access finding (new council DECIDE).
+
 ## [0.42.0] — 2026-12-03
 
 ### Added — Universal connector v0.1 (A2A_EXTENSION_SPEC §6 phase 1)

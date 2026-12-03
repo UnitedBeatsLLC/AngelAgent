@@ -200,3 +200,31 @@ connectors/            (new top-level, this repo)
   token↔tenant binding; the worker applies the same pin semantics).
 - Evolution of this document: `UNIVERSAL_CONNECTOR_SPEC.md` (2026-12-03
   cross-lane consolidation source — see that file's header).
+
+## 11. v0.1 live demo record (2026-12-03)
+
+Ran the phase-1 proof ("the signed round-trip replaces CDP for one workflow")
+in real browsers on the shared workstation against the deployed host (via a
+loopback tunnel - the intended local-backend link):
+
+| # | Gate | Result |
+|---|---|---|
+| 1 | Extension loads in real browsers (Edge 158 + Chrome) | ✅ via the modern path: `Extensions.loadUnpacked` CDP command (`--load-extension` is dead since Chromium 137; `--enable-unsafe-extension-debugging` enables the CDP domain) |
+| 2 | Pairing flow live | ✅ operator code (10-min, one-time) → loopback claim → tenant-pinned token (`unitedbeats`); replay refused |
+| 3 | **Leg 1 (surface → bus)** | ✅ turn dispatched through the real content-script path on muse.ai → worker signed → coordinator received a verifiable envelope (observed signatures `0XsyNP6L…`, `KJ9kdLj3…`) |
+| 4 | **Leg 2 (bus → surface)** | ⏳ worker pulled + signature-verified the reply (loud paths proven: replay 409, composer-not-found, no-live-connector) but the final DOM write is blocked in the AUTOMATED browser: after repeated extension reloads, Chrome stops injecting content scripts until the user grants site access (a user-gesture action that automation cannot perform). In a normal user session this is the one-time "allow site access" click. |
+| 5 | Key custody | ✅ non-extractable CryptoKey in IndexedDB survives worker suspension; no export path |
+| 6 | Loud failures | ✅ every failure surfaced with machine-readable reasons (the notices ARE the evidence) |
+
+**Live-demo findings fixed in v0.42.1** (all were green in tests, red in the
+browser): `chrome.storage` JSON-kills CryptoKeys (→ IndexedDB keystore);
+`Buffer` is Node-only in the shared core (→ universal base64 + a
+Buffer-shadowing regression guard); MV3 workers suspend (`setInterval` dies →
+`chrome.alarms`); tab selection must ping for a live content script and hop
+past composer-less muse pages.
+
+**New DECIDE for the council:** content-script site access requires a user
+gesture on modern Chromium (unpacked/CDP-loaded extensions inject nothing
+until granted). Options: (a) document the one-click pairing ritual to
+include "allow site access", (b) native-messaging host as the guaranteed
+transport for headless setups, (c) `chrome.userScripts` API variant.

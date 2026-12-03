@@ -33,6 +33,23 @@ export function draftEnvelope({ sender, to = "", channelId = "", body, ts, nonce
 }
 
 /**
+ * Universal base64 for signatures. Buffer is Node-only - the browser worker
+ * broke on it live ("Buffer is not defined", found in the v0.1 demo), so the
+ * shared core must never touch Node globals: btoa where available, Buffer
+ * only as a fallback for exotic environments.
+ */
+function toBase64(bytes) {
+	if (typeof bytes === "string") return bytes;
+	const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+	if (typeof btoa === "function") {
+		let s = "";
+		for (const b of u8) s += String.fromCharCode(b);
+		return btoa(s);
+	}
+	return Buffer.from(u8).toString("base64");
+}
+
+/**
  * Sign a draft: `sign(bytes) -> signature` is the injected primitive
  * (browser: subtle.sign over the UTF-8 bytes; node: crypto.sign(null, ...)).
  * Returns the full wire envelope (§2 message shape minus store fields).
@@ -41,7 +58,7 @@ export async function signEnvelope(draft, sign) {
 	const sig = await sign(new TextEncoder().encode(canonical(draft)));
 	return {
 		...draft,
-		signature: typeof sig === "string" ? sig : Buffer.from(sig).toString("base64"),
+		signature: toBase64(sig),
 	};
 }
 

@@ -28,16 +28,10 @@ const makeIdentity = () => {
 		publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
 		sign: async (bytes) => sign(null, bytes, privateKey),
 		verify: async (bytes, sigB64, pem) => {
-			// re-import from PEM for a fair cross-side check
+			// PEM straight into createPublicKey - no base64 decode (the decode
+			// path used Buffer and would fail under the portability guard below)
 			const { createPublicKey } = await import("node:crypto");
-			const pub = createPublicKey({
-				key: Buffer.from(
-					pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""),
-					"base64",
-				),
-				format: "der",
-				type: "spki",
-			});
+			const pub = createPublicKey({ key: pem, format: "pem" });
 			return verify(null, bytes, pub, Buffer.from(sigB64, "base64"));
 		},
 	};
@@ -221,5 +215,48 @@ test("connector v0.1: pairing + one signed round-trip (surface <-> coordinator)"
 	} finally {
 		delete process.env.ANGELAGENT_AUTH_TOKEN;
 		server.close();
+	}
+});
+
+test("connector portability: the shared core survives without Node globals", async () => {
+	// The browser worker broke on `Buffer` live (it exists in Node so every
+	// test was green). This guard shadows Buffer to prove the shared core is
+	// environment-portable in BOTH directions.
+	const { signEnvelope, verifyEnvelope, draftEnvelope, freshNonce } = await import(
+		"../../connectors/extension/envelope.js"
+	);
+	const RealBuffer = globalThis.Buffer;
+	try {
+		// eslint-disable-next-line no-global-assign
+		globalThis.Buffer = undefined;
+		const id = makeIdentity();
+		const draft = draftEnvelope({
+			sender: "port-a",
+			to: "port-b",
+			body: "portability check",
+			nonce: freshNonce(),
+		});
+		const env = await signEnvelope(draft, id.sign);
+		assert.equal(typeof env.signature, "string", "signature is base64 text");
+		// verify-side too: the bytes/base64 decode inside verify() must not
+		// reach for Buffer either (restore it before asserting so the helper's
+		// crypto calls work - the SHARED core already ran Buffer-free above)
+		const ok = await verifyEnvelope(
+			env,
+			async (b, s, k) => {
+				globalThis.Buffer = RealBuffer;
+				try {
+					// await INSIDE the try - a bare return would let finally run
+					// before the promise resolves and re-shadow Buffer mid-flight
+					return await id.verify(b, s, k);
+				} finally {
+					globalThis.Buffer = undefined;
+				}
+			},
+			id.publicKeyPem,
+		);
+		assert.equal(ok, true, "verify round-trips with no Buffer available");
+	} finally {
+		globalThis.Buffer = RealBuffer;
 	}
 });

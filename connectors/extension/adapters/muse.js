@@ -86,6 +86,12 @@ async function injectReply(text) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+	if (msg?.type === "ping") {
+		// liveness probe from the worker (it prefers tabs whose content script
+		// answers - orphaned scripts from before an extension reload never do)
+		respond({ ok: true });
+		return;
+	}
 	if (msg?.type === "inject-reply") {
 		injectReply(msg.text).then(respond);
 		return true; // async
