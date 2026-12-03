@@ -132,6 +132,11 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.37.0] — 2026-12-03
+
+### Added
+- **Weekly off-host backup** (`deploy/backup-hetzner.sh`): read-only pull of new host archives (tar.gz/tgz/sql at depth 2 under /tmp /root /srv/www /var/backups) to pink (`J:ackups\hetzner-`), deduped by MANIFEST.tsv (size pre-filter + content hash), hash-verified pulls (`.part` -> rename on success), basename-collision guard, full BACKUP-LOG.txt. Registered as Windows scheduled task `Hetzner-WeeklyBackup` (Sundays 04:00). First run captured 37 files; idempotence verified (skipped=74, pulled=0).
+
 ## [0.36.0] — 2026-12-02
 
 ### Added

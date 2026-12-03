@@ -298,7 +298,13 @@ test("confused-deputy: raw kernel pointer (foreign bus id) is not inbox authorit
 		(
 			await call("/api/agents/register", {
 				method: "POST",
-				body: JSON.stringify({ id, platform: "web", role: "worker", transportId, generateKey: true }),
+				body: JSON.stringify({
+					id,
+					platform: "web",
+					role: "worker",
+					transportId,
+					generateKey: true,
+				}),
 			})
 		).body.agent;
 	await mk("deputy-a", "bus-a");
@@ -310,14 +316,20 @@ test("confused-deputy: raw kernel pointer (foreign bus id) is not inbox authorit
 		body: JSON.stringify({ transportId: "bus-b" }),
 	});
 	assert.equal(attack.status, 403);
-	assert.match(attack.body.error, /^deny-because-scoped: transport "bus-b" is not scoped to caller "deputy-a"/);
+	assert.match(
+		attack.body.error,
+		/^deny-because-scoped: transport "bus-b" is not scoped to caller "deputy-a"/,
+	);
 	// 2. anonymous caller -> scoped denial (no free reads)
 	const anon = await call("/api/messages/inbox/pull", {
 		method: "POST",
 		body: JSON.stringify({ transportId: "bus-b" }),
 	});
 	assert.equal(anon.status, 403);
-	assert.match(anon.body.error, /deny-because-scoped: caller "anonymous" is not a registered agent/);
+	assert.match(
+		anon.body.error,
+		/deny-because-scoped: caller "anonymous" is not a registered agent/,
+	);
 	// 3. missing pointer -> 400 contract error
 	const missing = await call("/api/messages/inbox/pull", {
 		method: "POST",

@@ -440,11 +440,16 @@ export class MessagingService {
 				// transport-trust rejections (forge/replay/window) get theirs here
 				// so every cross-implementation rejection is queryable.
 				if (!err.audited)
-					this.store.audit?.("messaging", env?.sender || "bus", "message.rejected", {
-						reason: String(err?.message || err),
-						code: err.status || 400,
-						via: "hypernexus-bus",
-					});
+					this.store.audit?.(
+						"messaging",
+						env?.sender || "bus",
+						"message.rejected",
+						{
+							reason: String(err?.message || err),
+							code: err.status || 400,
+							via: "hypernexus-bus",
+						},
+					);
 				return {
 					status: "rejected",
 					code: err.status || 400,

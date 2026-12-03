@@ -2216,15 +2216,32 @@ test("interop: bus inbound verification (hint dropped, forge/replay rejected, va
 	const svc = new MessagingService(store);
 	const a = generateIdentity(),
 		b = generateIdentity();
-	svc.registerAgent({ id: "bus-a", role: "worker", platform: "web", publicKeyPem: a.publicKeyPem });
-	svc.registerAgent({ id: "bus-b", role: "worker", platform: "web", publicKeyPem: b.publicKeyPem });
+	svc.registerAgent({
+		id: "bus-a",
+		role: "worker",
+		platform: "web",
+		publicKeyPem: a.publicKeyPem,
+	});
+	svc.registerAgent({
+		id: "bus-b",
+		role: "worker",
+		platform: "web",
+		publicKeyPem: b.publicKeyPem,
+	});
 	// unparseable bus text (e.g. the old human notification) is a dropped hint
 	const hint = svc.receiveFromBus("[angelagent secure msg x] hello");
 	assert.equal(hint[0].status, "rejected");
 	assert.equal(hint[0].code, 400);
 	assert.match(hint[0].reason, /hint dropped/);
 	// a valid signed envelope traveling over the unauthenticated bus is accepted
-	const env = { sender: "bus-a", to: "bus-b", channelId: "", ts: Date.now(), nonce: "bus-1", body: "interop #1" };
+	const env = {
+		sender: "bus-a",
+		to: "bus-b",
+		channelId: "",
+		ts: Date.now(),
+		nonce: "bus-1",
+		body: "interop #1",
+	};
 	const ok = svc.receiveFromBus(
 		JSON.stringify({ ...env, signature: signEnvelope(a.privateKeyPem, env) }),
 	);
@@ -2232,7 +2249,12 @@ test("interop: bus inbound verification (hint dropped, forge/replay rejected, va
 	assert.equal(ok[0].id.length > 10, true);
 	// tampered body over the bus: rejected 403 + audited as message.rejected
 	const bad = svc.receiveFromBus(
-		JSON.stringify({ ...env, nonce: "bus-2", body: "changed", signature: signEnvelope(a.privateKeyPem, env) }),
+		JSON.stringify({
+			...env,
+			nonce: "bus-2",
+			body: "changed",
+			signature: signEnvelope(a.privateKeyPem, env),
+		}),
 	);
 	assert.equal(bad[0].status, "rejected");
 	assert.equal(bad[0].code, 403);
@@ -2245,8 +2267,17 @@ test("interop: bus inbound verification (hint dropped, forge/replay rejected, va
 	// batch form works the same (bus may coalesce)
 	const batch = svc.receiveFromBus(
 		JSON.stringify([
-			{ ...env, nonce: "bus-3", signature: signEnvelope(a.privateKeyPem, { ...env, nonce: "bus-3" }) },
-			{ ...env, nonce: "bus-4", body: "x", signature: signEnvelope(a.privateKeyPem, env) },
+			{
+				...env,
+				nonce: "bus-3",
+				signature: signEnvelope(a.privateKeyPem, { ...env, nonce: "bus-3" }),
+			},
+			{
+				...env,
+				nonce: "bus-4",
+				body: "x",
+				signature: signEnvelope(a.privateKeyPem, env),
+			},
 		]),
 	);
 	assert.equal(batch[0].status, "accepted");
@@ -2267,20 +2298,52 @@ test("interop Gate 4: coordinator is a non-principal - cannot send as a descenda
 	const svc = new MessagingService(store);
 	const coord = generateIdentity(),
 		worker = generateIdentity();
-	svc.registerAgent({ id: "g4-coord", role: "coordinator", platform: "kernel", publicKeyPem: coord.publicKeyPem });
-	svc.registerAgent({ id: "g4-worker", role: "worker", platform: "web", coordinatorId: "g4-coord", publicKeyPem: worker.publicKeyPem });
+	svc.registerAgent({
+		id: "g4-coord",
+		role: "coordinator",
+		platform: "kernel",
+		publicKeyPem: coord.publicKeyPem,
+	});
+	svc.registerAgent({
+		id: "g4-worker",
+		role: "worker",
+		platform: "web",
+		coordinatorId: "g4-coord",
+		publicKeyPem: worker.publicKeyPem,
+	});
 	// The coordinator holds its OWN key and tries to author a message claiming
 	// to be from the descendant (the privileged forgery). The signature is over
 	// the claimed sender's canonical bytes, so it fails verification: the
 	// coordinator's observation position never becomes send authority.
-	const forged = { sender: "g4-worker", to: "g4-coord", channelId: "", ts: Date.now(), nonce: "g4-1", body: "approve myself" };
+	const forged = {
+		sender: "g4-worker",
+		to: "g4-coord",
+		channelId: "",
+		ts: Date.now(),
+		nonce: "g4-1",
+		body: "approve myself",
+	};
 	assert.throws(
-		() => svc.send({ ...forged, signature: signEnvelope(coord.privateKeyPem, forged) }),
+		() =>
+			svc.send({
+				...forged,
+				signature: signEnvelope(coord.privateKeyPem, forged),
+			}),
 		/signature/,
 	);
 	// the descendant's own signed message still flows (baseline)
-	const real = { sender: "g4-worker", to: "g4-coord", channelId: "", ts: Date.now(), nonce: "g4-2", body: "real request" };
-	const msg = svc.send({ ...real, signature: signEnvelope(worker.privateKeyPem, real) });
+	const real = {
+		sender: "g4-worker",
+		to: "g4-coord",
+		channelId: "",
+		ts: Date.now(),
+		nonce: "g4-2",
+		body: "real request",
+	};
+	const msg = svc.send({
+		...real,
+		signature: signEnvelope(worker.privateKeyPem, real),
+	});
 	assert.equal(msg.sender, "g4-worker");
 });
 
@@ -2292,7 +2355,13 @@ test("tenant-zero regression: approval decisions audit under the approval's own 
 	const { AgentRuntime } = await import("../src/agent.js");
 	const { Store } = await import("../src/store.js");
 	const store = new Store(null);
-	store.putTenant({ id: "tz-t", name: "T", brand: {}, roles: {}, provider: { kind: "mock" } });
+	store.putTenant({
+		id: "tz-t",
+		name: "T",
+		brand: {},
+		roles: {},
+		provider: { kind: "mock" },
+	});
 	const approval = store.createApproval({
 		tenantId: "tz-t",
 		sessionId: "tz-session",

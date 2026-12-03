@@ -34,17 +34,25 @@ const TOKEN =
 			return "";
 		}
 	})();
-const AUTH = { "content-type": "application/json", authorization: `Bearer ${TOKEN}` };
+const AUTH = {
+	"content-type": "application/json",
+	authorization: `Bearer ${TOKEN}`,
+};
 
 const api = async (path, opts = {}) => {
-	const r = await fetch(ANGEL + path, { ...opts, headers: { ...AUTH, ...(opts.headers || {}) } });
+	const r = await fetch(ANGEL + path, {
+		...opts,
+		headers: { ...AUTH, ...(opts.headers || {}) },
+	});
 	return { status: r.status, body: await r.json().catch(() => ({})) };
 };
 
 const checks = [];
 const accept = (name, pass, evidence) => {
 	checks.push({ name, pass: !!pass, evidence });
-	console.log(`${pass ? "PASS" : "FAIL"}  ${name}\n      evidence: ${typeof evidence === "string" ? evidence : JSON.stringify(evidence)}`);
+	console.log(
+		`${pass ? "PASS" : "FAIL"}  ${name}\n      evidence: ${typeof evidence === "string" ? evidence : JSON.stringify(evidence)}`,
+	);
 };
 
 // ---- 1. PROVISION: United Beats as tenant zero -----------------------------
@@ -79,7 +87,11 @@ const hierarchy = {
 		},
 	],
 	flowRules: [
-		{ topic: "public-events", visibility: "tenant-visible", shownToEmployees: true },
+		{
+			topic: "public-events",
+			visibility: "tenant-visible",
+			shownToEmployees: true,
+		},
 		{ topic: "finance", visibility: "owner-visible" },
 	],
 };
@@ -95,66 +107,117 @@ if (prov.status !== 201) {
 // real inference (the FreeLLM front door; ChatGPT + OpenRouter channels)
 const provider = await api("/api/tenant/provider?tenant=unitedbeats", {
 	method: "PUT",
-	body: JSON.stringify({ provider: { kind: "litellm", model: process.env.TENANT0_MODEL || "openrouter/fusion" } }),
+	body: JSON.stringify({
+		provider: {
+			kind: "litellm",
+			model: process.env.TENANT0_MODEL || "openrouter/fusion",
+		},
+	}),
 });
-accept("provision: tenant + roles + real provider", prov.status === 201 && provider.status < 400, {
-	tenant: prov.body.tenant?.id,
-	agents: (prov.body.agents || []).map((a) => a.id),
-	provider: `HTTP ${provider.status}`,
-});
+accept(
+	"provision: tenant + roles + real provider",
+	prov.status === 201 && provider.status < 400,
+	{
+		tenant: prov.body.tenant?.id,
+		agents: (prov.body.agents || []).map((a) => a.id),
+		provider: `HTTP ${provider.status}`,
+	},
+);
 
 // ---- 2. WORK ITEM: real task, approval gate, real tool execution -----------
 const sess = await api("/api/sessions", {
 	method: "POST",
-	body: JSON.stringify({ tenantId: "unitedbeats", userId: "robert", role: "ub-owner", title: `Tenant-zero acceptance work item ${stamp}` }),
+	body: JSON.stringify({
+		tenantId: "unitedbeats",
+		userId: "robert",
+		role: "ub-owner",
+		title: `Tenant-zero acceptance work item ${stamp}`,
+	}),
 });
 const sid = sess.body.id;
 const turn = await api(`/api/sessions/${sid}/chat/tools`, {
 	method: "POST",
 	body: JSON.stringify({
-		text: "Use the bash tool to run exactly: sh -c \"echo TENANT-ZERO-WORK-ITEM >> /tmp/ub-worklog.txt && tail -1 /tmp/ub-worklog.txt\". Then state the exact last line of the file.",
+		text: 'Use the bash tool to run exactly: sh -c "echo TENANT-ZERO-WORK-ITEM >> /tmp/ub-worklog.txt && tail -1 /tmp/ub-worklog.txt". Then state the exact last line of the file.',
 	}),
 });
-accept("work item: session under unitedbeats + tool loop entered", sess.status === 201 && sess.body.tenantId === "unitedbeats" && turn.status === 200, {
-	session: sid,
-	tenantId: sess.body.tenantId,
-	turnStatus: turn.body.status,
-});
+accept(
+	"work item: session under unitedbeats + tool loop entered",
+	sess.status === 201 &&
+		sess.body.tenantId === "unitedbeats" &&
+		turn.status === 200,
+	{
+		session: sid,
+		tenantId: sess.body.tenantId,
+		turnStatus: turn.body.status,
+	},
+);
 // approval chain: find the pending approval for THIS session and approve it
 // (the approvals API is tenant-scoped - ask for the tenant explicitly)
 const approvals = await api("/api/approvals?tenant=unitedbeats");
-const pending = (Array.isArray(approvals.body) ? approvals.body : approvals.body.approvals || [])
+const pending = (
+	Array.isArray(approvals.body)
+		? approvals.body
+		: approvals.body.approvals || []
+)
 	.filter((a) => a.status === "pending" && a.sessionId === sid)
 	.at(-1);
 let resumed = null;
 if (pending) {
-	const dec = await api(`/api/approvals/${pending.id}/decide?tenant=unitedbeats`, {
-		method: "POST",
-		body: JSON.stringify({ decision: "approved", by: "Robert Pelloni (tenant-zero proof)" }),
-	});
+	const dec = await api(
+		`/api/approvals/${pending.id}/decide?tenant=unitedbeats`,
+		{
+			method: "POST",
+			body: JSON.stringify({
+				decision: "approved",
+				by: "Robert Pelloni (tenant-zero proof)",
+			}),
+		},
+	);
 	resumed = dec.body.resumed || dec.body;
 }
-accept("work item: approval gate exercised (requested -> approved)", !!pending && !!resumed, {
-	approvalId: pending?.id || null,
-	resumeStatus: resumed?.status || null,
-	finalAnswerPreview: String(resumed?.message?.content || "").slice(0, 120),
-});
+accept(
+	"work item: approval gate exercised (requested -> approved)",
+	!!pending && !!resumed,
+	{
+		approvalId: pending?.id || null,
+		resumeStatus: resumed?.status || null,
+		finalAnswerPreview: String(resumed?.message?.content || "").slice(0, 120),
+	},
+);
 
 // ---- 3. MEMORY: durable tenant fact ---------------------------------------
 const mem = await api("/api/memory", {
 	method: "POST",
-	body: JSON.stringify({ tenantId: "unitedbeats", role: "*", key: `tenant-zero/proof/${stamp}`, value: "United Beats ran its first work item on the platform; acceptance evidence in the audit trail." }),
+	body: JSON.stringify({
+		tenantId: "unitedbeats",
+		role: "*",
+		key: `tenant-zero/proof/${stamp}`,
+		value:
+			"United Beats ran its first work item on the platform; acceptance evidence in the audit trail.",
+	}),
 });
 const memList = await api("/api/memory?tenant=unitedbeats");
-const memFound = JSON.stringify(memList.body).includes(`tenant-zero/proof/${stamp}`);
-accept("memory: tenant fact persisted + retrievable", mem.status < 400 && memFound, { store: mem.status, found: memFound });
+const memFound = JSON.stringify(memList.body).includes(
+	`tenant-zero/proof/${stamp}`,
+);
+accept(
+	"memory: tenant fact persisted + retrievable",
+	mem.status < 400 && memFound,
+	{ store: mem.status, found: memFound },
+);
 
 // ---- 4. BINARY ACCEPTANCE: reconstruct everything from the audit alone ----
 const audit = await api("/api/audit?tenant=unitedbeats");
-const rows = Array.isArray(audit.body) ? audit.body : audit.body.audit || audit.body.entries || audit.body.rows || [];
+const rows = Array.isArray(audit.body)
+	? audit.body
+	: audit.body.audit || audit.body.entries || audit.body.rows || [];
 // the chain must be joinable by the session id carried in every tool/audit row
-const ownRows = rows.filter((r) => JSON.stringify(r.detail || {}).includes(sid));
-const hasTenantWork = rows.some((r) => r.tenantId === "unitedbeats") && ownRows.length > 0;
+const ownRows = rows.filter((r) =>
+	JSON.stringify(r.detail || {}).includes(sid),
+);
+const hasTenantWork =
+	rows.some((r) => r.tenantId === "unitedbeats") && ownRows.length > 0;
 const chain = {
 	requested: ownRows.some((r) => r.action === "tool.approval_requested"),
 	approved: ownRows.some((r) => r.action === "approval.approved"),
@@ -178,9 +241,14 @@ accept(
 );
 
 const failed = checks.filter((c) => !c.pass);
-console.log(`\n${checks.length - failed.length}/${checks.length} acceptance criteria met`);
+console.log(
+	`\n${checks.length - failed.length}/${checks.length} acceptance criteria met`,
+);
 if (failed.length) {
-	console.log("TENANT-ZERO REJECTED — findings:", JSON.stringify(failed, null, 2));
+	console.log(
+		"TENANT-ZERO REJECTED — findings:",
+		JSON.stringify(failed, null, 2),
+	);
 	process.exit(2);
 }
 console.log("TENANT-ZERO ACCEPTED: United Beats is living on the platform.");

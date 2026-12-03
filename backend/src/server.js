@@ -645,7 +645,9 @@ const server = createServer(async (req, res) => {
 			const callerId = req.headers["x-agent-id"] || String(b.agent || "");
 			const busId = String(b.transportId || "").trim();
 			if (!busId)
-				return json(res, 400, { error: "transportId (kernel bus id) required" });
+				return json(res, 400, {
+					error: "transportId (kernel bus id) required",
+				});
 			// Confused-deputy boundary: a raw kernel pointer (someone else's bus
 			// id) is NOT authority to read that inbox. The pull is scoped to the
 			// caller's own registered transport - denial is explicit and names the
