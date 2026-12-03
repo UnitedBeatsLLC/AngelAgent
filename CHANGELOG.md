@@ -132,6 +132,16 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.41.0] — 2026-12-03
+
+### Added
+- **Tenant-zero 7-day SOAK is live (day 1: 8/8 SOAK-OK)**: `deploy/tenant-zero-soak.mjs` — the recurring real work item (a daily Music Fest coordination OBJECTIVE that the platform's own scheduler executes in its own session) + the consensus's daily acceptance criteria: (a) traceability, (b) every effectful tool execution approval-backed, (c) isolation spot-checks (the closed GAPs stay closed), (d) durability + backup health, (e) honest fault-injection status. Ledger: `soak-ledger.jsonl` (host) + mirrored to `J:\backups\hetzner-`. Scheduled: Windows task `TenantZero-Soak` daily 09:00 (`deploy/soak-daily.sh`).
+- Objective creation is **upsert-by-title** (idempotent recurring work items — a re-post repairs a dead objective in place) and recurring schedules are **due on creation**, then reschedule +everyMinutes after each run (a daily item that waits 24h before its first run is a dead letter — found on soak day 1).
+
+### Fixed (soak day-1 findings)
+- Schedule-shape typo class: `createTask` now accepts a `nextRunAt` override so first-run semantics are explicit.
+- Soak verdicts window to soak-era audit rows (pre-fix decision rows bled to demo's audit before v0.36.0 — known stragglers must not poison daily verdicts; documented in HANDOFF).
+
 ## [0.40.0] — 2026-12-03
 
 ### Added (Master Multi-Agent Architecture directive)

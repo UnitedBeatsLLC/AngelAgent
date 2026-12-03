@@ -272,3 +272,11 @@ DELIVERED: (1) docs/UNIVERSAL_CONNECTOR_SPEC.md - the no-CDP universal browser c
 PRIORITY GUARDRAIL (directive §4): workstation heavyweight = ffmpeg only, already BelowNormal ✓. Policy going forward: wrap builds/test-runs in below-normal spawn; sibling-lane node daemons LEFT at Normal deliberately (they include the harnesses/lanes themselves - throttling them would slow agent responsiveness, the exact thing the rule protects). Host services all light (<=1.6% CPU).
 
 OPEN FOR ROBERT: (a) the two sanitization renames (approve/decline); (b) demo-tenant auth path: open demo vs gated (echoes muse's "locked door" verdict); (c) Gate 1 admission policy + Fix 3 sampling (standing); (d) hermes-vs-SDK ruling once council reports.
+
+## 2026-12-03 - v0.41.0 tenant-zero 7-day SOAK live (day 1: 8/8) (this lane)
+
+The consensus depth item is now RUNNING: deploy/tenant-zero-soak.mjs creates/repairs the "Music Fest daily coordination" objective (real recurring work item - the platform's own 60s scheduler executes it in its own session every 24h) and runs the daily acceptance criteria: (a) traceability, (b) every effectful tool execution approval-backed, (c) isolation spot-checks (GAP-1/2 denials), (d) durability + backup health, (e) fault-injection status (honest: pending until that suite). Ledger: /var/www/angelagent/deploy/soak-ledger.jsonl + mirrored to J:\backups\hetzner-\soak-ledger.jsonl. Automated: Windows task TenantZero-Soak daily 09:00 (deploy/soak-daily.sh).
+
+DAY-1 FINDINGS FIXED: (1) objectives created with a schedule-shape typo ({every:1440} instead of {everyMinutes:1440}) became dead letters (nextRunAt null) - and no delete route existed; fix = POST /api/objectives is now UPSERT-by-title (re-post repairs in place) + createTask accepts a nextRunAt override. (2) Recurring items were scheduled a full period out before their first run (dead letter again) - recurring schedules are now DUE ON CREATION, then reschedule +everyMinutes per run. (3) Soak verdicts window to soak-era rows: pre-v0.36.0 runs left approval decisions in DEMO's audit (the attribution bug era) - those stragglers would poison (b) forever without windowing.
+
+SOAK CLOCK: day 1 = 2026-12-03. Success = 7 consecutive SOAK-OK days with zero cross-tenant exposure / zero unauthorized effectful execution / zero data loss; a security failure resets the clock per the consensus.

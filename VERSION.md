@@ -1,5 +1,7 @@
 # Version
 
+**0.41.0** — 2026-12-03. TENANT-ZERO SOAK LIVE (day 1: 8/8 SOAK-OK): recurring Music Fest objective executed by the platform scheduler + daily acceptance ledger (traceability, approval-backed effectful executions, isolation spot-checks, durability, honest recovery status) with local mirror + daily Windows task TenantZero-Soak. Objective create is upsert-by-title and recurring items are due on creation. Suite: 85.
+
 **0.40.0** — 2026-12-03. UNIVERSAL CONNECTOR SPEC + SANITIZATION AUDIT: docs/UNIVERSAL_CONNECTOR_SPEC.md defines the no-CDP browser-extension bridge (A2A envelopes end-to-end, SW key custody, thin site adapters, native→MCP→DOM transport hierarchy, 4 acceptance gates); SANITIZATION_LOG.md records the content-filter audit with two ask-first escalations; tray launcher found and running.
 
 **0.39.2** — 2026-12-03. MUSE CROSS-CHECK QA FIXES: its token-less browser exposed the gated experience my token-bearing sweep missed. Failures now raise visible banners (401 = actionable gated message), 11 lists got descriptive empty states (empty vs failed load distinguishable), sidebar footer no longer truncates. Security check passed: no secret cleartext exposure. Suite: 85.

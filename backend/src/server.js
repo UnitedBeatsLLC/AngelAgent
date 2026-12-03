@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store } from "./store.js";
+import { Store, nextRun } from "./store.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { WorkspaceConfig, visibleForScope } from "./workspace.js";
 import { DEFAULT_FLOW_RULES } from "./tenant.js";
@@ -1110,6 +1110,30 @@ const server = createServer(async (req, res) => {
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			if (!b.title || !b.prompt)
 				return json(res, 400, { error: "title and prompt required" });
+			const schedule = b.schedule || { everyMinutes: 60 };
+			// First run is due NOW for recurring schedules (then the worker
+			// reschedules +everyMinutes after each run). A recurring work item
+			// that waits a full period before its first run is a dead letter -
+			// found on soak day 1.
+			const firstDue = schedule.at ? schedule.at : new Date().toISOString();
+			// Upsert by title: recurring work items are declared, not accumulated.
+			// Re-posting the same objective updates its schedule/prompt and
+			// recomputes nextRunAt instead of leaving a dead duplicate behind
+			// (found by the tenant-zero soak - a schedule-shape typo would
+			// otherwise create an objective that never fires).
+			const existing = store
+				.listTasks(t.id)
+				.find((x) => x.title === b.title && x.objectivePrompt);
+			if (existing)
+				return json(
+					res,
+					200,
+					store.updateTask(existing.id, {
+						objectivePrompt: b.prompt,
+						schedule,
+						nextRunAt: firstDue,
+					}),
+				);
 			return json(
 				res,
 				201,
@@ -1117,7 +1141,8 @@ const server = createServer(async (req, res) => {
 					tenantId: t.id,
 					title: b.title,
 					objectivePrompt: b.prompt,
-					schedule: b.schedule || { everyMinutes: 60 },
+					schedule,
+					nextRunAt: firstDue,
 				}),
 			);
 		}

@@ -75,11 +75,13 @@ export class Store {
   listMessages(sessionId) { return this.db.messages[sessionId] || []; }
 
   // ---- tasks + scheduled tasks / heartbeat ----
-  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user', objectivePrompt = null }) {
+  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user', objectivePrompt = null, nextRunAt = undefined }) {
     const t = {
       id: this.id(), tenantId, sessionId, title, schedule, objectivePrompt, lastResult: null,
       status: 'todo', createdBy, createdAt: this.now(), updatedAt: this.now(),
-      nextRunAt: schedule ? nextRun(schedule) : null, lastRunAt: null,
+      // callers may override the first due time (recurring work items are due
+      // on creation, then reschedule +everyMinutes after each run)
+      nextRunAt: nextRunAt !== undefined ? nextRunAt : (schedule ? nextRun(schedule) : null), lastRunAt: null,
     };
     this.db.tasks[t.id] = t; this.save(); return t;
   }
