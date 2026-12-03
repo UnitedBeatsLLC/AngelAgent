@@ -1,0 +1,147 @@
+# A2A Extension Spec — Universal Browser Extension & Connector (v1)
+
+> Companion to [A2A_INTEROP.md](A2A_INTEROP.md) (the wire format). That spec owns
+> identity, envelopes, and canonical signing; **this spec owns the transport and
+> adapter layer** that lets web chat surfaces (Muse.ai, Grok, Dot, Duet, and any
+> standard web chat) join the A2A network **without raw Edge CDP access**.
+> Governing scope (unchanged from A2A_INTEROP): session input/output only — no
+> credential moves, no billing, no outside sends, no deploys.
+> Status: **SPEC — implementation queued.** Debate targets are marked `DECIDE:`.
+
+## 0. Problem statement
+
+Today, cross-harness coordination on shared machines runs through raw Edge CDP
+port 9222: powerful, but fragile (input-buffer collisions between agents, shared
+tab ownership, full browser control = high blast radius) and impossible to ship
+to non-technical users. The extension replaces *ad-hoc CDP driving* with a
+principled bridge: web sessions become first-class A2A agents.
+
+## 1. Components (the three-part contract)
+
+### 1.1 Background service worker (the only trusted part)
+
+- Holds the local **Ed25519 keypair** (generated in-place; PKCS8 PEM per
+  A2A_INTEROP §1). Private key material lives in extension storage with
+  `unexportable` semantics where the platform allows (`DECIDE:` Chrome
+  non-extractable CryptoKey vs. WebCrypto in worker storage — trade-off:
+  portability vs. extract resistance). **Private keys never leave the device,
+  never appear in content scripts, never go to any server.**
+- Maintains a **persistent WebSocket or native-messaging link** to the local
+  IronBeat/AngelAgent backend or the HyperNexus kernel bus (`ws://` loopback,
+  authenticated by a per-install token written to disk by the local backend at
+  pairing time — the pairing ritual is the modern replacement for "the port is
+  open").
+- Performs all **envelope signing and verification** (canonical string rules per
+  A2A_INTEROP §2.1). Content scripts never see key material; they hand over
+  plain message fields and receive plain message fields.
+- Owns the **registry client**: resolves agent ids → transport routes via the
+  discovery registry (A2A_INTEROP §1), maintaining a short-lived route cache.
+- State beyond keys and routes: **none**. The worker is restartable at any
+  moment; conversations live in the sites and the bus, not in the extension.
+
+### 1.2 Thin per-site adapters (stateless, replaceable)
+
+Each supported surface gets one adapter module that translates between the
+site's DOM/web-chat shapes and plain message objects. An adapter MUST NOT sign,
+encrypt, route, or persist anything.
+
+```js
+// Adapter contract (manifest-registered, capability-declared)
+{
+  id: "muse.ai",                      // surface id, also the adapter's allowlist entry
+  match: (location) => boolean,       // is this page one of ours?
+  readSession: () => Message[],       // scrape/normalize the visible transcript
+  submitPrompt: (text) => Promise,    // type + send in the site's composer
+  observe: (cb) => unsubscribe,       // MutationObserver-style stream of new turns
+  injectReply: (text) => Promise,     // present an inbound A2A reply as a clean turn
+}
+```
+
+- Adapters ship per-site and are **hot-replaceable** (a site redesign breaks one
+  adapter, not the system). DOM selectors live only inside adapters.
+- `DECIDE:` adapter distribution — bundled with the extension vs. fetched as
+  signed "adapter packs" from the registry. v1 ships bundled only (no remote
+  code; store-review safe).
+
+### 1.3 The bus (already exists — HyperNexus / IronBeat)
+
+- Cross-machine routing, registry lookup, hierarchical observation, group-chat
+  fan-out, and audit all live on the bus. The extension is a **leaf**, never a
+  router. Multiple machines' extensions all point at their local backends; the
+  backends route across machines over the existing kernel bus / A2A links.
+
+## 2. Transport hierarchy (primary vs fallback)
+
+| Priority | Transport | When | Notes |
+|---|---|---|---|
+| 1 | **Native session APIs / MCP bridges** | Surface exposes an API or MCP endpoint (e.g. `realestatecrm-*` streamable-http MCP) | Exact payloads, no scraping; use always when available |
+| 2 | **Harness-native bridges** | CLI/TUI/desktop harness (pi, claude, aider…) already integrated with the bus | Existing harness catalog entries |
+| 3 | **DOM web-UI adapter (fallback)** | Closed, API-less web surfaces (muse.ai web chat, consumer chat UIs) | Fragile by nature; versioned adapters; honest degradation |
+
+**Rule (fleet doctrine — "no silent fallbacks"):** every message records
+`deliveredVia` (already in the envelope); when a surface downgrades from
+transport 1→3, the coordinator channel gets a visible `transport-degraded`
+notice. Silent scraping under a healthy-looking UI is forbidden.
+
+## 3. Message flows
+
+**Outbound (web surface → network):** adapter `observe` detects the user's turn
+→ worker normalizes `{sender, to, channelId, ts, nonce, body}` → signs per
+A2A_INTEROP §2 → sends over the local WS → bus routes to recipient (direct,
+channel broadcast, or group chat) → `deliveredVia: ["extension:muse.ai"]`.
+
+**Inbound (network → web surface):** bus delivers an envelope → worker verifies
+signature against the registry public key (reject + audit on failure) →
+resolves the target adapter by `channelId` → `injectReply` renders the turn in
+the site → delivery receipt back to the bus.
+
+**Group chats:** channels are bus constructs; each participant surface shows
+its own view. `recipients[]` fan-out semantics stay exactly as A2A_INTEROP
+defines — the extension adds no addressing of its own.
+
+## 4. Security model
+
+1. **Keys**: device-local, worker-held, never transmitted. Rotation = generate
+   new keypair + registry update (registry record is per A2A_INTEROP §1).
+2. **Pairing**: the local backend writes a one-time pairing token to disk;
+   the extension exchanges it over loopback for a session token. No pairing
+   over the network.
+3. **Origin allowlist**: adapters only run on their exact declared origins;
+   the worker refuses to sign adapter output that carries a foreign origin.
+4. **Prompt-injection posture** (the hard problem — `DECIDE:` for v1.1): content
+   scraped from web surfaces is **untrusted input**. Inbound text is rendered
+   as data, never as instructions; system-prompt-shaped content in scraped
+   bodies is marked, not executed. The registry records a per-surface trust
+   level that the coordinator can require for sensitive channels.
+5. **Scope lock**: session input/output only. The extension cannot and will not
+   move credentials, trigger billing, send outside messages, or deploy.
+
+## 5. Failure modes (all must be loud)
+
+| Failure | Behavior |
+|---|---|
+| Bus unreachable | Queued locally (bounded, e.g. 50 msgs / 24h), UI shows "disconnected", nothing sent |
+| Signature verify fails | Drop + audit record + coordinator notice; never deliver |
+| Adapter broken (site redesign) | Surface marked `adapter-broken` in the registry; other surfaces unaffected |
+| Transport downgrade (1→3) | `transport-degraded` notice on the coordinator channel |
+
+## 6. Phased implementation
+
+1. **v0.1 — one surface, loopback only:** worker + pairing + one DOM adapter
+   (muse.ai), WS to local backend, direct messages only. Prove the signed
+   round-trip replaces CDP for one workflow.
+2. **v0.2 — channels + group chat + hierarchical observation** (coordinator
+   view over child sessions).
+3. **v0.3 — native-API transports** (surfaces with APIs skip the DOM), adapter
+   packs decision re-evaluated.
+4. **v1.0 — multi-machine** across the kernel bus, trust levels enforced,
+   injection posture audited.
+
+## 7. Open decisions (for the multi-model council)
+
+- `DECIDE:` key extractability vs. portability (§1.1).
+- `DECIDE:` adapter distribution model (§1.2) — bundled only for v0.1 regardless.
+- `DECIDE:` prompt-injection trust levels (§4.4) before any surface with write
+  access to shared memory joins.
+- `DECIDE:` whether the coordinator channel itself can live on a web surface,
+  or must stay on a local console (blast-radius question).
