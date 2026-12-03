@@ -262,3 +262,13 @@ Robert had muse run an independent browser QA of unitedbeats.net alongside my CD
 OPEN PRODUCT QUESTION for Robert (raised by muse's verdict, echoed in-thread): should the demo tenant have its own auth path (open demo), or stay gated with the now-honest banner? His call.
 
 OPERATIONAL: the shared Edge CDP 9222 is heavily contended by sibling lanes right now (tabs get stolen mid-command). Worked around with single-eval atomic chains + tab re-verify per call. A lane-tab-claim rule would help.
+
+## 2026-12-03 - v0.40.x master multi-agent directive executed (this lane)
+
+Identity convention now in force for external/inter-agent messages: `[Claude in pi in C:/Users/hyper/workspace/AngelAgent on laptop]`.
+
+DELIVERED: (1) docs/UNIVERSAL_CONNECTOR_SPEC.md - the no-CDP universal browser connector (SW key custody, thin per-site adapters, native->MCP->DOM transport hierarchy, pairing + tenant scoping, 4 acceptance gates) per the master directive §3 design contract; implementation queued after the tenant-zero soak starts. (2) SANITIZATION_LOG.md - content-filter audit: repo clean; TWO ask-first escalations for Robert (hyperporn/ project dir rename, takashito_linode_mcp_server.go inside the HyperNexus submodule x5 copies - Go package refs make renaming risky). (3) Tray located + RUNNING: HyperNexus/go/tormentnexus-tray.exe (PID 94808). (4) Council brief posted to the muse sidechat (8f3e8782) soliciting Gemini/ChatGPT attack on the connector spec (SW key custody, DOM-injection trust) + the hermes-vs-SDK runtime-layer question. (5) Repo sync protocol run: main in sync, no stray branches, nested submodules (deepseek-harness, grok-build) checked out. (6) ROADMAP.md/TODO.md refreshed - all ship-gates marked closed.
+
+PRIORITY GUARDRAIL (directive §4): workstation heavyweight = ffmpeg only, already BelowNormal ✓. Policy going forward: wrap builds/test-runs in below-normal spawn; sibling-lane node daemons LEFT at Normal deliberately (they include the harnesses/lanes themselves - throttling them would slow agent responsiveness, the exact thing the rule protects). Host services all light (<=1.6% CPU).
+
+OPEN FOR ROBERT: (a) the two sanitization renames (approve/decline); (b) demo-tenant auth path: open demo vs gated (echoes muse's "locked door" verdict); (c) Gate 1 admission policy + Fix 3 sampling (standing); (d) hermes-vs-SDK ruling once council reports.

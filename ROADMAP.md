@@ -2,7 +2,14 @@
 
 Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`.
 
-## Now (v0.3.x) — Spec-locked backend
+## Now (v0.40.x) — Production + ship-gates closed
+
+- [x] Deployed to Hetzner (unitedbeats.net): pm2 + SSE Nginx, FreeLLM front door (ChatGPT + OpenRouter channels), provider-agnostic tool loop (v0.34-0.35)
+- [x] Ship-gates CLOSED: interop acceptance (10/10), tenant-zero acceptance (7/7), tenant-isolation GAP list (85/85 suite) (v0.35-0.39)
+- [x] muse-style web client (v0.39) + cross-check QA fixes: error banners, 11 empty states, gated-workspace messaging (v0.39.2)
+- [x] Universal connector spec (docs/UNIVERSAL_CONNECTOR_SPEC.md) + sanitization audit (v0.40.0)
+
+## Legacy Now (v0.3.x) — Spec-locked backend
 
 - [x] Scope locked: this repo = backend agentic stack; web/PWA/apps/aicrm are API clients (docs/SPEC.md)
 - [x] Stack locked: TormentNexus kernel + Node tenant API; full VM per user; LiteLLM/Bifrost + Postgres/pgvector
