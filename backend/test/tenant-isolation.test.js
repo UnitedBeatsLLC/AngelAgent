@@ -203,12 +203,10 @@ test.skip("GAP-2: requests without ?tenant= must NOT fall back to demo", async (
 	assert.equal(res.status, 400, "tenant must be explicit");
 });
 
-// GAP-5: /api/workspace/manifest dereferences tenantOf() without a null-guard,
-// so an unknown tenant id throws -> 500 (every sibling handler returns 404).
-// Fix: mirror the siblings' `if (!t) return json(res, 404, ...)` in both the GET
-// and PUT manifest handlers (server.js ~L350 and ~L365). Kept out of B2's green
-// list until then.
-test.skip("GAP-5: workspace manifest must 404 (not 500) on unknown tenants", async () => {
+// GAP-5 (FIXED 2026-12-02): /api/workspace/manifest used to dereference tenantOf()
+// without a null-guard, so an unknown tenant id threw -> 500. Both handlers now
+// return the siblings' clean 404. Kept as a regression test.
+test("GAP-5 (fixed): workspace manifest returns 404 (not 500) on unknown tenants", async () => {
 	for (const m of ["GET", "PUT"]) {
 		const res = await authed("/api/workspace/manifest?tenant=does-not-exist-xyz", {
 			method: m,

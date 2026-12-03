@@ -348,6 +348,10 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/workspace/manifest" && req.method === "GET") {
 			const t = tenantOf(req);
+			// Unknown tenants are a clean 404 here like every sibling handler —
+			// without this guard t.id throws and the request 500s (GAP-5, found by
+			// backend/test/tenant-isolation.test.js).
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			const m = workspace.readManifest(t.id);
 			const scope = url.searchParams.get("scope");
 			return json(
@@ -364,6 +368,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/workspace/manifest" && req.method === "PUT") {
 			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" }); // GAP-5 guard (see GET)
 			const b = await body(req);
 			try {
 				return json(res, 200, workspace.writeManifest(t.id, b));
