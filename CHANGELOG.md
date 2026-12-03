@@ -132,6 +132,14 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.39.2] — 2026-12-03
+
+### Fixed (muse cross-check QA findings — its sweep ran without a gateway token and exposed the gated experience)
+- **Failures are no longer silent**: every failed API call raises a visible global banner naming the failure; 401 shows an actionable "workspace is gated — paste the gateway token in Config" message; 429 gets its own hint. (Root cause of "Register device silently does nothing" and friends: uncaught api() rejections.)
+- **Empty states on 11 lists** (tasks, objectives, sandboxes, memories, approvals, channels, agents, audit, spaces, flow rules, inbox) so an empty tenant and a failed load are distinguishable.
+- Sidebar footer no longer truncates mid-sentence (shortened + wrap).
+- Security cross-check PASSED: the Gateway token view never exposes secrets in cleartext (confirmed by the independent sweep).
+
 ## [0.39.1] — 2026-12-03
 
 ### Fixed

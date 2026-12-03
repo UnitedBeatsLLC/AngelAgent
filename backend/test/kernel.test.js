@@ -2405,9 +2405,15 @@ test("provision preserves operator-set provider across re-provisions", async () 
 	};
 	provisionHierarchy(store, null, h);
 	// operator sets real inference
-	store.putTenant({ ...store.getTenant("prov-keep"), provider: { kind: "litellm", model: "openrouter/fusion" } });
+	store.putTenant({
+		...store.getTenant("prov-keep"),
+		provider: { kind: "litellm", model: "openrouter/fusion" },
+	});
 	// re-provisioning (the tenant-zero flow) must NOT reset it to mock
 	provisionHierarchy(store, null, h);
 	assert.equal(store.getTenant("prov-keep").provider.kind, "litellm");
-	assert.equal(store.getTenant("prov-keep").provider.model, "openrouter/fusion");
+	assert.equal(
+		store.getTenant("prov-keep").provider.model,
+		"openrouter/fusion",
+	);
 });

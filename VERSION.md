@@ -1,5 +1,7 @@
 # Version
 
+**0.39.2** — 2026-12-03. MUSE CROSS-CHECK QA FIXES: its token-less browser exposed the gated experience my token-bearing sweep missed. Failures now raise visible banners (401 = actionable gated message), 11 lists got descriptive empty states (empty vs failed load distinguishable), sidebar footer no longer truncates. Security check passed: no secret cleartext exposure. Suite: 85.
+
 **0.39.1** — 2026-12-03. QA FIX: re-provisioning preserves the tenant provider (no more mock reset between tenant-zero runs - the QA sweep caught the status line flipping). Suite: 85.
 
 **0.39.0** — 2026-12-03. MUSE-STYLE REDESIGN + ISOLATION GAP LIST CLOSED: the web client mirrors muse (sidebar with descriptive nav + conversation rows, message cards with avatars/timestamps/Copy-Reply, rounded composer with circular buttons, tip banner) with descriptively worded panels, subtitles and empty states throughout. Simultaneously closed every tenant-isolation GAP: token<->tenant binding with deny-because-scoped (GAP-1), fail-closed explicit tenants (GAP-2), per-tenant rate limit (GAP-4 scoping for sandbox lifecycle), and fixed the npm test script that silently skipped the adversarial pack (84/84, 0 skipped). Live-verified.

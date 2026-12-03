@@ -254,3 +254,11 @@ SAME STRETCH: closed the ENTIRE tenant-isolation GAP list (docs/TENANT-BOUNDARY-
 GOTCHA (tests): tenant-isolation.test.js's call()/authed() helpers return raw fetch Responses (not {status, body} like server.test.js) - parse .json() explicitly.
 
 NOTE: the tenant-zero runs re-provision unitedbeats each run (provider resets to mock until the script's PUT runs) - the chat status line may show "mock provider" between runs; harmless, or make tenant-zero idempotent-preserving later.
+
+## 2026-12-03 - v0.39.2 muse cross-check QA + fixes (this lane)
+
+Robert had muse run an independent browser QA of unitedbeats.net alongside my CDP sweep. Its report's core verdict: "a complete, well-formed shell over a locked door" - its browser had NO gateway token, so every call 401'd and the app answered with SILENCE (the class my token-bearing sweep structurally could not see). Also found: no empty-state text anywhere (empty tenant vs failed load indistinguishable), sidebar footer truncation, Register-device silent failure (uncaught api() rejection). FIXED + deployed: global error banner (401 = actionable "workspace is gated, paste the token in Config" message), data-empty on 11 lists, footer wrap. Security cross-check passed (Gateway token view never leaks secrets). Two of its findings were deploy-race artifacts (my v0.39.1 deploy landed mid-sweep). Muse's own limitation (documented): its cloud browser has NO console/DevTools surface - my CDP sweep (zero errors across all views x 2 tenants) remains the only console evidence.
+
+OPEN PRODUCT QUESTION for Robert (raised by muse's verdict, echoed in-thread): should the demo tenant have its own auth path (open demo), or stay gated with the now-honest banner? His call.
+
+OPERATIONAL: the shared Edge CDP 9222 is heavily contended by sibling lanes right now (tabs get stolen mid-command). Worked around with single-eval atomic chains + tab re-verify per call. A lane-tab-claim rule would help.

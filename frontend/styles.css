@@ -342,6 +342,8 @@ details#demoTools button {
 	font-size: 11px;
 	color: var(--faint);
 	padding: 4px 12px;
+	overflow-wrap: anywhere;
+	line-height: 1.4;
 }
 
 /* ---------- chat head (muse: "Chat with X" + status line) ---------- */
@@ -751,6 +753,29 @@ ul:empty::after {
 
 #approvals li {
 	background: #fff;
+}
+
+/* ---------- global banner (failures are never silent) ---------- */
+
+.banner {
+	margin: 0;
+	padding: 11px 15px;
+	border-radius: var(--radius-m);
+	font-size: 13px;
+	font-weight: 550;
+	flex: none;
+}
+
+.banner.error {
+	background: #fef2f2;
+	border: 1px solid #fecaca;
+	color: var(--danger);
+}
+
+.banner.warn {
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	color: var(--warn);
 }
 
 /* ---------- tip banner (muse-style, bottom of console) ---------- */

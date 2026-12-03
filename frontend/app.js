@@ -145,6 +145,20 @@ const TENANT =
 	localStorage.getItem("angelagent-tenant") ||
 	"demo";
 
+// ---- error surfacing (muse QA finding 2026-12-03: "silence is the app's only
+// error mode"). Every failed API call now leaves a VISIBLE trace - a global
+// banner that names the failure - even when a call site swallows the error.
+// A 401 gets its own actionable message (the workspace is gated).
+let bannerTimer = null;
+function showBanner(text, kind = "error") {
+	const b = $("#globalBanner");
+	if (!b) return;
+	b.textContent = text;
+	b.className = `banner ${kind}`;
+	clearTimeout(bannerTimer);
+	bannerTimer = setTimeout(() => b.classList.add("hidden"), 15000);
+}
+
 async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
 	const { headers: extraHeaders, ...rest } = opts;
@@ -160,8 +174,20 @@ async function api(path, opts = {}) {
 			},
 		},
 	);
-	if (!r.ok)
-		throw new Error((await r.json().catch(() => ({}))).error || r.status);
+	if (!r.ok) {
+		const msg = (await r.json().catch(() => ({}))).error || r.status;
+		if (r.status === 401)
+			showBanner(
+				"This workspace is gated: the API rejected the request (401). Paste the gateway token in Config → Gateway token to unlock it.",
+			);
+		else if (r.status === 429)
+			showBanner(
+				"Rate limit reached — the API asked us to slow down. Wait a moment and retry.",
+				"warn",
+			);
+		else showBanner(`Request failed (${r.status}): ${msg} — on ${path}`);
+		throw new Error(msg);
+	}
 	return r.json();
 }
 

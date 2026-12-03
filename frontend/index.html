@@ -140,6 +140,7 @@
     </aside>
 
     <main>
+      <div id="globalBanner" class="banner hidden" role="alert"></div>
       <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
       <section id="view-console" class="view">
         <div class="chat-head">
@@ -219,7 +220,7 @@
               >- effectful agent actions awaiting your decision</span
             >
           </h3>
-          <ul id="approvals"></ul>
+          <ul id="approvals" data-empty="Nothing waiting for your decision — effectful agent actions will pause here until you approve or deny them."></ul>
         </div>
         <details
           id="demoTools"
@@ -299,7 +300,7 @@
             </button>
             <span id="sandboxStatus" class="status"></span>
           </form>
-          <ul id="sandboxList"></ul>
+          <ul id="sandboxList" data-empty="No sandbox sessions yet — create one above to give a user their own isolated machine."></ul>
         </div>
         <div class="panel">
           <h2
@@ -341,7 +342,7 @@
           <ul
             id="tasks"
             title="Task list - Done/Reopen toggles the status; recurring tasks reschedule themselves after each run"
-          ></ul>
+           data-empty="No tasks yet — add one above. Tasks run once, or repeat on the schedule you set."></ul>
           <details
             open
             title="Objectives are self-directed goals: an objective worker runs the prompt in its own session on a schedule and records the result"
@@ -380,7 +381,7 @@
             <ul
               id="objectives"
               title="Objective list with status, last result, and next scheduled run"
-            ></ul>
+             data-empty="No objectives yet — these are self-directed goals the agent works on in its own session."></ul>
           </details>
         </div>
         <div class="panel">
@@ -416,7 +417,7 @@
           <ul
             id="spaceList"
             title="Published Spaces - click the name to open it in a new tab"
-          ></ul>
+           data-empty="No published Spaces yet — publish one above and it will be served at its own sandboxed URL."></ul>
         </div>
       </section>
 
@@ -470,7 +471,7 @@
               Add fact
             </button>
           </form>
-          <ul id="facts" title="Stored facts for this tenant and role"></ul>
+          <ul id="facts" title="Stored facts for this tenant and role" data-empty="No memories stored yet — add a fact above and the agent will remember it across conversations."></ul>
           <form id="memSearchForm" class="row">
             <input
               id="memQuery"
@@ -528,7 +529,7 @@
           <ul
             id="agentList"
             title="Click Heartbeat on an agent to refresh its liveness (entries go stale after 24h)"
-          ></ul>
+           data-empty="No agents registered yet — register one above so it can send and receive signed messages."></ul>
           <h3>Channels</h3>
           <div class="row">
             <button
@@ -555,7 +556,7 @@
           <ul
             id="channelList"
             title="Click a channel to load its history (observation rules are enforced server-side). Use Join to add this device to a channel"
-          ></ul>
+           data-empty="No channels yet — channels let a group of agents exchange signed messages."></ul>
           <form id="msgForm" class="row">
             <input
               id="msgChannel"
@@ -580,7 +581,7 @@
           <ul
             id="msgInbox"
             title="Inbox / channel history: signed messages from other agents"
-          ></ul>
+           data-empty="No messages in the inbox — secure messages addressed to your agents appear here."></ul>
         </div>
       </section>
 
@@ -638,7 +639,7 @@
           <ul
             id="auditList"
             title="Newest first - actor, action, and timestamp for each audited operation"
-          ></ul>
+           data-empty="No audit rows loaded — press “Load audit” above to read the paper trail."></ul>
         </div>
         <div class="panel">
           <h2
@@ -858,7 +859,7 @@
           <ul
             id="flowRules"
             title="Default rules per topic - private chats are employee-only, approvals owner-visible, usage totals owner-aggregate"
-          ></ul>
+           data-empty="No flow rules yet — add one above to declare who may see what."></ul>
           <details
             title="Editing flow rules is gated: changes are rejected unless employees were shown them first, and every change is audited"
           >
