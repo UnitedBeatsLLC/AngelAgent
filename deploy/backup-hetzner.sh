@@ -23,10 +23,10 @@ DIR="$DEST/hetzner-"
 LOG="$DIR/BACKUP-LOG.txt"
 MANIFEST="$DIR/MANIFEST.tsv"
 mkdir -p "$DIR"
-[ -f "$MANIFEST" ] || printf 'sha256\tsize\thost_path\tadded\n' > "$MANIFEST"
+[ -f "$MANIFEST" ] || printf 'sha256\tsize\thost_path\tadded\n' >"$MANIFEST"
 
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
-log() { echo "[$(ts)] $*" >> "$LOG"; }
+log() { echo "[$(ts)] $*" >>"$LOG"; }
 
 log "run start (host=$HOST dest=$DIR)"
 
@@ -42,7 +42,10 @@ if [ -z "$CANDIDATES" ]; then
 	exit 1
 fi
 
-NEW=0; PULLED=0; FAILED=0; SKIPPED=0
+NEW=0
+PULLED=0
+FAILED=0
+SKIPPED=0
 while IFS=$'\t' read -r size path; do
 	[ -n "$path" ] || continue
 	base=$(basename "$path")
@@ -55,7 +58,11 @@ while IFS=$'\t' read -r size path; do
 	# ssh -n: without it ssh inherits the loop's stdin and eats the
 	# remaining candidate lines (learned the hard way on the first run).
 	host_hash=$(ssh -n -o BatchMode=yes "$HOST" "sha256sum '$path' 2>/dev/null | cut -d' ' -f1")
-	[ -n "$host_hash" ] || { log "FAIL $path (host sha256 unavailable)"; FAILED=$((FAILED + 1)); continue; }
+	[ -n "$host_hash" ] || {
+		log "FAIL $path (host sha256 unavailable)"
+		FAILED=$((FAILED + 1))
+		continue
+	}
 	# dedupe by content too (same file moved between dirs on the host)
 	if grep -q "^$host_hash	" "$MANIFEST"; then
 		log "skip $path (content already stored under another name)"
@@ -71,11 +78,11 @@ while IFS=$'\t' read -r size path; do
 		out="$DIR/$flat"
 		log "name collision for $base - storing as $flat"
 	fi
-	if ssh -n -o BatchMode=yes "$HOST" "cat '$path'" > "$out.part" 2>/dev/null; then
+	if ssh -n -o BatchMode=yes "$HOST" "cat '$path'" >"$out.part" 2>/dev/null; then
 		local_hash=$(sha256sum "$out.part" | cut -d' ' -f1)
 		if [ "$local_hash" = "$host_hash" ]; then
 			mv "$out.part" "$out"
-			printf '%s\t%s\t%s\t%s\n' "$host_hash" "$size" "$path" "$(date +%F)" >> "$MANIFEST"
+			printf '%s\t%s\t%s\t%s\n' "$host_hash" "$size" "$path" "$(date +%F)" >>"$MANIFEST"
 			log "OK $base (verified $local_hash)"
 			PULLED=$((PULLED + 1))
 		else
@@ -86,7 +93,7 @@ while IFS=$'\t' read -r size path; do
 		log "FAIL $base (transfer error) - left as .part"
 		FAILED=$((FAILED + 1))
 	fi
-done <<< "$CANDIDATES"
+done <<<"$CANDIDATES"
 
 free=$(df -h "$DEST" | awk 'NR==2 {print $4}')
 log "run end: new=$NEW pulled=$PULLED skipped=$SKIPPED failed=$FAILED free_on_dest=$free"

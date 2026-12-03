@@ -855,6 +855,28 @@
         </div>
         <div class="panel">
           <h2
+            title="Which tenant this dashboard drives: brand, sessions, memory and prompts all resolve for this tenant id"
+          >
+            Tenant
+          </h2>
+          <div class="row">
+            <input
+              id="cfgTenant"
+              placeholder="tenant id (e.g. unitedbeats)"
+              size="30"
+              title="Tenant id to work under. ?tenant= URL links override this. White-label branding, sessions, approvals and memory all follow it."
+            />
+            <button
+              id="tenantSave"
+              type="button"
+              title="Switch this dashboard to the tenant and reload its brand"
+            >
+              Switch tenant
+            </button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2
             title="When the HyperNexus gateway enforces auth (shared token or SSO JWT), paste its token here so this dashboard can call the API"
           >
             Gateway token

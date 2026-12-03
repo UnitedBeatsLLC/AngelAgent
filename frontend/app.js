@@ -63,10 +63,20 @@ function confirmButton(
 	return btn;
 }
 
+// Tenant resolution: the app can drive ANY tenant's white-label surface.
+// Precedence: ?tenant= URL param (shareable tenant links) -> saved choice in
+// localStorage -> demo. Everything below flows through api(), which injects
+// the tenant into every call, so the whole UI reflects the tenant identity.
+const TENANT =
+	new URLSearchParams(location.search).get("tenant") ||
+	localStorage.getItem("angelagent-tenant") ||
+	"demo";
+
 async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
 	const { headers: extraHeaders, ...rest } = opts;
-	const r = await fetch(API + path, {
+	const sep = path.includes("?") ? "&" : "?";
+	const r = await fetch(API + path + sep + "tenant=" + encodeURIComponent(TENANT), {
 		...rest,
 		headers: {
 			"content-type": "application/json",
@@ -122,7 +132,7 @@ async function selectSession(id) {
 async function newChat(parentId = null) {
 	const s = await api("/api/sessions", {
 		method: "POST",
-		body: JSON.stringify({ parentId }),
+		body: JSON.stringify({ parentId, tenantId: TENANT }),
 	});
 	await selectSession(s.id);
 }
@@ -1322,6 +1332,7 @@ async function loadConfig() {
 	);
 	$("#flowEditor").value = JSON.stringify(flow.rules, null, 2);
 	$("#gwToken").value = localStorage.getItem("angelagent-gateway-token") || "";
+	$("#cfgTenant").value = TENANT;
 	const conns = await api("/api/connectors");
 	fill(
 		"#connectors",
@@ -1461,6 +1472,22 @@ $("#gwSave").onclick = () => {
 	if (v) localStorage.setItem("angelagent-gateway-token", v);
 	else localStorage.removeItem("angelagent-gateway-token");
 	alert(v ? "Gateway token saved for this browser." : "Gateway token cleared.");
+};
+$("#tenantSave").onclick = () => {
+	const v = $("#cfgTenant").value.trim() || "demo";
+	localStorage.setItem("angelagent-tenant", v);
+	// Reflect the choice in the URL too (?tenant= links stay shareable), then
+	// reload so branding, sessions, memory and prompts all re-resolve. This is
+	// a same-document history update + reload - no navigation target to
+	// redirect to at all (open-redirect surface: none by construction).
+	try {
+		const qs = new URLSearchParams(location.search);
+		qs.set("tenant", v);
+		history.replaceState(null, "", `${location.pathname}?${qs.toString()}`);
+	} catch {
+		/* keep the current URL; the reload below still applies the switch */
+	}
+	location.reload();
 };
 $("#wsSave").onclick = async () => {
 	if (!wsCurrentFile) return;

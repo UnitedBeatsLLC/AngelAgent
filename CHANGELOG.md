@@ -132,6 +132,15 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.38.0] — 2026-12-03
+
+### Added
+- **Branded PWA tenant view**: the dashboard now drives ANY tenant's white-label surface. Tenant resolution (`?tenant=` URL param -> saved choice -> demo) flows through the api() helper into every call; new sessions are created under the resolved tenant; a **Tenant switcher** in Config (with tooltips) persists the choice and updates the shareable URL. Live-verified on https://unitedbeats.net/?tenant=unitedbeats: brand + theme + workspace + scoped sessions/memory all correct.
+
+### Notes
+- Tenant workspace seeded for unitedbeats (IDENTITY.md, SOUL.md) — the prompt stack shows platform-core -> tenant-persona -> workspace layers live.
+- Switch handler uses history.replaceState + reload (no navigation target; open-redirect surface none by construction).
+
 ## [0.37.0] — 2026-12-03
 
 ### Added

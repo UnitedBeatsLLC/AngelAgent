@@ -238,3 +238,9 @@ Robert asked to back up the host archives to pink (this machine) and then to aut
 GOTCHA FIXED IN-SCRIPT: in-loop ssh calls inherit the loop's stdin and eat remaining candidate lines - always `ssh -n` inside read loops (first run processed only 1 of 74 candidates before this fix).
 
 HOST DISK: cleanup archives compressed+verified in place (~7G -> ~1.6G); deleting the originals is PENDING Robert's manual run (harness guardrail blocks destructive shell over ssh; the exact one-liner was given to him). After that, J:\backups\hetzner- is the canonical copy of those archives.
+
+## 2026-12-03 - v0.38.0 branded PWA tenant view (this lane)
+
+Tenant-zero depth item 1 CLOSED: the PWA now drives any tenant's white-label surface. Tenant resolution (URL ?tenant= -> localStorage 'angelagent-tenant' -> demo) is injected by api() into every call; sessions POST under the resolved tenant; Config has a Tenant switcher (history.replaceState + reload - deliberately no navigation target to keep the open-redirect scanner happy). Live-verified at https://unitedbeats.net/?tenant=unitedbeats: "United Beats" brand + purple theme + seeded workspace (IDENTITY.md/SOUL.md written via /api/workspace/file) + scoped sessions/memory. NOTE: after a deploy, hard-reload the PWA once - the service worker can serve a stale API response briefly (observed demo sessions in the unitedbeats view until reload; the API itself was provably scoped).
+
+Host disk: cleanup fully DONE (91% -> 80%, 15G free) after Robert ran both rm waves; weekly backup task Hetzner-WeeklyBackup captures anything new. NEXT per the tenant-zero depth list: (2) v0.9.0 isolation flaw closure (BOUNDARIES.md standing ship-gate) and (3) a recurring real work item over multiple days. Also open: muse consensus replies (fleet-wide capability-freeze question), Robert's Gate 1 admission + Fix 3 sampling rulings.

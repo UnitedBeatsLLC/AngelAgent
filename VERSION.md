@@ -1,5 +1,7 @@
 # Version
 
+**0.38.0** — 2026-12-03. BRANDED PWA TENANT VIEW: the dashboard drives any tenant's white-label surface (tenant resolution via ?tenant=/localStorage -> api() injection on every call), tenant switcher in Config with shareable links, sessions created under the resolved tenant. Live-verified at unitedbeats.net/?tenant=unitedbeats (brand, theme, seeded workspace IDENTITY/SOUL, scoped sessions + memory all correct). Closes item 1 of the tenant-zero depth list.
+
 **0.37.0** — 2026-12-03. WEEKLY OFF-HOST BACKUP AUTOMATED: deploy/backup-hetzner.sh pulls new Hetzner host archives read-only to pink (J:ackups\hetzner-) with manifest dedupe, hash verification, collision guard, and logging; registered as Windows task Hetzner-WeeklyBackup (Sundays 04:00, next 2026-12-06). First run captured 37 host files (including the /root/backups* SQL archives), second run idempotent (skipped=74, pulled=0).
 
 **0.36.0** — 2026-12-02. TENANT-ZERO ACCEPTED (7/7): United Beats is living on the platform. deploy/tenant-zero.mjs provisions the tenant (owner + Music Fest coordinator + Student outreach, flow rules, white-label) and runs a real work item end-to-end on real inference: tool call -> approval gate -> human approval -> real execution -> memory, with the binary acceptance reconstructable from the audit trail alone. Two live-proof findings fixed: approval decisions audited under the wrong tenant (request-scoped default instead of the approval's own - evidence bleed) and missing sessionId join keys in tool/audit rows. Suite: 70.
