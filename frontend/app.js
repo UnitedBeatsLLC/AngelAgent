@@ -47,7 +47,7 @@ const ago = (ts) => {
 	return `${Math.floor(s / 86400)}d ago`;
 };
 const assistantName = () =>
-	($('#brandName')?.textContent || "Assistant").trim() + " assistant";
+	($("#brandName")?.textContent || "Assistant").trim() + " assistant";
 function msgRow(role, content = "", ts = Date.now()) {
 	const contentNode = h("div", { class: `msg ${role} msg-card` }, content);
 	const row = h(
@@ -56,7 +56,7 @@ function msgRow(role, content = "", ts = Date.now()) {
 		h(
 			"div",
 			{ class: "msg-avatar", "aria-hidden": "true" },
-			role === "user" ? "Y" : (($('#logo')?.textContent || "A").trim()[0] || "A"),
+			role === "user" ? "Y" : ($("#logo")?.textContent || "A").trim()[0] || "A",
 		),
 		h(
 			"div",
@@ -64,7 +64,11 @@ function msgRow(role, content = "", ts = Date.now()) {
 			h(
 				"div",
 				{ class: "msg-meta" },
-				h("span", { class: "msg-name" }, role === "user" ? "You" : assistantName()),
+				h(
+					"span",
+					{ class: "msg-name" },
+					role === "user" ? "You" : assistantName(),
+				),
 				h("span", { class: "msg-time" }, ago(ts)),
 			),
 			contentNode,
@@ -85,7 +89,8 @@ function msgRow(role, content = "", ts = Date.now()) {
 					"button",
 					{
 						type: "button",
-						title: "Quote the start of this message into the composer so you can reply to it",
+						title:
+							"Quote the start of this message into the composer so you can reply to it",
 						onclick: () => {
 							const first = (contentNode.textContent || "").slice(0, 70);
 							$("#input").value = `Re: ${first}…\n`;
@@ -191,7 +196,11 @@ async function loadSessions() {
 					onclick: () => selectSession(s.id),
 					title: "Open this conversation",
 				},
-				h("span", { class: "session-avatar" }, (s.title || "C").trim()[0] || "C"),
+				h(
+					"span",
+					{ class: "session-avatar" },
+					(s.title || "C").trim()[0] || "C",
+				),
 				h(
 					"span",
 					{ class: "session-col" },
@@ -312,14 +321,18 @@ $("#councilBtn").onclick = async () => {
 	const box = $("#messages");
 	for (const a of out.answers) {
 		box.append(
-			msgRow("assistant", `[${a.model}] ${a.ok ? a.text : "error: " + a.error}`),
+			msgRow(
+				"assistant",
+				`[${a.model}] ${a.ok ? a.text : "error: " + a.error}`,
+			),
 		);
 	}
 	box.append(
-		msgRow(
-			"assistant",
-			[h("strong", {}, "Council synthesis"), h("br"), out.synthesis],
-		),
+		msgRow("assistant", [
+			h("strong", {}, "Council synthesis"),
+			h("br"),
+			out.synthesis,
+		]),
 	);
 	box.scrollTop = 1e9;
 	$("#councilOut").textContent =

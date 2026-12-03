@@ -611,7 +611,9 @@ test("memory search ranks hybrid keyword+vector matches", async () => {
 			value: "Chocolate cake recipe for the cafe menu",
 		});
 		const hits = await (
-			await fetch(`${b}/api/memory/search?tenant=demo&q=plumbing supplier pricing`)
+			await fetch(
+				`${b}/api/memory/search?tenant=demo&q=plumbing supplier pricing`,
+			)
 		).json();
 		assert.ok(hits.length >= 1);
 		assert.equal(hits[0].key, "supplier");
@@ -841,9 +843,7 @@ test("scheduler: recurring tasks reschedule, one-offs complete, objectives count
 			title: "once",
 			schedule: { at: "2000-01-01T00:00:00.000Z" },
 		});
-		const out = await (
-			await post("/api/scheduler/run?tenant=demo", {})
-		).json();
+		const out = await (await post("/api/scheduler/run?tenant=demo", {})).json();
 		assert.ok(
 			out.dueTaskIds.includes(rec.id) && out.dueTaskIds.includes(once.id),
 		);
@@ -1236,7 +1236,9 @@ test("aicrm surface: aggregates count work, audit carries actions (no chat conte
 		assert.equal(agg.tenantId, "demo");
 		assert.ok(agg.sessions >= 1);
 		assert.ok("pending" in agg.approvals && "calls" in agg.usage);
-		const audit = await (await fetch(b + "/api/audit?limit=50&tenant=demo")).json();
+		const audit = await (
+			await fetch(b + "/api/audit?limit=50&tenant=demo")
+		).json();
 		assert.ok(Array.isArray(audit));
 		assert.ok(
 			audit.every(
@@ -2390,4 +2392,22 @@ test("tenant-zero regression: approval decisions audit under the approval's own 
 	assert.equal(rows.length, 1);
 	assert.equal(rows[0].tenantId, "tz-t"); // evidence stays with the owning tenant
 	assert.equal(rows[0].detail.sessionId, "tz-session"); // join key present
+});
+
+test("provision preserves operator-set provider across re-provisions", async () => {
+	const { provisionHierarchy } = await import("../src/provision.js");
+	const { Store } = await import("../src/store.js");
+	const store = new Store(null);
+	const h = {
+		tenantId: "prov-keep",
+		businessName: "ProvKeep",
+		layers: [{ id: "owner", kind: "owner", name: "Owner", human: "O" }],
+	};
+	provisionHierarchy(store, null, h);
+	// operator sets real inference
+	store.putTenant({ ...store.getTenant("prov-keep"), provider: { kind: "litellm", model: "openrouter/fusion" } });
+	// re-provisioning (the tenant-zero flow) must NOT reset it to mock
+	provisionHierarchy(store, null, h);
+	assert.equal(store.getTenant("prov-keep").provider.kind, "litellm");
+	assert.equal(store.getTenant("prov-keep").provider.model, "openrouter/fusion");
 });

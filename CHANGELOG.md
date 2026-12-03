@@ -132,6 +132,11 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.39.1] — 2026-12-03
+
+### Fixed
+- Re-provisioning a tenant no longer resets its provider to mock (operator-set inference config survives `provisionHierarchy`) — found during the site QA sweep when the tenant-zero status line kept flipping to "mock provider". Regression test added (85/85 suite).
+
 ## [0.39.0] — 2026-12-03
 
 ### Changed

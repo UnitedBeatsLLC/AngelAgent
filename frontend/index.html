@@ -28,60 +28,64 @@
             ><span class="tagline">Your agent workspace</span></span
           >
         </div>
-      <nav aria-label="Workspace areas">
-        <button
-          data-view="console"
-          class="nav active"
-          title="Chat with your agent: sessions, agent tools (kernel MCP with approval gates), subagents, and the multi-model council"
-        >
-          <span class="nav-title">Console</span>
-          <span class="nav-sub"
-            >Talk to your agent — messages, streamed answers, tool
-            approvals</span
+        <nav aria-label="Workspace areas">
+          <button
+            data-view="console"
+            class="nav active"
+            title="Chat with your agent: sessions, agent tools (kernel MCP with approval gates), subagents, and the multi-model council"
           >
-        </button>
-        <button
-          data-view="automate"
-          class="nav"
-          title="Scheduled work and infrastructure: tasks, objectives, per-user sandbox VMs (create/exec/snapshot/rollback), and published Spaces"
-        >
-          <span class="nav-title">Automate</span>
-          <span class="nav-sub"
-            >Scheduled tasks, objectives, sandbox machines, published
-            pages</span
+            <span class="nav-title">Console</span>
+            <span class="nav-sub"
+              >Talk to your agent — messages, streamed answers, tool
+              approvals</span
+            >
+          </button>
+          <button
+            data-view="automate"
+            class="nav"
+            title="Scheduled work and infrastructure: tasks, objectives, per-user sandbox VMs (create/exec/snapshot/rollback), and published Spaces"
           >
-        </button>
-        <button
-          data-view="memory"
-          class="nav"
-          title="Shared L2 memory facts and secure agent-to-agent messaging (Ed25519-signed)"
-        >
-          <span class="nav-title">Memory &amp; Agents</span>
-          <span class="nav-sub"
-            >What the agent remembers, and who it can securely talk to</span
+            <span class="nav-title">Automate</span>
+            <span class="nav-sub"
+              >Scheduled tasks, objectives, sandbox machines, published
+              pages</span
+            >
+          </button>
+          <button
+            data-view="memory"
+            class="nav"
+            title="Shared L2 memory facts and secure agent-to-agent messaging (Ed25519-signed)"
           >
-        </button>
-        <button
-          data-view="admin"
-          class="nav"
-          title="Owner tooling: system status, aggregates, audit log, tenants, workspace config, flow rules, connectors, export/import, notifications"
-        >
-          <span class="nav-title">Admin</span>
-          <span class="nav-sub"
-            >Health, tenants, branding, rules, backups — the owner's
-            toolbox</span
+            <span class="nav-title">Memory &amp; Agents</span>
+            <span class="nav-sub"
+              >What the agent remembers, and who it can securely talk to</span
+            >
+          </button>
+          <button
+            data-view="admin"
+            class="nav"
+            title="Owner tooling: system status, aggregates, audit log, tenants, workspace config, flow rules, connectors, export/import, notifications"
           >
-        </button>
-        <button
-          data-view="console"
-          id="apprNav"
-          class="nav ghost"
-          title="Jump to the pending approvals panel in the Console (effectful agent tool calls wait there for your decision)"
-        >
-          <span class="nav-title">Approvals <span id="apprBadge"></span></span>
-          <span class="nav-sub">Paused actions waiting for your yes or no</span>
-        </button>
-      </nav>
+            <span class="nav-title">Admin</span>
+            <span class="nav-sub"
+              >Health, tenants, branding, rules, backups — the owner's
+              toolbox</span
+            >
+          </button>
+          <button
+            data-view="console"
+            id="apprNav"
+            class="nav ghost"
+            title="Jump to the pending approvals panel in the Console (effectful agent tool calls wait there for your decision)"
+          >
+            <span class="nav-title"
+              >Approvals <span id="apprBadge"></span
+            ></span>
+            <span class="nav-sub"
+              >Paused actions waiting for your yes or no</span
+            >
+          </button>
+        </nav>
       </header>
       <div class="sidebar-divider"></div>
       <div class="sidebar-label">Conversations</div>
@@ -95,47 +99,47 @@
         >
           + Side chat
         </button>
-        </div>
-        <ul
-          id="sessions"
-          data-empty="No conversations yet — press ‘Start new chat’ above and say hello. Your sessions are listed here with the agent's name and how long ago they were active."
-          title="Your chat sessions - click to open. Side chats are marked (side)"
-        ></ul>
-        <details
-          id="sessionTools"
-          title="Per-session internals: checkpointed tool turns, spawned subagents, and the raw JSONL transcript"
+      </div>
+      <ul
+        id="sessions"
+        data-empty="No conversations yet — press ‘Start new chat’ above and say hello. Your sessions are listed here with the agent's name and how long ago they were active."
+        title="Your chat sessions - click to open. Side chats are marked (side)"
+      ></ul>
+      <details
+        id="sessionTools"
+        title="Per-session internals: checkpointed tool turns, spawned subagents, and the raw JSONL transcript"
+      >
+        <summary>Session internals</summary>
+        <button
+          id="ckptBtn"
+          type="button"
+          title="Show checkpointed tool-loop turns for the open session (each checkpoint can pause for approval and resume)"
         >
-          <summary>Session internals</summary>
-          <button
-            id="ckptBtn"
-            type="button"
-            title="Show checkpointed tool-loop turns for the open session (each checkpoint can pause for approval and resume)"
-          >
-            Checkpoints
-          </button>
-          <button
-            id="subListBtn"
-            type="button"
-            title="List subagents spawned from this session"
-          >
-            Subagents
-          </button>
-          <a
-            id="transcriptLink"
-            href="#"
-            target="_blank"
-            title="Open this session's full JSONL transcript (every turn and tool call)"
-            >Transcript</a
-          >
-          <pre id="sessionInternals" class="out"></pre>
-        </details>
-        <div class="sidebar-foot">
-          Every conversation and action in this workspace is tenant-scoped and
-          recorded in the audit trail (Admin → Audit log).
-        </div>
-      </aside>
+          Checkpoints
+        </button>
+        <button
+          id="subListBtn"
+          type="button"
+          title="List subagents spawned from this session"
+        >
+          Subagents
+        </button>
+        <a
+          id="transcriptLink"
+          href="#"
+          target="_blank"
+          title="Open this session's full JSONL transcript (every turn and tool call)"
+          >Transcript</a
+        >
+        <pre id="sessionInternals" class="out"></pre>
+      </details>
+      <div class="sidebar-foot">
+        Every conversation and action in this workspace is tenant-scoped and
+        recorded in the audit trail (Admin → Audit log).
+      </div>
+    </aside>
 
-      <main>
+    <main>
       <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
       <section id="view-console" class="view">
         <div class="chat-head">
@@ -171,8 +175,8 @@
           </button>
         </form>
         <p class="composer-hint">
-          Answers stream in live. Turn on Agent tools below to let the agent
-          act on your behalf — every effectful step still asks first.
+          Answers stream in live. Turn on Agent tools below to let the agent act
+          on your behalf — every effectful step still asks first.
         </p>
         <div
           class="mode-row"
@@ -240,10 +244,9 @@
           <span
             ><strong>How this works:</strong> you describe what you want; the
             agent reasons over this tenant's workspace and memory, and — with
-            Agent tools on — calls tools to do real work. Every effectful
-            action (sends, writes, anything irreversible) pauses in the
-            Approvals panel until you decide. Nothing runs behind your
-            back.</span
+            Agent tools on — calls tools to do real work. Every effectful action
+            (sends, writes, anything irreversible) pauses in the Approvals panel
+            until you decide. Nothing runs behind your back.</span
           >
         </div>
       </section>
@@ -252,9 +255,9 @@
       <section id="view-automate" class="view hidden">
         <p class="view-intro">
           Everything that runs over time: scheduled work, self-directed goals,
-          the machines your agents work in, and the pages you publish. Set it
-          up once and it keeps running — or trigger any of it right now from
-          the buttons below.
+          the machines your agents work in, and the pages you publish. Set it up
+          once and it keeps running — or trigger any of it right now from the
+          buttons below.
         </p>
         <div class="panel" id="sandboxPanel">
           <h2
@@ -306,8 +309,8 @@
           </h2>
           <p class="sub">
             Work that runs once or repeats on a schedule. Recurring tasks
-            reschedule themselves after every run; press “Run heartbeat now”
-            to run everything that is due instead of waiting for the timer.
+            reschedule themselves after every run; press “Run heartbeat now” to
+            run everything that is due instead of waiting for the timer.
           </p>
           <form id="taskForm" class="row">
             <input
@@ -432,8 +435,8 @@
           </h2>
           <p class="sub">
             Facts the agent remembers across conversations, scoped to this
-            tenant and role. Store them here, then search them by meaning —
-            the engine combines keyword and vector ranking.
+            tenant and role. Store them here, then search them by meaning — the
+            engine combines keyword and vector ranking.
           </p>
           <div
             id="memBackend"
@@ -493,9 +496,9 @@
           </h2>
           <p class="sub">
             Agent-to-agent mail with real cryptography: each agent holds an
-            Ed25519 key and signs its messages, so forged or replayed
-            envelopes are rejected server-side. Register who is who, then
-            watch the verified inbox.
+            Ed25519 key and signs its messages, so forged or replayed envelopes
+            are rejected server-side. Register who is who, then watch the
+            verified inbox.
           </p>
           <div id="agentMe" class="status"></div>
           <form id="agentForm" class="row">
@@ -585,8 +588,8 @@
       <section id="view-admin" class="view hidden">
         <p class="view-intro">
           The owner's toolbox: the health of the stack, the tenants on it, the
-          rules that govern it, and the backups that protect it.
-          Low-frequency, high-importance controls live here.
+          rules that govern it, and the backups that protect it. Low-frequency,
+          high-importance controls live here.
         </p>
         <div class="panel">
           <h2
@@ -595,8 +598,8 @@
             Backend stack
           </h2>
           <p class="sub">
-            A read-only health readout of the service behind this dashboard.
-            If every line here is green, the stack is healthy and you can work
+            A read-only health readout of the service behind this dashboard. If
+            every line here is green, the stack is healthy and you can work
             normally.
           </p>
           <div id="systemStatus">Loading...</div>
@@ -608,9 +611,9 @@
             Owner aggregates
           </h2>
           <p class="sub">
-            A plain-language usage summary for this tenant: conversations,
-            tool runs, approvals and denials — useful for spotting what your
-            agents actually do all day.
+            A plain-language usage summary for this tenant: conversations, tool
+            runs, approvals and denials — useful for spotting what your agents
+            actually do all day.
           </p>
           <div id="aggregates">Loading...</div>
         </div>
@@ -621,9 +624,9 @@
             Audit log
           </h2>
           <p class="sub">
-            The paper trail. Every approval, tool execution, rejection and
-            admin change is one row here — this is where you answer “who did
-            what, when, and did anyone object?”
+            The paper trail. Every approval, tool execution, rejection and admin
+            change is one row here — this is where you answer “who did what,
+            when, and did anyone object?”
           </p>
           <button
             id="auditBtn"
@@ -711,8 +714,8 @@
           </h2>
           <p class="sub">
             White-label branding per tenant: display name, logo, colours and
-            persona. This is what the tenant's own users see — make it feel
-            like their product, not ours.
+            persona. This is what the tenant's own users see — make it feel like
+            their product, not ours.
           </p>
           <form id="wlBrandForm" class="row">
             <input
@@ -792,8 +795,8 @@
           </h2>
           <p class="sub">
             The files that shape how the agent thinks: identity, values and
-            working notes. Every file becomes a prompt layer — edit one here
-            and the agent picks up the change on its next turn.
+            working notes. Every file becomes a prompt layer — edit one here and
+            the agent picks up the change on its next turn.
           </p>
           <ul
             id="wsFiles"
@@ -850,8 +853,7 @@
           <p class="sub">
             Per-topic visibility rules written in plain language, and shown to
             employees too: who may see what, and what may never fan out to a
-            shared channel. Violations are rejected in the open, never
-            silently.
+            shared channel. Violations are rejected in the open, never silently.
           </p>
           <ul
             id="flowRules"
@@ -890,8 +892,8 @@
             Connectors
           </h2>
           <p class="sub">
-            Named connections to outside tools. Only vault references are
-            stored — actual secrets are never accepted here, by design.
+            Named connections to outside tools. Only vault references are stored
+            — actual secrets are never accepted here, by design.
           </p>
           <form id="connForm" class="row">
             <input

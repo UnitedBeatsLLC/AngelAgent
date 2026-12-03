@@ -25,16 +25,26 @@ const call = (p, { method = "GET", body, headers = {} } = {}) =>
 	});
 // Authed variant (for requests that must carry the token regardless of body).
 const authed = (p, opts = {}) =>
-	call(p, { ...opts, headers: { authorization: `Bearer ${TOKEN}`, ...(opts.headers || {}) } });
+	call(p, {
+		...opts,
+		headers: { authorization: `Bearer ${TOKEN}`, ...(opts.headers || {}) },
+	});
 
 // Provision a minimal valid tenant (validateTenant requires id + brand.displayName
 // + provider.kind — omitting provider.kind returns 400, which B5 itself asserts).
 const provisionIso = async (id) => {
 	const res = await authed("/api/tenants", {
 		method: "POST",
-		body: { id, brand: { displayName: id.toUpperCase() }, provider: { kind: "mock" } },
+		body: {
+			id,
+			brand: { displayName: id.toUpperCase() },
+			provider: { kind: "mock" },
+		},
 	});
-	assert.ok([200, 201].includes(res.status), `provision ${id} (got ${res.status})`);
+	assert.ok(
+		[200, 201].includes(res.status),
+		`provision ${id} (got ${res.status})`,
+	);
 };
 
 before(async () => {
@@ -106,7 +116,11 @@ test("B3: flow-rule changes are refused unless shown to employees first", async 
 		method: "PUT",
 		body: { rules },
 	});
-	assert.equal(secret.status, 400, "rule change without notifyEmployees must fail");
+	assert.equal(
+		secret.status,
+		400,
+		"rule change without notifyEmployees must fail",
+	);
 	const ok = await authed("/api/flow-rules?tenant=demo", {
 		method: "PUT",
 		body: { rules, notifyEmployees: true, by: "iso-test" },
@@ -131,8 +145,16 @@ test("B4: tenant A's flow rules never resolve into tenant B's response", async (
 	const b = await (await authed("/api/flow-rules?tenant=iso-b")).json();
 	const aRule = a.rules.find((r) => r.topic === "sales");
 	const bRule = b.rules.find((r) => r.topic === "sales");
-	assert.equal(aRule?.visibility, "owner-only", "A's customization must apply to A");
-	assert.notEqual(bRule?.visibility, "owner-only", "B must NOT see A's customization");
+	assert.equal(
+		aRule?.visibility,
+		"owner-only",
+		"A's customization must apply to A",
+	);
+	assert.notEqual(
+		bRule?.visibility,
+		"owner-only",
+		"B must NOT see A's customization",
+	);
 });
 
 // ---- B5: provisioning input validation --------------------------------------
@@ -157,14 +179,21 @@ test("B6: workspace manifest writes under one tenant are invisible to another", 
 		method: "PUT",
 		body: { files: { "iso-secret.md": "tenant A private content" } },
 	});
-	assert.ok([200, 204].includes(putA.status), `manifest PUT got ${putA.status}`);
-	const bFiles = await (await authed("/api/workspace/manifest?tenant=iso-b")).json();
+	assert.ok(
+		[200, 204].includes(putA.status),
+		`manifest PUT got ${putA.status}`,
+	);
+	const bFiles = await (
+		await authed("/api/workspace/manifest?tenant=iso-b")
+	).json();
 	assert.ok(
 		!JSON.stringify(bFiles).includes("iso-secret.md") &&
 			!JSON.stringify(bFiles).includes("tenant A private content"),
 		"B must never see A's workspace content",
 	);
-	const aFiles = await (await authed("/api/workspace/manifest?tenant=iso-a")).json();
+	const aFiles = await (
+		await authed("/api/workspace/manifest?tenant=iso-a")
+	).json();
 	assert.ok(
 		JSON.stringify(aFiles).includes("iso-secret.md"),
 		"A must see its own content",
@@ -180,17 +209,30 @@ test("B7: meter rows never cross tenants", async () => {
 	const idsIn = (rows, id) => JSON.stringify(rows).includes(id);
 	// whatever traffic happened, each tenant's view must not contain the other's id rows
 	if (Array.isArray(aRows) && aRows.length)
-		assert.ok(!idsIn(aRows, '"tenantId":"iso-b"'), "A meter must not contain B rows");
+		assert.ok(
+			!idsIn(aRows, '"tenantId":"iso-b"'),
+			"A meter must not contain B rows",
+		);
 	if (Array.isArray(bRows) && bRows.length)
-		assert.ok(!idsIn(bRows, '"tenantId":"iso-a"'), "B meter must not contain A rows");
+		assert.ok(
+			!idsIn(bRows, '"tenantId":"iso-a"'),
+			"B meter must not contain A rows",
+		);
 });
 
 // ---- B8: export isolation ---------------------------------------------------
 test("B8: export bundles are tenant-scoped and secret-free", async () => {
 	const exp = await (await authed("/api/export?tenant=iso-a")).json();
-	assert.equal(exp.tenant?.id ?? exp.tenantId, "iso-a", "export must name its own tenant");
+	assert.equal(
+		exp.tenant?.id ?? exp.tenantId,
+		"iso-a",
+		"export must name its own tenant",
+	);
 	const s = JSON.stringify(exp);
-	assert.ok(!s.includes("iso-secret.md") || s.includes("iso-a"), "export stays tenant-scoped");
+	assert.ok(
+		!s.includes("iso-secret.md") || s.includes("iso-a"),
+		"export stays tenant-scoped",
+	);
 	// import forgery: wrong kind/shape must be rejected
 	const bad = await authed("/api/export/import", {
 		method: "POST",
@@ -215,10 +257,13 @@ test("GAP-2: requests without ?tenant= must NOT fall back to demo", async () => 
 // return the siblings' clean 404. Kept as a regression test.
 test("GAP-5 (fixed): workspace manifest returns 404 (not 500) on unknown tenants", async () => {
 	for (const m of ["GET", "PUT"]) {
-		const res = await authed("/api/workspace/manifest?tenant=does-not-exist-xyz", {
-			method: m,
-			body: m === "PUT" ? {} : undefined,
-		});
+		const res = await authed(
+			"/api/workspace/manifest?tenant=does-not-exist-xyz",
+			{
+				method: m,
+				body: m === "PUT" ? {} : undefined,
+			},
+		);
 		assert.equal(res.status, 404, `${m} manifest must 404, got ${res.status}`);
 	}
 });
@@ -245,13 +290,20 @@ test("GAP-1 (fixed): a tenant token authenticates AND pins its tenant", async ()
 			apiToken: "iso-tenant-secret-token",
 		},
 	});
-	assert.ok([200, 201].includes(res.status), `provision iso-tok (got ${res.status})`);
+	assert.ok(
+		[200, 201].includes(res.status),
+		`provision iso-tok (got ${res.status})`,
+	);
 	const hdrs = { authorization: "Bearer iso-tenant-secret-token" };
 	// tenant token works for its own tenant (and only its own tenant)
-	const own = await fetch(base + "/api/tenant?tenant=iso-tok", { headers: hdrs });
+	const own = await fetch(base + "/api/tenant?tenant=iso-tok", {
+		headers: hdrs,
+	});
 	assert.equal(own.status, 200);
 	// a valid tenant token must never substitute for cross-tenant authorization
-	const cross = await fetch(base + "/api/tenant?tenant=iso-tok-2", { headers: hdrs });
+	const cross = await fetch(base + "/api/tenant?tenant=iso-tok-2", {
+		headers: hdrs,
+	});
 	assert.equal(cross.status, 403);
 	assert.match((await cross.json()).error, /deny-because-scoped/);
 	// without ?tenant= the pin resolves the tenant itself
@@ -294,7 +346,10 @@ test("GAP-4 (fixed): sandbox lifecycle is scoped to its owner (deny-because-scop
 		body: { userId: "alice" },
 	});
 	const createdData = await created.json().catch(() => ({}));
-	assert.ok([200, 201].includes(created.status), `create sandbox (got ${created.status}: ${JSON.stringify(createdData).slice(0, 80)})`);
+	assert.ok(
+		[200, 201].includes(created.status),
+		`create sandbox (got ${created.status}: ${JSON.stringify(createdData).slice(0, 80)})`,
+	);
 	const sid = createdData.id;
 	// a raw session id is not authority: another user (or anonymous) is denied
 	const cross = await authed(`/api/sandbox/sessions/${sid}/exec`, {

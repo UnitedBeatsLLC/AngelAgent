@@ -74,6 +74,12 @@ export function hierarchyToTenant(h) {
 
 export function provisionHierarchy(store, messaging, h, { generateIdentities = true } = {}) {
   const tenant = hierarchyToTenant(h);
+  // Re-provisioning must not clobber operator-set inference config: keep the
+  // existing provider when the tenant already exists (found during the
+  // tenant-zero QA - every proof run reset the provider to mock until its
+  // follow-up PUT ran; an operator's choice must survive re-provisioning).
+  const existing = store.getTenant(tenant.id);
+  if (existing && existing.provider) tenant.provider = existing.provider;
   store.putTenant(tenant);
   const agents = [];
   if (messaging && generateIdentities) {
