@@ -52,7 +52,7 @@ green dashboard over a red boundary is exactly the drift this document exists to
 8. **B8 — export isolation.** Export bundles contain only the addressed tenant's data and are
    secret-free; imports cannot spoof an arbitrary bundle shape.
 
-## Gaps (red — fix list for the isolation work)
+## Gaps — ALL CLOSED (2026-12-03)
 
 | # | Gap | Risk | Fix direction |
 |---|---|---|---|
