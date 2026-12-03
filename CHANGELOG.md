@@ -132,6 +132,13 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.40.0] — 2026-12-03
+
+### Added (Master Multi-Agent Architecture directive)
+- **docs/UNIVERSAL_CONNECTOR_SPEC.md**: the formal spec for the universal browser extension/connector that lets Muse.ai, Grok, Dot, Duet and any web chat coordinate with local CLI/TUI/desktop sessions WITHOUT raw CDP. Builds on A2A_INTEROP.md (envelope unchanged): background SW holds the Ed25519 identity (private keys never leave the device), thin stateless per-site adapters translate DOM ⇄ signed envelopes, transport hierarchy native-API → MCP bridge → DOM fallback, pairing + key-custody + injection-safety model, observable failure modes, and 4 acceptance gates mirroring the interop proof's discipline.
+- **SANITIZATION_LOG.md**: content-filter risk audit (directive §4). Repo is clean; two HIGH-risk items logged UNTOUCHED and escalated to Robert (the `hyperporn/` project dir rename and a `…shito…` filename in the HyperNexus submodule) per the safety rule (renames that risk breaking builds/submodules are ask-first).
+- System tray located + running: `HyperNexus/go/tormentnexus-tray.exe` (PID verified).
+
 ## [0.39.2] — 2026-12-03
 
 ### Fixed (muse cross-check QA findings — its sweep ran without a gateway token and exposed the gated experience)
