@@ -201,3 +201,56 @@ test("F5: runaway tenant cannot starve a quiet tenant (429 isolation)", async ()
 		server.close();
 	}
 });
+
+// ---- F6: Postgres/pgvector degradation (backlog item 3) -------------------
+// The contract: a dead vector backend degrades memory search to the local
+// keyword index - the API stays 200, results keep flowing, nothing throws
+// at the caller. (F4 proved content boundaries; this proves AVAILABILITY.)
+test("F6: pgvector degradation falls back to the local index (fail-soft)", async () => {
+	process.env.ANGELAGENT_DB = join(mkdtempSync(join(tmpdir(), "fi6-")), "db.json");
+	// point the vector backend at a psql that cannot possibly work: every
+	// query fails exactly like a connection-refused Postgres would
+	process.env.ANGELAGENT_PG = "on";
+	process.env.ANGELAGENT_PSQL = "definitely-not-a-psql-binary";
+	const { server, store } = await import("../src/server.js");
+	await new Promise((r) => server.listen(0, r));
+	const base = `http://localhost:${server.address().port}`;
+	try {
+		store.putTenant({
+			id: "fi6-t",
+			name: "FI6",
+			brand: {},
+			roles: {},
+			provider: { kind: "mock" },
+		});
+		// writes with the vector backend down: still persisted locally
+		const w = await fetch(`${base}/api/memory`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				tenantId: "fi6-t",
+				key: "failsoft",
+				value: "plumber pricing survives the outage",
+			}),
+		});
+		assert.ok([200, 201].includes(w.status), "write survives a dead vector backend");
+		// search with the vector backend down: 200 + local results (fail-soft)
+		const r = await fetch(`${base}/api/memory/search?tenant=fi6-t&q=plumber pricing`);
+		assert.equal(r.status, 200, "search must not 500 when pg is down");
+		const hits = await r.json();
+		assert.ok(
+			Array.isArray(hits) && hits.length > 0,
+			"local keyword index answers while the vector backend is down",
+		);
+		// and the row is the one we wrote (correct fail-soft source)
+		assert.equal(
+			JSON.stringify(hits).includes("plumber pricing"),
+			true,
+			"fallback returns the local facts",
+		);
+	} finally {
+		delete process.env.ANGELAGENT_PG;
+		delete process.env.ANGELAGENT_PSQL;
+		server.close();
+	}
+});

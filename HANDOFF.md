@@ -308,3 +308,7 @@ EVIDENCE CHAIN (docs/A2A_EXTENSION_SPEC.md §11): (1) loads in real browsers ✅
 FOUR BUGS THE TESTS STRUCTURALLY COULD NOT CATCH (all fixed, 93/93): chrome.storage JSON-kills CryptoKeys (IndexedDB keystore now - resolves the key-custody DECIDE); Buffer is Node-only in the shared core (universal base64 + a Buffer-shadowing regression test - the "portable core" was NOT portable and every Node-side test stayed green); MV3 workers suspend so setInterval polling dies (chrome.alarms now); injection must ping-select a tab with a LIVE content script and hop composer-less muse pages (orphans from pre-reload never answer). LESSON: any "shared browser+node module" needs a shadow-guard test; any extension polling needs alarms; any tab-targeting needs liveness probing.
 
 OPERATIONAL: the shared Edge CDP is heavily churned by sibling lanes mid-demo (tabs drift between commands) - the demo driver used atomic per-step scripts (C:\tmp\ext-driver.cjs, world-probe.cjs patterns). A lane tab-claim rule keeps being needed.
+
+## 2026-12-03 - v0.42.2 fault-injection backlog COMPLETE (F1-F6) (this lane)
+
+F6 (pgvector degradation fail-soft) shipped: dead vector backend (psql transport -> unrunnable binary = connection-refused shape) -> memory writes + searches stay 200, local keyword index answers. The ENTIRE docs/BOUNDARIES.md failure-mode backlog is now executable evidence (F1 pause-mid-tool-call, F2 stream-death, F3 restart durability, F4 PII boundary, F5 noisy-neighbor, F6 vector outage) - 94/94 suite, and the tenant-zero soak runs this suite daily as criterion (e).

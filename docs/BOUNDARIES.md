@@ -35,7 +35,7 @@
 
 ## Failure-mode & fault-injection (Gemini's addition) — SUITE SHIPPED v0.41.2
 
-Executable evidence: `backend/test/fault-injection.test.js` (F1–F5), run on
+Executable evidence: `backend/test/fault-injection.test.js` (F1–F6), run on
 the host by every tenant-zero soak (criterion (e)) — day 1: 5/5 green.
 
 - [x] **F1** VM pause/rollback mid-tool-call: paused exec fails LOUDLY (`/paused/`),

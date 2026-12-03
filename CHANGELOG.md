@@ -132,6 +132,11 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.42.2] — 2026-12-03
+
+### Added
+- **F6: pgvector degradation fail-soft** (the last docs/BOUNDARIES.md failure-mode item): with the vector backend dead (psql transport pointed at a binary that cannot work — a connection-refused shape), memory writes and searches stay 200 and the local keyword index answers. The full backlog is now executable evidence: F1 pause-mid-tool-call, F2 stream-death, F3 restart durability, F4 PII boundary, F5 noisy-neighbor, F6 vector-backend outage. Suite **94/94**.
+
 ## [0.42.1] — 2026-12-03
 
 ### Fixed (found by the v0.1 live browser demo — all green in tests, red in the browser)
