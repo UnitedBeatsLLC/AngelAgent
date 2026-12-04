@@ -132,6 +132,16 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 - `docs/A2A_INTEROP.md`: validation table extended with policy checks 9–10 (cross-tenant, flow-rule) and gate-status section.
 - `server.js`: messaging service wired with admission token + per-tenant flow-rule resolver.
 
+## [0.42.3] — 2026-12-03
+
+### Fixed (muse council critique — accepted findings)
+- **Nothing fails silently, by construction**: global `error`/`unhandledrejection` hooks surface every unhandled failure in the banner (the re-check found per-action silence: pre-flight throws and raw-fetch paths bypassed the v0.39.2 banner) + the tool-stream fallback now shows its failure before recovering.
+- **Signing policy in the extension worker** (the critique's "missing piece" — a non-exportable key is a signing ORACLE, not a vault): envelope-kind allowlist (surface never authors prompts), per-peer rate limit, user-inspectable sign log, and **wake-race fail-closed** (a key-rehydration failure refuses to sign; never falls back to an unsigned send).
+- Lint blockers in extension code: `chrome` globals declared (webextensions env) + a duplicate object key removed.
+
+### Docs
+- **A2A_EXTENSION_SPEC.md §12** — the council critique response (binding for v0.2+): corrected key-custody property ("non-exportable via API; signing requires the live profile — an authentication factor, not a vault"), DOM tier demoted to observation + drafts with extension-chrome confirmations (`deliveredVia` promoted to policy input), six missed failure modes (session-identity binding, cross-transport replay, pairing-code phishing, supply chain, multi-account collision, least-privilege + clock skew), and the runtime foundation ruling (hermes via hyperharness, 3 conditions + a second-runtime conformance proof). Honesty correction recorded: the v0.39.2 QA claims are cited as partially-verified only.
+
 ## [0.42.2] — 2026-12-03
 
 ### Added

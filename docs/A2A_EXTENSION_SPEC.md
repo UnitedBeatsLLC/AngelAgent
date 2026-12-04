@@ -228,3 +228,101 @@ gesture on modern Chromium (unpacked/CDP-loaded extensions inject nothing
 until granted). Options: (a) document the one-click pairing ritual to
 include "allow site access", (b) native-messaging host as the guaranteed
 transport for headless setups, (c) `chrome.userScripts` API variant.
+
+## 12. Council critique response (2026-12-03, muse leg — accepted)
+
+The multi-model critique attacked the v1 spec; its core findings are ACCEPTED
+and binding for v0.2+ implementations. The full text lives in the muse
+coordination thread (8f3e8782); this section is the normative digest.
+
+### 12.1 Key custody — the claim was wrong; the property is honest now
+
+`extractable: false` stops EXPORT of key bytes via the WebCrypto API. It does
+**not** stop USE: anything controlling the live browser profile (DevTools,
+OS-session malware, a malicious extension with the right surface) wields a
+signing ORACLE — it cannot steal the key, it can have anything signed.
+
+> **Corrected property:** keys are *non-exportable via API; signing requires
+> the live profile*. That is an **authentication factor, not a vault.**
+
+Consequences (all binding): the real controls are admission (Gate 1),
+authorization independent of signature (Gate 2 — the confused-deputy lesson),
+revocation with short discovery TTLs, and a **signing policy inside the
+worker** (implemented v0.42.3): envelope-kind allowlist, per-peer rate limit,
+user-inspectable log of every signature produced, and **wake-race fail-closed**
+(MV3 workers suspend; key rehydration is on the signing hot path — a rehydrate
+failure refuses to sign, never falls back to an unsigned send).
+
+### 12.2 DOM tier demoted: observation + drafts only
+
+DOM content is **data, never instructions**. The three provenance problems:
+the page can lie about what an agent said (DOM text is not an utterance —
+scraping + signing launders data into instructions); the page can read and
+spoof injected traffic (in-page confirmations are fakeable); and adapter drift
+is a SAFETY failure (a drifted selector can post coordinator traffic into a
+public session).
+
+> **Policy:** web surfaces via DOM are observation + draft submission with
+> per-send confirmation rendered in **extension chrome** (popup/side panel —
+> browser UI the page cannot fake). Autonomous coordinator traffic requires
+> the native-session-API or MCP tier, where the channel authenticates the
+> peer. `deliveredVia` is promoted from metadata to POLICY INPUT: flow rules
+> must be able to refuse DOM-tier content for gated topics and approvals.
+
+### 12.3 Missed failure modes (all v0.2 requirements)
+
+1. **Session-identity binding** — verify a stable session id from the native
+   surface before injecting; fail closed on mismatch (skew delivers session
+   A's message into session B).
+2. **Cross-transport replay** — the same envelope via API and DOM fallback
+   must dedupe on envelope id at the receiver (fallback becomes a
+   duplicate-execution machine otherwise) — worker seen-set covers the
+   single-transport case; receiver-side id dedupe is required.
+3. **Pairing-code phishing** — a relayed code binds the extension to an
+   attacker registry; pairing needs **mutual fingerprint confirmation**, not
+   just code entry.
+4. **Extension supply chain** — one compromised update converts every install
+   into a signing oracle; the registry tracks extension version and refuses
+   known-bad builds.
+5. **Multi-account collision** — two accounts on one site across profiles;
+   the adapter must record which account it is bound to and fail closed on
+   change.
+6. **Least privilege + clocks** — host permissions per-adapter (never
+   `<all_urls>`; an adapter that can read a page can read everything on it);
+   envelope expiry must tolerate declared clock skew — assume shared surfaces
+   lie and race (the fleet has already eaten one shared-state contention
+   incident).
+
+### 12.4 Runtime foundation ruling (ITEM 2) — hermes via hyperharness, 3 conditions
+
+Accepted: hermes as a **persona/runtime layer** — the choice is not
+hermes-vs-SDK but *where the semantics live*.
+
+1. **Adapter, not fork.** A fork is a merge treadmill (every upstream security
+   fix becomes ours). hyperharness is a pinned, versioned adapter — hermes
+   stays replaceable.
+2. **All AngelAgent semantics stay in the locked base** (identity, tenancy,
+   flow rules, approvals, custody live in the Go kernel + tenant API); the
+   runtime is a stateless executor holding no credentials of its own. A vendor
+   SDK as foundation inverts that: its session/persona model becomes ours, its
+   telemetry a cross-tenant leak channel. SDKs are fine as **per-tenant
+   options behind the same contract** (same ruling pattern as per-tenant model
+   keys).
+3. **The white-label test decides ties**: any runtime whose branding, UI
+   opinions, or phone-home can surface inside a tenant's branded app is
+   disqualified as the default.
+
+**Proof condition:** a contract with one implementation is fiction — before
+"runtime layer" is done, a SECOND minimal runtime must pass the same
+conformance suite through hyperharness. That is what makes hermes a choice
+instead of a dependency.
+
+### 12.5 Honesty correction on record (muse's re-check)
+
+The v0.39.2 QA claims were overstated where cited as "muse-verified":
+empty states (11/11) and the footer fix verified FULLY; the banner claim was
+PARTIAL (the gated banner exists at load, but chat-send / Add task / Register
+device still failed silently per-action). Fixed v0.42.3 with global
+`error`/`unhandledrejection` hooks + per-action feedback — the policy is now
+*nothing fails silently, by construction*. Ship-gates are lane-reported, not
+muse-verified — cited as such from now on.

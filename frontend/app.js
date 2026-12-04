@@ -159,6 +159,20 @@ function showBanner(text, kind = "error") {
 	bannerTimer = setTimeout(() => b.classList.add("hidden"), 15000);
 }
 
+// NOTHING FAILS SILENTLY (muse re-check finding 2026-12-03: the banner fixed
+// api() failures but pre-flight throws and raw-fetch paths still died quiet).
+// These two global hooks catch every unhandled failure at the window level,
+// so even code paths we haven't audited leave a visible trace. Actions that
+// catch locally still call showBanner() themselves for better wording.
+window.addEventListener("unhandledrejection", (e) => {
+	showBanner(
+		`Something failed silently until now: ${String(e.reason?.message || e.reason || "unknown error")}`,
+	);
+});
+window.addEventListener("error", (e) => {
+	showBanner(`Unexpected error: ${String(e.message || "unknown")}`);
+});
+
 async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
 	const { headers: extraHeaders, ...rest } = opts;
@@ -493,6 +507,12 @@ $("#composer").onsubmit = async (e) => {
 				}
 			}
 		} catch (err) {
+			// The stream path failed - the plain call below is the recovery, but
+			// the failure itself stays VISIBLE (the nothing-silently policy).
+			showBanner(
+				`Tool stream failed (${String(err?.message || err)}); falling back to the standard call.`,
+				"warn",
+			);
 			const out = await api(`/api/sessions/${currentSession}/chat/tools`, {
 				method: "POST",
 				body: JSON.stringify({ text }),

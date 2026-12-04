@@ -1,3 +1,4 @@
+/* global chrome */
 /**
  * muse.ai surface adapter (A2A_EXTENSION_SPEC §1.2 + §8 manifest).
  *

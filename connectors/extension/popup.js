@@ -1,3 +1,4 @@
+/* global chrome */
 // Popup: pairing + status. Talks only to the worker (chrome.runtime), which
 // owns every key and every request - this file is UI only.
 const status = document.getElementById("status");

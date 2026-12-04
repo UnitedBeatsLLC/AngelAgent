@@ -1,5 +1,7 @@
 # Version
 
+**0.42.3** — 2026-12-03. COUNCIL CRITIQUE ACCEPTED + IMPLEMENTED: nothing-fails-silently by construction (global error hooks), signing policy in the worker (kind allowlist, rate limits, sign log, wake-race fail-closed), and A2A_EXTENSION_SPEC §12 records the binding v0.2+ rules - corrected key-custody property (signing oracle, not vault), DOM tier demoted to observation+drafts, six missed failure modes, hermes-via-hyperharness ruling with a second-runtime conformance proof. Suite: 94.
+
 **0.42.2** — 2026-12-03. FAULT-INJECTION COMPLETE (F1-F6): pgvector degradation fails soft to the local keyword index (dead-backend writes+searches stay 200) - the BOUNDARIES.md failure-mode backlog is now 100% executable evidence. Suite: 94.
 
 **0.42.1** — 2026-12-03. CONNECTOR v0.1 LIVE-DEMO FIXES: the browser demo found four bugs the tests structurally could not (CryptoKey JSON-kill -> IndexedDB keystore; Node-only Buffer in the shared core -> universal base64 + shadow-guard; MV3 worker suspension -> chrome.alarms; injection targeting -> ping-select + composer-tab hop + retryable-seen). Leg 1 proven live end-to-end (signed envelope from the muse DOM with real signatures); leg 2's final DOM write awaits the one-click "allow site access" user gesture automation cannot perform (spec §11 + new DECIDE). Suite: 93.

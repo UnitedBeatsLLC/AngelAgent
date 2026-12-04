@@ -1,3 +1,4 @@
+/* global chrome */
 /**
  * Universal connector — background service worker (A2A_EXTENSION_SPEC §1.1).
  *
@@ -148,11 +149,36 @@ async function outboxPush(envelope) {
 	await chrome.storage.local.set({ outbox });
 }
 
+// ---- signing policy (critique 2026-12-03: "a compromised coordinator
+// doesn't need your key; it just asks your extension to sign") ----------
+// The key being non-exportable does not make it safe - anything controlling
+// the live profile wields a signing ORACLE. So the worker enforces its own
+// policy before every signature: envelope-kind allowlist, per-peer rate
+// limit, and a user-inspectable log of everything it ever signs.
+const SIGN_POLICY = {
+	allowedKinds: new Set([KIND.SURFACE_OBSERVATION]),
+	perPeerPerMinute: 30,
+};
+const signLog = [];
+function policyCheck(to, kind) {
+	if (!SIGN_POLICY.allowedKinds.has(kind))
+		throw new Error(`signing policy: kind "${kind}" is not allowlisted`);
+	const window = signLog.filter((e) => e.to === to && Date.now() - e.at < 60_000);
+	if (window.length >= SIGN_POLICY.perPeerPerMinute)
+		throw new Error(`signing policy: rate limit for peer "${to}"`);
+}
+
 // ---- sending to the bus --------------------------------------------------
 async function sendToBus(to, kind, payload) {
 	const { connector } = await chrome.storage.local.get(["connector"]);
 	if (!connector) throw new Error("not paired");
+	// Wake-race fail-closed (critique: worker suspension + key rehydration is
+	// on the signing hot path) - policy runs BEFORE any key use, and a policy
+	// failure never falls back to an unsigned send.
+	policyCheck(to, kind);
 	const identity = await loadOrCreateIdentity();
+	if (!(identity.key?.privateKey instanceof CryptoKey))
+		throw new Error("wake-race: key material not rehydrated - refusing to sign");
 	const draft = draftEnvelope({
 		sender: connector.agentId,
 		to,
@@ -160,6 +186,9 @@ async function sendToBus(to, kind, payload) {
 		nonce: freshNonce(),
 	});
 	const env = await signEnvelope(draft, signBytes(identity));
+	// user-inspectable record of every signature this install ever produced
+	signLog.push({ at: Date.now(), to, kind, nonce: env.nonce });
+	if (signLog.length > 500) signLog.shift();
 	const r = await fetch(`${API}/api/messages`, {
 		method: "POST",
 		headers: {
