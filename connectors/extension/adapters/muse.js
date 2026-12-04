@@ -44,7 +44,17 @@ function reportNewTurns() {
 		// Skip our own injected turns (their text was already sent outbound).
 		if (turn.text.startsWith("↪ ")) continue;
 		chrome.runtime.sendMessage(
-			{ type: "turn", to: "coordinator", author: turn.author, at: turn.at, text: turn.text },
+			{
+				type: "turn",
+				to: "coordinator",
+				author: turn.author,
+				at: turn.at,
+				text: turn.text,
+				// §12.3 #1 session-identity binding: observations carry the
+				// stable session id so the receiver can prove WHICH session
+				// they came from.
+				session: location.pathname,
+			},
 			() => void chrome.runtime.lastError, // worker may be asleep; drop quietly
 		);
 	}
@@ -55,7 +65,17 @@ observer.observe(document.body, { childList: true, subtree: true });
 reportNewTurns(); // initial harvest of visible history
 
 // ---- inject (verified) ---------------------------------------------------
-async function injectReply(text) {
+async function injectReply(text, targetSession) {
+	// §12.3 #1 session-identity binding: a reply aimed at another session must
+	// NEVER land in this one (version skew delivers session A's message into
+	// session B). Fail closed - the payload's declared session must match this
+	// page's stable id exactly when present.
+	if (
+		targetSession &&
+		typeof targetSession === "string" &&
+		targetSession !== location.pathname
+	)
+		return { verified: false, reason: "session-mismatch" };
 	const composer =
 		document.querySelector(SELECTORS.composer) ||
 		document.querySelector("textarea[aria-label='Message']");
@@ -94,7 +114,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 		return;
 	}
 	if (msg?.type === "inject-reply") {
-		injectReply(msg.text).then(respond);
+		// §12.3 #1: the declared target session travels to the fail-closed check
+		injectReply(msg.text, msg.targetSession).then(respond);
 		return true; // async
 	}
 });

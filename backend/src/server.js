@@ -504,6 +504,34 @@ const server = createServer(async (req, res) => {
 				return json(res, 400, {
 					error: "agentId and publicKeyPem required",
 				});
+			// §12.3 #4 - extension supply chain: one compromised update converts
+			// every install into a signing oracle, so the registry records the
+			// build and refuses known-bad versions (operator-set denylist).
+			const extVersion = String(b.extensionVersion || "unknown");
+			const denylist = String(process.env.ANGELAGENT_EXT_DENYLIST || "")
+				.split(",")
+				.map((v) => v.trim())
+				.filter(Boolean);
+			if (denylist.includes(extVersion))
+				return json(res, 403, {
+					error: `supply chain: extension build ${extVersion} is denylisted`,
+				});
+			// §12.3 #3 - pairing-code phishing: a relayed code must not bind to an
+			// attacker registry unseen. Both sides now carry a fingerprint the
+			// OPERATOR compares out of band: the extension displays its own (derived
+			// from its public key) and this response carries the registry's (derived
+			// from the registered identity). Mismatch = do not proceed.
+			const crypto = await import("node:crypto");
+			const registryFingerprint = crypto
+				.createHash("sha256")
+				.update(`${rec.tenantId}|${b.agentId}|${b.publicKeyPem}`)
+				.digest("hex")
+				.slice(0, 16);
+			const extensionFingerprint = crypto
+				.createHash("sha256")
+				.update(String(b.publicKeyPem))
+				.digest("hex")
+				.slice(0, 16);
 			const agent = messaging.registerAgent({
 				id: b.agentId,
 				platform: "web-extension",
@@ -524,12 +552,19 @@ const server = createServer(async (req, res) => {
 				agentId: agent.id,
 				transportId: `ext:${agent.id}`,
 				label: rec.label,
+				extensionVersion: extVersion,
+				registryFingerprint,
+				extensionFingerprint,
 			});
 			return json(res, 201, {
 				token,
 				agentId: agent.id,
 				transportId: `ext:${agent.id}`,
 				tenantId: rec.tenantId,
+				// mutual fingerprint confirmation (§12.3 #3): the operator compares
+				// these two out of band before trusting the binding.
+				registryFingerprint,
+				extensionFingerprint,
 				scope: "session input/output only (A2A_INTEROP governing scope)",
 			});
 		}

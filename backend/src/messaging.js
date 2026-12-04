@@ -20,7 +20,15 @@ import {
 } from "node:crypto";
 
 export const COORDINATOR_CHANNEL_ID = "coordinator-main";
-const TS_WINDOW_MS = 5 * 60 * 1000;
+// Envelope timestamp tolerance (spec §12.3 #6): clock skew across machines is
+// declared, not assumed - the fleet has already eaten one shared-state
+// contention incident. Deployments widen this via env when their fleet clock
+// budget says so; tightening below the replay window reopens replay, so the
+// floor is the nonce policy's requirement (§4 of A2A_INTEROP).
+const TS_WINDOW_MS = Math.max(
+	5 * 60 * 1000,
+	Number(process.env.ANGELAGENT_TS_SKEW_MS || 0),
+);
 
 // Flow-rule topic -> visibility map used when no tenant resolver is wired
 // (mirrors DEFAULT_FLOW_RULES in tenant.js — Robert-confirmed 2026-11-24).

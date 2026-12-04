@@ -123,6 +123,9 @@ async function pair(code) {
 			code,
 			agentId: identity.agentId,
 			publicKeyPem: identity.publicKeyPem,
+			// §12.3 #4 supply chain: the registry records the build and refuses
+			// known-bad versions (ANGELAGENT_EXT_DENYLIST).
+			extensionVersion: chrome.runtime.getManifest().version,
 		}),
 	});
 	const body = await r.json().catch(() => ({}));
@@ -133,6 +136,13 @@ async function pair(code) {
 			agentId: body.agentId,
 			transportId: body.transportId,
 			tenantId: body.tenantId,
+		},
+		// §12.3 #3 mutual fingerprint confirmation: the operator compares these
+		// two OUT OF BAND before trusting the binding. A phishing relay shows a
+		// fingerprint that does not match the registry the operator knows.
+		fingerprints: {
+			registry: body.registryFingerprint || null,
+			extension: body.extensionFingerprint || null,
 		},
 	});
 	return body;
@@ -324,6 +334,10 @@ async function injectIntoSurface(parsed) {
 		const res = await chrome.tabs.sendMessage(tab.id, {
 			type: "inject-reply",
 			text: parsed.text,
+			// §12.3 #1: the payload's declared session travels with the reply so
+			// the adapter can fail closed on a mismatch (never land in the wrong
+			// thread).
+			targetSession: parsed.payload?.targetSession || null,
 		});
 		if (res?.verified) return true;
 		// composer-not-found means WRONG TAB (a thread-less muse page also
