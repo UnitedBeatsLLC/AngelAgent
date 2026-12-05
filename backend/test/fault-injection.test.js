@@ -17,11 +17,18 @@ test("F1: sandbox paused mid-tool-call fails loudly, surfaces as tool result", a
 	const { SandboxManager } = await import("../src/sandbox.js");
 	const sb = new SandboxManager("workspace");
 	const s = await sb.create("fault-user");
+	// Probe command is node itself, NOT "echo": Windows has no spawnable
+	// echo.exe on PATH (it is a shell builtin), so the workspace driver's
+	// shell:false execFile returned code 'ENOENT' on every Windows host and
+	// F1 could only ever pass on POSIX or under a Git-Bash PATH. Adjudicated
+	// Dec 3, 2026 (Bobbi, PROOF-LOG-2026-12-03): code/test portability
+	// defect, not a host-environment gap.
+	const probe = [process.execPath, ["-e", "console.log('still-alive?')"]];
 	// mid-call pause: the operator (or a rollback policy) pauses the machine
 	await sb.pause(s.id);
 	let threw = null;
 	try {
-		await sb.exec(s.id, "echo", ["still-alive?"]);
+		await sb.exec(s.id, probe[0], probe[1]);
 	} catch (e) {
 		threw = e;
 	}
@@ -29,8 +36,9 @@ test("F1: sandbox paused mid-tool-call fails loudly, surfaces as tool result", a
 	assert.match(String(threw.message), /paused/);
 	// the resume path is the recovery: the same call now works
 	await sb.resume(s.id);
-	const out = await sb.exec(s.id, "echo", ["still-alive?"]);
+	const out = await sb.exec(s.id, probe[0], probe[1]);
 	assert.equal(out.code, 0, "resumed sandbox executes again");
+	assert.match(out.stdout, /still-alive\?/);
 	// and rollback keeps working after the pause/resume cycle
 	const snap = await sb.snapshot(s.id);
 	const rolled = await sb.rollback(s.id, snap.name);
