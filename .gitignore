@@ -29,3 +29,8 @@ logs/
 .hypernexus/
 
 0)
+
+# Runtime probe output
+boot-probe.txt
+tests-last-run.txt
+*.probe.txt

@@ -403,6 +403,24 @@ export class MessagingService {
 			throw Object.assign(new Error("signature verification failed"), {
 				status: 403,
 			});
+		// §12.2 kind integrity (DOM tier is observation + drafts ONLY): a
+		// surface/worker transport must never author surface.prompt - only
+		// coordinator-role agents may. Mirrors the extension's signing-policy
+		// allowlist server-side so a compromised client cannot smuggle
+		// instructions through the bus API either.
+		try {
+			const parsed = JSON.parse(body);
+			if (parsed?.kind === "surface.prompt" && agent.role !== "coordinator")
+				throw Object.assign(
+					new Error(
+						"kind enforcement: only coordinator-role agents may author surface.prompt",
+					),
+					{ status: 400 },
+				);
+		} catch (e) {
+			if (e?.status) throw e;
+			/* non-JSON body = hint text class; no kind to enforce */
+		}
 		this.store.recordNonce(sender, nonce);
 		const message = {
 			id: randomUUID(),
