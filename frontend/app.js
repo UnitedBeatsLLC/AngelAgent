@@ -165,6 +165,7 @@ function showBanner(text, kind = "error") {
 // so even code paths we haven't audited leave a visible trace. Actions that
 // catch locally still call showBanner() themselves for better wording.
 window.addEventListener("unhandledrejection", (e) => {
+	if (e.reason?.bannered) return; // api() already showed the actionable banner
 	showBanner(
 		`Something failed silently until now: ${String(e.reason?.message || e.reason || "unknown error")}`,
 	);
@@ -200,14 +201,22 @@ async function api(path, opts = {}) {
 				"warn",
 			);
 		else showBanner(`Request failed (${r.status}): ${msg} — on ${path}`);
-		throw new Error(msg);
+		const bannered = new Error(msg);
+		bannered.bannered = true; // the hook below must not double-report this
+		throw bannered;
 	}
 	return r.json();
 }
 
 // ---- branding -------------------------------------------------------------
 async function loadTenant() {
-	const t = await api("/api/tenant");
+	let t;
+	try {
+		t = await api("/api/tenant");
+	} catch (e) {
+		if (e?.bannered) return; // gated: api() already showed the unlock banner
+		throw e;
+	}
 	document.title = t.brand.displayName + " - AngelAgent";
 	$("#brandName").textContent = t.brand.displayName;
 	$("#logo").textContent = t.brand.logoText || "I";
