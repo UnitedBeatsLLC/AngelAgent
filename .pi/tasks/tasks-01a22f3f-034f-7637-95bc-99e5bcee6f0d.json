@@ -1,101 +1,17 @@
 {
-  "nextId": 14,
+  "nextId": 15,
   "tasks": [
     {
-      "id": "6",
-      "subject": "Soak day 3/7: run daily criterion + record result",
-      "description": "Time-sensitive: tenant-zero 7-day soak day 3/7 check due 09:00 2026-12-06. Run the daily criterion (fault-injection suite backend/test/fault-injection.test.js) + record SOAK-OK in the soak log. Soak ends 2026-12-10.",
+      "id": "14",
+      "subject": "VM guest polish: devtmpfs warning + clean postgres shutdown",
+      "description": "Estate keep-green (TODO.md open item): fix the guest devtmpfs \"Resource busy\" mount warning (mount unconditionally on /dev where the kernel already mounted it) and the Postgres crash-recovery \"invalid record length\" noise (unclean shutdown on VM destroy — the INIT needs a clean postgres stop on SIGTERM/SIGINT). Then rebuild the pg-rootfs and boot-verify. All in deploy/guest/build-pg-rootfs.py.",
       "status": "completed",
-      "activeForm": "Running soak day-3 criterion",
+      "activeForm": "Fixing guest boot warnings",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796539602815,
-      "updatedAt": 1796540002879
-    },
-    {
-      "id": "7",
-      "subject": "v0.2 remainder: §12.3 #5 multi-account binding + #6 host scoping",
-      "description": "v0.2 remainder from A2A_EXTENSION_SPEC §12.3: (5) multi-account collision binding — one browser profile with many work accounts must not cross-bind session/identity (session-identity binding v0.43.0 keys on location.pathname, which collides across accounts on the same site); (6) host-permission scoping per adapter (least-privilege rollout). Read spec §12.3 first, implement in backend + extension, add tests, green suite, commit v0.43.1.",
-      "status": "completed",
-      "activeForm": "Implementing §12.3 #5/#6",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796539602829,
-      "updatedAt": 1796540620623
-    },
-    {
-      "id": "8",
-      "subject": "E2E: live browser audit of the dashboard via Edge CDP :9222",
-      "description": "Close the frontend verification debt (v0.42.x UI rebuild never live-exercised). Attach to Edge CDP :9222, enumerate targets, exercise every dashboard route/action (Console, Automate, Memory & Agents, Admin, Settings) with console/network telemetry listeners. Muse.ai cross-agent sweep if its tab is open. Fix defects found (P0/P1) or file them in TODO.",
-      "status": "completed",
-      "activeForm": "Auditing UI via Edge CDP",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796539602839,
-      "updatedAt": 1796547020924
-    },
-    {
-      "id": "9",
-      "subject": "VM guest polish: rename IRONBEAT_PG_READY marker",
-      "description": "Quick polish from the VM workstream: rename stale IRONBEAT_PG_READY marker → ANGELAGENT_PG_READY in deploy/guest/build-pg-rootfs.py + README + probe scripts. Note the devtmpfs mount warning + pg crash-recovery noise as cosmetic findings.",
-      "status": "completed",
-      "activeForm": "Polishing VM guest markers",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796539602848,
-      "updatedAt": 1796541163304
-    },
-    {
-      "id": "10",
-      "subject": "Repo sync: fetch + verify branch/submodule state",
-      "description": "Quick upstream fetch + branch/submodule state check per the sanitization protocol. Submodules were fully synced last cycle (HyperNexus f61f3f99 + lumbros.me a6dae87); verify nothing new landed.",
-      "status": "completed",
-      "activeForm": "Checking repo sync state",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796546828896,
-      "updatedAt": 1796546849547
-    },
-    {
-      "id": "11",
-      "subject": "P2 fix: honest gated placeholders instead of stuck \"Loading…\"",
-      "description": "P2 from the dual-agent audit (TODO.md): unauthenticated/degraded first paint shows \"Loading…\" placeholders that never resolve (silent-failure class the consensus flagged: \"eliminate the lie\"). Read loadMemory/loadSandbox/admin loaders + api() 401 behavior; make every status placeholder clear to an honest state (\"gated — paste the gateway token in Config\") on failure. This is existing-surface honesty work, allowed under the freeze. Suite green + deploy.",
-      "status": "completed",
-      "activeForm": "Fixing honest placeholders",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796546828910,
-      "updatedAt": 1796547569972
-    },
-    {
-      "id": "12",
-      "subject": "B2 close: authenticated per-action feedback sweep",
-      "description": "Formally close the v0.43.0 per-action feedback claim (B2 list from Muse's audit): authenticated action sweep via the CDP driver with [QA-AUDIT-TEST] payloads — every action must show visible feedback (success or error), no silent no-ops. This is verification of existing work (ship-gate honesty), not new capability.",
-      "status": "completed",
-      "activeForm": "Closing B2 verification",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796546828921,
-      "updatedAt": 1796547747544
-    },
-    {
-      "id": "13",
-      "subject": "Verify the soak daily schedule actually exists",
-      "description": "Soak day 5/7 is due 09:00 2026-12-07. The soak-daily.sh comment claims a \"TenantZero-Soak 09:00\" schedule exists — verify an actual scheduled job exists (schedule isn't proof of execution). If none, note for Robert (a schedule needs his approval to create).",
-      "status": "completed",
-      "activeForm": "Verifying soak schedule",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796546828934,
-      "updatedAt": 1796546927707
+      "createdAt": 1796549137809,
+      "updatedAt": 1796552386854
     }
   ]
 }

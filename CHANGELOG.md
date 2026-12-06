@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.43.4 — 2026-12-06
+
+### Fixed (VM guest polish + a real build bug)
+
+- **Stale guest-agent in images**: `build-pg-rootfs.py` copied a prebuilt `~/vmtest/guest-agent` instead of compiling `guest-agent.c` — image builds silently shipped an old agent and C-source edits never landed in the image (found by strings-grepping the artifact for the new guard string: zero hits). The build now compiles from source on every run (`gcc -O2 -static -Wall -Wextra`).
+- **Guest boot warning**: the INIT mounted devtmpfs unconditionally over the kernel's own mount (`Resource busy` on every boot); now guarded via `/proc/mounts`.
+- **Postgres crash-recovery noise after destroy/reboot**: two layers — an INIT shutdown trap (SIGTERM/SIGINT → `pg_ctl -m fast stop` → sync → poweroff) and a clean-shutdown guard in guest-agent.c so any `reboot`/`halt`/`poweroff` command stops postgres first (`pg_ctl` refuses root, so it runs via `su pg -c` like the INIT). Note: plain `reboot` is a busybox no-op in this guest; `reboot -f` is the working restart path.
+
+### Verified
+
+- `deploy/guest-boot-verify.sh` (new — all three checks in one loop) passes end-to-end in the WSL Cloud Hypervisor stack: clean boot (marker + no warning), postgres accepting, and a guarded `reboot -f` cycle with the recovery count unchanged and the clean-stop count grown. Assertions are counts-based because CH serial files truncate per boot.
+
 ## 0.43.3 — 2026-12-06
 
 ### Fixed (estate keep-green — audit P2, silent-failure class)

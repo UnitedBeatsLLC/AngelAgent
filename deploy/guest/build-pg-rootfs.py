@@ -35,7 +35,10 @@ INIT = """#!/bin/busybox sh
 /bin/busybox --install -s /bin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-mount -t devtmpfs devtmpfs /dev
+# BOOT WARNING FIX (2026-12-06): modern kernels already mount devtmpfs on /dev,
+# and an unconditional second mount prints "devtmpfs on /dev failed: Resource
+# busy" on every boot. Mount only when it is not already there.
+grep -q '^devtmpfs /dev ' /proc/mounts 2>/dev/null || mount -t devtmpfs devtmpfs /dev
 export PATH=/usr/lib/postgresql/16/bin:/bin
 export LD_LIBRARY_PATH=/usr/lib/postgresql/16/lib:/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
 mkdir -p /tmp /var/lib/pgdata
@@ -43,6 +46,16 @@ chown 1001 /var/lib/pgdata /tmp
 if [ ! -f /var/lib/pgdata/PG_VERSION ]; then
   su pg -c '/usr/lib/postgresql/16/bin/initdb -D /var/lib/pgdata -U angelagent --auth=trust -E UTF8' > /tmp/initdb.log 2>&1
 fi
+# CLEAN SHUTDOWN FIX (2026-12-06): init is PID 1 and never stopped postgres, so
+# every VM destroy/halt killed it mid-write and the next boot logged crash
+# recovery noise ("invalid record length"). The kernel sends SIGTERM to init on
+# halt/reboot - stop postgres fast-mode there, then sync and power off.
+shutdown_pg() {
+  su pg -c '/usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/pgdata -m fast stop' > /tmp/pgstop.log 2>&1
+  sync
+  poweroff -f
+}
+trap shutdown_pg TERM INT
 # Socket/port options go on the command line, never appended to
 # postgresql.conf: repeated boots must not mutate the config file.
 su pg -c '/usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/pgdata -l /tmp/pg.log -o "-p 5433 -c unix_socket_directories=/tmp -c listen_addresses=" start' > /tmp/pgstart.log 2>&1
@@ -107,9 +120,19 @@ def main():
         ]:
             os.makedirs(os.path.join(MNT, d), exist_ok=True)
         shutil.copy2(os.path.join(BASE, "busybox"), os.path.join(MNT, "bin/busybox"))
-        shutil.copy2(
-            os.path.join(BASE, "guest-agent"), os.path.join(MNT, "bin/guest-agent")
+        # BUGFIX (2026-12-06): this used to copy a prebuilt ~/vmtest/guest-agent,
+        # so the image silently shipped a STALE agent and edits to guest-agent.c
+        # never landed (the clean-shutdown guard was missing from the image and
+        # the failure was invisible). Compile from the repo source on every build.
+        agent_src = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "guest-agent.c"
         )
+        agent_bin = os.path.join(BASE, "guest-agent")
+        subprocess.run(
+            ["gcc", "-O2", "-static", "-Wall", "-Wextra", "-o", agent_bin, agent_src],
+            check=True,
+        )
+        shutil.copy2(agent_bin, os.path.join(MNT, "bin/guest-agent"))
         for name in os.listdir(PG_BIN):
             copy_with_libs(os.path.join(PG_BIN, name), MNT)
         if os.path.isdir(PG_SHARE):

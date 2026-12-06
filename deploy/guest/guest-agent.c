@@ -37,6 +37,28 @@ int main(void) {
         }
         cmd[used] = '\0';
         if (used) {
+            // CLEAN SHUTDOWN GUARD (2026-12-06): reboot/halt/poweroff go through
+            // reboot(2), which kills postgres mid-write, and the next boot then
+            // logs crash-recovery noise ("invalid record length"). Stop postgres
+            // fast-mode BEFORE any shutdown command runs (leading token only, so
+            // an unrelated command that merely mentions these words is untouched).
+            const char *c = cmd;
+            while (*c == ' ' || *c == '\t') c++;
+            const char *e = c;
+            while (*e && *e != ' ' && *e != '\t' && *e != ';' && *e != '&' &&
+                   *e != '|' && *e != '\n') e++;
+            const char *slash = NULL;
+            for (const char *p = c; p < e; p++) if (*p == '/') slash = p;
+            const char *tok = slash ? slash + 1 : c;
+            size_t tlen = (size_t)(e - tok);
+            if ((tlen == 6 && !strncmp(tok, "reboot", 6)) ||
+                (tlen == 4 && !strncmp(tok, "halt", 4)) ||
+                (tlen == 8 && !strncmp(tok, "poweroff", 8))) {
+                /* pg_ctl refuses to run as root (the agent is root), so drop
+                 * to the pg user exactly like the INIT script does. */
+                (void)!system("su pg -c '/usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/pgdata -m fast stop >/dev/null 2>&1'");
+                sync();
+            }
             // Append a marker so the host can tell completion from truncation.
             char full[MAX_CMD + 64];
             snprintf(full, sizeof(full), "%s; echo __AGENT_DONE__:$?", cmd);
