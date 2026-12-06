@@ -32,6 +32,9 @@
 ### Fixed (consensus: no silent fallbacks)
 - **ONNX honest-disable**: the Memory view claimed "search backend: local-store (ok)" while semantic recall was silently degraded. `/api/memory/backend` now reports `vectorSearch`/`search` capability (ON only when the store provides it) and the UI names the mode: "keyword/FTS only - vector search OFF" + explanatory tooltip. Deliberately NOT "repairing" the embedder per the three-lane consensus; keyword/FTS stays the honest active mode.
 
+### Added (docs)
+- **ONBOARDING.md** — the tenant-zero runbook: pay -> credentials -> provision (key custody procedure) -> workflow -> export, with the R-0/R-1/R-3/R-4 gaps tracked explicitly. Every step grounded in the 2026-12-05 rehearsal measurements (37ms login, keys-once provision, working export).
+
 ## 0.42.5 — 2026-12-05
 
 ### Fixed (tenant-zero rehearsal, customer path only)
