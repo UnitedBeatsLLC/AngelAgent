@@ -2,7 +2,7 @@
 // Scoped per tenant (and per role for facts). Exportable by design (see ARCHITECTURE.md #5).
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, copyFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 
 export const emptyDb = () => ({
   tenants: {}, sessions: {}, messages: {}, tasks: {},
@@ -153,6 +153,19 @@ export class Store {
     this.db.pushSubs.push(sub); this.save(); return sub;
   }
   removePushSub(endpoint) { this.db.pushSubs = this.db.pushSubs.filter(s => s.endpoint !== endpoint); this.save(); }
+  // Opaque ref for push subs: a push endpoint embeds a secret token in its
+  // path, so the admin list must never echo raw endpoints (discretion). The
+  // ref is a stable short hash - enough to identify a row for pruning without
+  // leaking the secret. Removal by ref iterates + hash-matches.
+  static pushSubRef(endpoint) {
+    return createHash('sha256').update(String(endpoint)).digest('hex').slice(0, 12);
+  }
+  removePushSubByRef(ref) {
+    const before = this.db.pushSubs.length;
+    this.db.pushSubs = this.db.pushSubs.filter(s => Store.pushSubRef(s.endpoint) !== String(ref));
+    this.save();
+    return this.db.pushSubs.length < before;
+  }
   listPushSubs() { return this.db.pushSubs; }
 
   // ---- agent registry, channels, secure messages (docs/MESSAGING.md) ----

@@ -787,6 +787,14 @@ ul:empty::after {
 	color: var(--warn);
 }
 
+/* info: the honest-gating surface (auth status at boot) - informational,
+   not a failure, so it stays calm and non-alarming. */
+.banner.info {
+	background: #eff6ff;
+	border: 1px solid #bfdbfe;
+	color: #1d4ed8;
+}
+
 /* ---------- tip banner (muse-style, bottom of console) ---------- */
 
 .tip-banner {

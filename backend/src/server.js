@@ -1003,9 +1003,13 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/push/unsubscribe" && req.method === "POST") {
 			const b = await body(req);
-			store.removePushSub(b.endpoint || "");
+			// endpoint (legacy) or the opaque ref from the admin list (preferred:
+			// the raw endpoint embeds a push-service secret token in its path).
+			const removed = b.ref
+				? store.removePushSubByRef(b.ref)
+				: (store.removePushSub(b.endpoint || ""), true);
 			return json(res, 200, {
-				unsubscribed: true,
+				unsubscribed: removed,
 				total: store.listPushSubs().length,
 			});
 		}
@@ -1022,7 +1026,19 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/push/subscriptions" && req.method === "GET")
-			return json(res, 200, { count: store.listPushSubs().length });
+			// Admin read model (route-vs-UI audit P3): operators could only see a
+			// COUNT before pruning. The rows are MASKED - a push endpoint embeds a
+			// secret token in its path, so we return origin + opaque ref + the
+		// subscription metadata, never the endpoint or keys.
+			return json(res, 200, {
+				count: store.listPushSubs().length,
+				subs: store.listPushSubs().map((s) => ({
+					ref: Store.pushSubRef(s.endpoint),
+					origin: (() => { try { return new URL(s.endpoint).origin; } catch { return "(invalid endpoint)"; } })(),
+					ua: s.ua || "",
+					at: s.at || "",
+				})),
+			});
 		if (p === "/api/kernel") return json(res, 200, await kernel.health());
 		if (p === "/api/kernel/tools") {
 			try {

@@ -364,3 +364,38 @@ test("confused-deputy: raw kernel pointer (foreign bus id) is not inbox authorit
 	const t = await call("/api/tenant");
 	assert.equal(t.status, 200);
 });
+
+test("admin push list is masked (route-vs-UI audit P3): refs, never raw endpoints", async () => {
+	// A push endpoint embeds a secret service token in its path. The admin
+	// list must identify rows WITHOUT echoing the secret: origin + opaque
+	// ref + device metadata only. Pruning works by ref, so the raw endpoint
+	// never has to leave the server.
+	const secretEndpoint = "https://push.example.com/send/SECRET-TOKEN-abc123";
+	await call("/api/push/subscribe", {
+		method: "POST",
+		body: JSON.stringify({
+			endpoint: secretEndpoint,
+			keys: { p256dh: "BP-pk-should-not-leak", auth: "auth-key-should-not-leak" },
+		}),
+	});
+	const list = await call("/api/push/subscriptions");
+	assert.equal(list.status, 200);
+	assert.equal(list.body.count, 1);
+	const row = list.body.subs[0];
+	assert.equal(row.origin, "https://push.example.com");
+	assert.equal(row.ref.length, 12);
+	// the secret token and keys must NOT appear anywhere in the response
+	const raw = JSON.stringify(list.body);
+	assert.ok(!raw.includes("SECRET-TOKEN-abc123"), "endpoint token leaked");
+	assert.ok(!raw.includes("BP-pk-should-not-leak"), "p256dh key leaked");
+	assert.ok(!raw.includes("auth-key-should-not-leak"), "auth key leaked");
+	// prune by ref
+	const un = await call("/api/push/unsubscribe", {
+		method: "POST",
+		body: JSON.stringify({ ref: row.ref }),
+	});
+	assert.equal(un.status, 200);
+	assert.equal(un.body.unsubscribed, true);
+	assert.equal(un.body.total, 0);
+	assert.equal((await call("/api/push/subscriptions")).body.count, 0);
+});

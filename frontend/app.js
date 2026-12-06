@@ -1958,6 +1958,62 @@ $("#pushUnsubBtn")?.addEventListener("click", async () => {
 	}
 });
 
+// ---- Admin: push subscription list (route-vs-UI audit P3) --------------------
+// Operators could only see a COUNT of push subscriptions before pruning. This
+// renders the masked read model (service origin + device metadata + an opaque
+// ref). Raw endpoints embed a push-service secret token in their path, so they
+// never leave the server - per-row Unsubscribe prunes by ref instead.
+async function renderPushSubs() {
+	const box = $("#pushSubs");
+	if (!box) return;
+	try {
+		const { count, subs } = await api("/api/push/subscriptions");
+		if (!count) {
+			box.textContent = "No push subscriptions registered yet.";
+			return;
+		}
+		box.textContent = "";
+		const h = document.createElement("div");
+		h.className = "status";
+		h.textContent = `${count} subscription${count === 1 ? "" : "s"} (masked)`;
+		box.appendChild(h);
+		for (const s of subs) {
+			const row = document.createElement("div");
+			row.className = "row";
+			row.title = `ref ${s.ref} - registered ${s.at || "unknown"} from "${s.ua || "unknown device"}". The raw endpoint is never shown: it embeds a secret push-service token.`;
+			row.textContent = `${s.origin} - ${s.ua || "unknown device"} - ${s.at || ""} `;
+			const del = document.createElement("button");
+			del.type = "button";
+			del.textContent = "Unsubscribe";
+			del.title = "Remove this push subscription (prunes the stored record on the server)";
+			del.onclick = async () => {
+				await api("/api/push/unsubscribe", { method: "POST", body: JSON.stringify({ ref: s.ref }) });
+				await renderPushSubs();
+				$("#pushStatus").textContent = "subscription pruned";
+			};
+			row.appendChild(del);
+			box.appendChild(row);
+		}
+	} catch (err) {
+		box.textContent = "push subscription list unavailable: " + err.message;
+	}
+}
+
+// ---- Admin: auth status banner (route-vs-UI audit P2) ------------------------
+// /api/auth/status was an orphan route: nothing surfaced WHETHER the workspace
+// is gated or how. On gated deployments the honest answer belongs at boot -
+// name the mode and the expected header so a 401 is never a mystery. Public
+// (ungated) tenants stay silent: no banner to hide behind. Advisory-only:
+// a failure here must never block boot.
+async function authStatusBanner() {
+	try {
+		const st = await api("/api/auth/status");
+		if (st?.required) {
+			showBanner(`Workspace is gated (${st.mode}). Calls need ${st.header}.`, "info");
+		}
+	} catch { /* advisory-only */ }
+}
+
 // ---- navigation & boot -------------------------------------------------------
 // Composer + button (muse's circular plus): a fresh conversation.
 $("#composerPlus").onclick = () => newChat();
@@ -2019,4 +2075,9 @@ if ("serviceWorker" in navigator)
 	if (list.length) await selectSession(list[0].id);
 	else await newChat();
 	refreshApprovals();
+	// Route-vs-UI audit gaps (2026-12-06): surface auth gating at boot and
+	// render the admin push-subscription list. Both are advisory surfaces -
+	// failures land in their own containers, never in the boot path.
+	renderPushSubs();
+	authStatusBanner();
 })();

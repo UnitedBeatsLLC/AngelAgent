@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.43.8 — 2026-12-06
+
+### Added (route-vs-UI audit gap closure — the 47-route cross-check P2/P3)
+
+- **Auth status at boot (P2):** `/api/auth/status` was an orphan route — nothing surfaced whether the workspace is gated or how. The boot sequence now fetches it and shows a calm `.banner.info` notice on gated deployments ("Workspace is gated (mode). Calls need header.") so a 401 is never a mystery; public tenants stay silent. Advisory-only: a failure there never blocks boot.
+- **Admin push-subscription list (P3):** operators could only see a COUNT before pruning. `/api/push/subscriptions` now returns a masked read model — push-service origin + device metadata + an opaque 12-char ref, never the raw endpoint (it embeds a secret push-service token) or keys. The Web Push panel renders the list with per-row Unsubscribe; pruning goes by ref (`store.removePushSubByRef`). New gate asserts the response contains neither the endpoint token nor the keys.
+
+### Fixed
+
+- **`deploy/soak-daily.sh` retry hardening:** a single failed ssh connect (the known wake-time network race) used to cost a whole soak day and silently break the 7-day chain — this is exactly what ate 12-04 and 12-05. Three attempts with backoff now absorb the race.
+
+### Docs / governance
+
+- **SOAK LEDGER GAP:** the mirror ledger has day 1 (12-03, accepted after iteration) and day 4 (12-06, accepted ×4) but zero entries for days 2–3 (12-04, 12-05 — the ssh failures). The 7-day tenant-zero soak is NOT a consecutive run and the consensus gate "soak closes 2026-12-10" is invalid as stated. Pending Robert: restart the count from 12-06 (honest close ~12-13) or accept a documented 5-of-7 with the gap named.
+- Recorded two environment gotchas to L2 memory: Git-Bash `MSYS_NO_PATHCONV=1` is required for Windows CLI flags (`schtasks /query` silently became an invalid-argument error that faked a "task missing" diagnosis), and this changelog's header format drifted to `## <ver> — <date>` while release automation still targeted `## [Unreleased]` — making version-bump writes silent no-ops. Both fixed.
+
+## 0.43.7 — 2026-12-06
+
+### Added (multi-model consensus step 1 — embedder seam, FLAG-OFF)
+
+- **`backend/src/embedder.js`:** a real-embedding-model path behind the existing `embedText` seam with the deterministic hash embedder as the degradation fallback. Model inference runs in an external binary via CLI transport (`ANGELAGENT_EMBEDDER=model` + `ANGELAGENT_EMBEDDER_BIN`/`_ARGS`, stdin text in, 384-float JSON out, 2s timeout) so the backend stays zero-dependency. Any transport/timeout/shape failure degrades to hash: model down is never data loss and never a dropped write.
+- **The no-mix rule (adopted from the dissent):** facts stamp `embeddingModel`; search only cosine-scores within one embedder's vectors. `putFact`/`searchFacts` are async (5 call sites updated); both stores inherit the seam. Export projections strip `embeddingModel` alongside `embedding`.
+- Six new gates in `backend/test/embedder.test.js`: flag-off parity (byte-identical hash vectors), real CLI transport, missing-binary and garbage-output degradation, the no-mix rule, vector-free search results. Suite 100/100.
+
+### Notes
+
+- Production cutover stays flag-gated on the tenant-zero soak close AND the 12GB disk-margin gate (the consensus dissent conditions, adopted). This release deploys flag-off code only.
+
 ## 0.43.6 — 2026-12-06
 
 ### Fixed (stale-client class at the source)
