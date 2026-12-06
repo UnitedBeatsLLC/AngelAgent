@@ -3,9 +3,11 @@
 ## Current queue (v0.43.x)
 
 - [x] v0.43.0: §12.3 v0.2 safety controls (session binding + muse.js targetSession bug, replay dedupe, mutual fingerprints, ext version pinning + denylist, clock skew) + full suite repair (60/60 + 94/94 green, clean self-exit)
-- [ ] v0.2 remainder: multi-account collision binding (§12.3 #5 — one browser profile, many work accounts must not cross-bind) + host-permission scoping rollout per adapter (§12.3 #6)
-- [ ] Tenant-zero 7-day soak: day 3/7 check due 09:00 2026-12-06 (daily criterion = fault-injection suite run); soak end 2026-12-10
-- [ ] VM guest polish: rename stale `IRONBEAT_PG_READY` marker → `ANGELAGENT_PG_READY` (build script + README + probe); fix `devtmpfs on /dev failed: Resource busy` mount warning + pg crash-recovery "invalid record length" noise in guest pg.log
+- [x] v0.2 remainder: multi-account collision binding (§12.3 #5 — one browser profile, many work accounts must not cross-bind) + host-permission scoping rollout per adapter (§12.3 #6) — COMPLETE in v0.43.1
+- [ ] Tenant-zero 7-day soak: day 4/7 SOAK-OK 8/8 on 2026-12-06 (off-host ledger mirror verified; incl. 5/5 fault-injection). Next: day 5/7 check due 09:00 2026-12-07 (task `TenantZero-Soak` Ready); soak end 2026-12-10
+- [ ] Onboarding gaps (see ONBOARDING.md, rehearsal 2026-12-05): R-1 self-serve signup/request-access, R-3 tenant teardown route, R-4 agent-key capture UI — all tenant-zero-safe as-is; fix before customer #2
+- [x] VM guest polish: `IRONBEAT_PG_READY` marker → `ANGELAGENT_PG_READY` — already renamed in `deploy/guest/build-pg-rootfs.py` (verified 2026-12-06; DEPLOY.md/MEMORY.md keep their `IRONBEAT_*` mentions as the intentional rename-mapping + legacy-history notes)
+- [ ] VM guest polish (open): fix `devtmpfs on /dev failed: Resource busy` mount warning + pg crash-recovery "invalid record length" noise in guest pg.log
 - [ ] Tenant-zero rehearsal open findings (customer path): R-1 no self-serve signup, R-3 no tenant teardown, R-4 agent keys visible only in network response (no UI surface)
 - [ ] Frontend verification debt (from the v0.42.x UI rebuild): website client-function test sweep + tooltip/UX audit re-check — rebuild landed during a transport outage and was never fully exercised in a live browser
 - [ ] Reconstructed-test rule enforced from v0.43.0: a test file counts only after a GREEN RUN (v0.42.x claimed "written" files that had never executed — four invented-API drift classes surfaced on first run: harness-vs-TestContext `t.after`, mint 200-vs-201 + missing `?tenant=`, unregistered recipient 404, vacuous empty-log pass)
