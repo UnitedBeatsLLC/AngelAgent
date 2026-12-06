@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.43.11 — 2026-12-06
+
+### Fixed (audit P2: first-paint "Loading..." lies)
+
+- **Honest loading states.** Four status chips (`#sandboxCaps`, `#memBackend`, `#systemStatus`, `#aggregates`) shipped with static "Loading..." text that claimed fetch activity in views you had never opened — nothing was loading, and if you never opened the view the lie stayed on screen indefinitely. The static text is gone (first paint shows an empty chip); the loaders (`loadSandbox`, `loadMemory`, `loadSystem`) now set "Loading..." only during their real fetch window, where `fill()`/`statusFail()` resolve it within the load. Same honesty rule as the v0.43.3 status-node work: every loading claim is true while it is displayed.
+
+### Verified
+
+- Suite 101/101; live check of the first-paint/open states follows this deploy.
+
 ## 0.43.10 — 2026-12-06
 
 ### Fixed (audit P2: tenant switch ate unsent drafts)

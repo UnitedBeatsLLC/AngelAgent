@@ -651,6 +651,10 @@ function statusFail(sel, label, e) {
 // Full lifecycle coverage (create/exec/snapshot/rollback/pause/resume/destroy)
 // for both drivers: the workspace dev cell and real Cloud Hypervisor microVMs.
 async function loadSandbox() {
+	// Honest loading state (audit P2): "Loading..." is only true while a fetch
+	// is in flight - a never-opened view must not claim activity at first
+	// paint. fill()/statusFail() resolve this node within the load window.
+	$("#sandboxCaps").textContent = "Loading...";
 	try {
 		const [caps, sessions] = await Promise.all([
 			api("/api/sandbox"),
@@ -995,6 +999,9 @@ $("#spaceForm").onsubmit = async (e) => {
 
 // ---- Memory & Agents: L2 facts ---------------------------------------------
 async function loadMemory() {
+	// Honest loading state (audit P2): same rule as loadSandbox - the chip
+	// says "Loading..." only during the real fetch window.
+	$("#memBackend").textContent = "Loading...";
 	try {
 	const [list, backend] = await Promise.all([
 		api("/api/memory"),
@@ -1321,6 +1328,11 @@ $("#msgForm").onsubmit = async (e) => {
 // Every backend capability surface in one place (health, kernel, sandbox,
 // prompt, tools, meter) — read-only by design.
 async function loadSystem() {
+	// Honest loading state (audit P2): both admin chips load in this one
+	// pass, so both claim "Loading..." only while the fetches run.
+	$("#systemStatus").textContent = "Loading...";
+	$("#aggregates").textContent = "Loading...";
+
 	try {
 		const [health, kernel, kernelTools, sandbox, prompt, tools, meter] =
 			await Promise.all([
