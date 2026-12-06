@@ -292,13 +292,28 @@ async function newChat(parentId = null) {
 // Approvals gate effectful agent actions; the badge lives on the nav and the
 // panel lives in the Console because decisions unblock the chat loop itself.
 async function refreshApprovals() {
-	const list = await api("/api/approvals?status=pending");
+	// Self-guarded (Bobbi CDP probe 2026-12-06): callers fire this after their
+	// own try/catch (demo tools, nav switches, boot), and its bare 401 used to
+	// escape as an unhandled rejection AND overwrite the caller's specific
+	// banner with the generic gate text. api() already banners the failure;
+	// here we just leave the panel as-is.
+	let list;
+	try {
+		list = await api("/api/approvals?status=pending");
+	} catch {
+		return;
+	}
 	$("#apprBadge").textContent = list.length || "";
 	const decide = (id, decision) => async () => {
-		await api(`/api/approvals/${id}/decide`, {
-			method: "POST",
-			body: JSON.stringify({ decision, by: "owner" }),
-		});
+		try {
+			await api(`/api/approvals/${id}/decide`, {
+				method: "POST",
+				body: JSON.stringify({ decision, by: "owner" }),
+			});
+		} catch (err) {
+			showBanner(`Approval decision failed: ${String(err?.message || err)}`);
+			return;
+		}
 		refreshApprovals();
 		if (currentSession) selectSession(currentSession); // resumed turn appends messages
 	};
@@ -337,23 +352,41 @@ async function refreshApprovals() {
 // Session internals: checkpointed tool turns + subagent list (both were
 // API-only before the consolidation pass — now the dashboard covers them).
 $("#ckptBtn").onclick = async () => {
-	if (!currentSession) return;
-	const ckpts = await api(`/api/sessions/${currentSession}/checkpoints`);
-	$("#sessionInternals").textContent = ckpts.length
-		? ckpts
-				.map(
-					(c) =>
-						`[${c.status}] ${c.toolName || "turn"} ${c.summary || ""} (${c.id})`,
-				)
-				.join("\n")
-		: "No checkpoints in this session.";
+	// No-session used to be a bare `return` - a completely dead click
+	// (Bobbi CDP probe 2026-12-06). Say so inline instead.
+	if (!currentSession) {
+		$("#sessionInternals").textContent =
+			"No session selected - checkpoints live on a session. Start or open a chat first (while the workspace is gated, sessions cannot load: paste the gateway token in Config \u2192 Gateway token).";
+		return;
+	}
+	try {
+		const ckpts = await api(`/api/sessions/${currentSession}/checkpoints`);
+		$("#sessionInternals").textContent = ckpts.length
+			? ckpts
+					.map(
+						(c) =>
+							`[${c.status}] ${c.toolName || "turn"} ${c.summary || ""} (${c.id})`,
+					)
+					.join("\n")
+			: "No checkpoints in this session.";
+	} catch (err) {
+		inlineFail("#sessionInternals", "Checkpoints", err);
+	}
 };
 $("#subListBtn").onclick = async () => {
-	if (!currentSession) return;
-	const subs = await api(`/api/sessions/${currentSession}/subagents`);
-	$("#sessionInternals").textContent = subs.length
-		? subs.map((s) => `[${s.status}] ${s.id} - ${s.task || ""}`).join("\n")
-		: "No subagents in this session.";
+	if (!currentSession) {
+		$("#sessionInternals").textContent =
+			"No session selected - subagents live on a session. Start or open a chat first (while the workspace is gated, sessions cannot load: paste the gateway token in Config \u2192 Gateway token).";
+		return;
+	}
+	try {
+		const subs = await api(`/api/sessions/${currentSession}/subagents`);
+		$("#sessionInternals").textContent = subs.length
+			? subs.map((s) => `[${s.status}] ${s.id} - ${s.task || ""}`).join("\n")
+			: "No subagents in this session.";
+	} catch (err) {
+		inlineFail("#sessionInternals", "Subagents", err);
+	}
 };
 
 // ---- Console: chat actions -------------------------------------------------
@@ -401,12 +434,21 @@ $("#councilBtn").onclick = async () => {
 $("#subagentBtn").onclick = async () => {
 	const task = $("#input").value.trim();
 	if (!task) return alert("Type the subagent task in the message box first.");
-	if (!currentSession) await newChat();
+	// The running label goes up BEFORE any await, and every failure lands
+	// inline (Bobbi CDP probe 2026-12-06: a gated click used to die as an
+	// unhandled rejection inside newChat, before the label was ever set).
 	$("#subagentOut").textContent = "subagent running...";
-	const out = await api(`/api/sessions/${currentSession}/subagents`, {
-		method: "POST",
-		body: JSON.stringify({ task }),
-	});
+	let out;
+	try {
+		if (!currentSession) await newChat();
+		out = await api(`/api/sessions/${currentSession}/subagents`, {
+			method: "POST",
+			body: JSON.stringify({ task }),
+		});
+	} catch (err) {
+		inlineFail("#subagentOut", "Subagent", err);
+		return;
+	}
 	fill(
 		"#subagentOut",
 		`subagent ${out.status}: `,
@@ -821,7 +863,7 @@ $("#sandboxForm").onsubmit = async (e) => {
 				: `created ${s.id.slice(0, 8)} for ${s.userId}`;
 		loadSandbox();
 	} catch (err) {
-		$("#sandboxStatus").textContent = err.message;
+		inlineFail("#sandboxStatus", "Create sandbox", err);
 	}
 };
 $("#sandboxRefresh").onclick = loadSandbox;
@@ -985,13 +1027,20 @@ async function loadSpaces() {
 }
 $("#spaceForm").onsubmit = async (e) => {
 	e.preventDefault();
-	await api("/api/spaces", {
-		method: "POST",
-		body: JSON.stringify({
-			name: $("#spaceName").value,
-			html: $("#spaceHtml").value || "<h1>Untitled space</h1>",
-		}),
-	});
+	try {
+		await api("/api/spaces", {
+			method: "POST",
+			body: JSON.stringify({
+				name: $("#spaceName").value,
+				html: $("#spaceHtml").value || "<h1>Untitled space</h1>",
+			}),
+		});
+	} catch (err) {
+		// Inline failure; the draft name/HTML stay put (Bobbi CDP probe
+		// 2026-12-06: this used to escape as an unhandled rejection).
+		inlineFail("#spaceList", "Publish space", err);
+		return;
+	}
 	$("#spaceName").value = "";
 	$("#spaceHtml").value = "";
 	loadSpaces();
@@ -1264,6 +1313,7 @@ $("#coordBtn").onclick = async () => {
 		});
 	} catch (err) {
 		showBanner(`Coordinator claim failed: ${String(err?.message || err)}`);
+		inlineFail("#channelList", "Coordinator claim", err);
 		return;
 	}
 	loadMessages();
@@ -1271,10 +1321,17 @@ $("#coordBtn").onclick = async () => {
 $("#chanForm").onsubmit = async (e) => {
 	e.preventDefault();
 	const me = loadMe();
-	if (!me)
-		return alert(
+	if (!me) {
+		// Was an alert() - invisible to anything but a human eye and it blocks
+		// the page (Bobbi CDP probe 2026-12-06). Banner + inline instead.
+		showBanner(
 			"Register this device first (it becomes the channel creator).",
+			"warn",
 		);
+		$("#channelList").textContent =
+			"Register this device first - it becomes the channel creator.";
+		return;
+	}
 	try {
 		await api("/api/channels", {
 			method: "POST",
@@ -1286,13 +1343,14 @@ $("#chanForm").onsubmit = async (e) => {
 		$("#chanName").value = "";
 		loadMessages();
 	} catch (err) {
-		alert(err.message);
+		inlineFail("#channelList", "Create channel", err);
 	}
 };
 $("#msgForm").onsubmit = async (e) => {
 	e.preventDefault();
 	const me = loadMe();
-	if (!me) return alert("Register this device first.");
+	if (!me)
+		return showBanner("Register this device first.", "warn");
 	const target = $("#msgChannel").value.trim();
 	const envelope = target.startsWith("DM:")
 		? {
@@ -1477,6 +1535,11 @@ $("#tenantForm").onsubmit = async (e) => {
 	}
 };
 $("#provisionBtn").onclick = async () => {
+	if (!$("#hierarchyJson").value.trim()) {
+		$("#provisionOut").textContent =
+			"Paste the tenant hierarchy JSON first - nothing to provision yet.";
+		return;
+	}
 	try {
 		const hierarchy = JSON.parse($("#hierarchyJson").value);
 		const out = await api("/api/tenants/provision", {
@@ -1765,6 +1828,11 @@ async function loadConfig() {
 	);
 }
 $("#flowSave").onclick = async () => {
+	if (!$("#flowEditor").value.trim()) {
+		$("#flowStatus").textContent =
+			"Paste the flow-rules JSON first - nothing to save yet.";
+		return;
+	}
 	try {
 		const rules = JSON.parse($("#flowEditor").value);
 		await api("/api/flow-rules", {
@@ -1782,9 +1850,15 @@ $("#flowSave").onclick = async () => {
 };
 $("#manifestBtn").onclick = async () => {
 	const scope = $("#manifestScope").value.trim() || "owner";
-	const out = await api(
-		"/api/workspace/manifest?scope=" + encodeURIComponent(scope),
-	);
+	let out;
+	try {
+		out = await api(
+			"/api/workspace/manifest?scope=" + encodeURIComponent(scope),
+		);
+	} catch (err) {
+		inlineFail("#manifestOut", "Preview scope", err);
+		return;
+	}
 	$("#manifestOut").textContent = JSON.stringify(out, null, 2);
 };
 $("#gwSave").onclick = async () => {
@@ -1792,7 +1866,7 @@ $("#gwSave").onclick = async () => {
 	if (v) localStorage.setItem("angelagent-gateway-token", v);
 	else localStorage.removeItem("angelagent-gateway-token");
 	if (!v) {
-		alert("Gateway token cleared.");
+		showBanner("Gateway token cleared.", "info");
 		return;
 	}
 	// Validate before claiming success (rehearsal R-2: a garbage token used to
@@ -1805,17 +1879,18 @@ $("#gwSave").onclick = async () => {
 			headers: { Authorization: "Bearer " + v },
 		});
 		if (probe.status === 401) {
-			alert(
+			showBanner(
 				"Token saved, but the server REJECTED it. Double-check the value - the workspace stays gated until the token is valid.",
 			);
 		} else {
-			alert("Gateway token accepted - workspace unlocked.");
+			showBanner("Gateway token accepted - workspace unlocked.", "info");
 		}
 	} catch {
 		// Server unreachable: be honest that we could not verify rather than
 		// claiming either outcome (no silent fallbacks).
-		alert(
+		showBanner(
 			"Gateway token saved for this browser (could not verify - server unreachable).",
+			"warn",
 		);
 	}
 };
@@ -1881,11 +1956,19 @@ $("#tenantSave").onclick = () => {
 	doTenantSwitch(raw);
 };
 $("#wsSave").onclick = async () => {
-	if (!wsCurrentFile) return;
-	await api("/api/workspace/file/" + encodeURIComponent(wsCurrentFile), {
-		method: "PUT",
-		body: JSON.stringify({ content: $("#wsEditor").value }),
-	});
+	if (!wsCurrentFile) {
+		$("#wsStatus").textContent = "Select a workspace file first.";
+		return;
+	}
+	try {
+		await api("/api/workspace/file/" + encodeURIComponent(wsCurrentFile), {
+			method: "PUT",
+			body: JSON.stringify({ content: $("#wsEditor").value }),
+		});
+	} catch (err) {
+		$("#wsStatus").textContent = `save failed: ${err.message}`;
+		return;
+	}
 	$("#wsStatus").textContent = `saved ${wsCurrentFile}`;
 };
 $("#connForm").onsubmit = async (e) => {
@@ -1919,13 +2002,19 @@ $("#connForm").onsubmit = async (e) => {
 		$("#connRef").value = "";
 		loadConfig();
 	} catch (err) {
-		alert(err.message);
+		showBanner(`Add connector failed: ${String(err?.message || err)}`);
 	}
 };
 
 // ---- Admin: export/import ----------------------------------------------------
 $("#exportBtn").onclick = async () => {
-	const bundle = await api("/api/export");
+	let bundle;
+	try {
+		bundle = await api("/api/export");
+	} catch (err) {
+		inlineFail("#exportOut", "Export", err);
+		return;
+	}
 	const blob = new Blob([JSON.stringify(bundle, null, 2)], {
 		type: "application/json",
 	});
@@ -1985,7 +2074,13 @@ $("#pushBtn")?.addEventListener("click", async () => {
 	}
 });
 $("#pushTestBtn")?.addEventListener("click", async () => {
-	const out = await api("/api/push/test", { method: "POST", body: "{}" });
+	let out;
+	try {
+		out = await api("/api/push/test", { method: "POST", body: "{}" });
+	} catch (err) {
+		$("#pushStatus").textContent = "test push failed: " + err.message;
+		return;
+	}
 	$("#pushStatus").textContent =
 		`test push: sent=${out.sent} failed=${out.failed} subs=${out.subscriptions}`;
 });
@@ -2064,7 +2159,32 @@ async function authStatusBanner() {
 
 // ---- navigation & boot -------------------------------------------------------
 // Composer + button (muse's circular plus): a fresh conversation.
-$("#composerPlus").onclick = () => newChat();
+// The sidebar #newChat / #sideChat buttons shipped with NO handlers at all -
+// completely dead clicks (Bobbi CDP probe 2026-12-06). All three entry
+// points now share one guarded starter so a failure names itself in the
+// banner instead of dying as an unhandled rejection.
+async function startChat(parentId = null) {
+	try {
+		await newChat(parentId);
+	} catch (err) {
+		const gated = /authentication/i.test(String(err?.message || ""));
+		showBanner(
+			`Couldn't start the chat: ${String(err?.message || err)}${gated ? " - paste the gateway token in Config \u2192 Gateway token." : ""}`,
+		);
+	}
+}
+$("#composerPlus").onclick = () => startChat();
+$("#newChat").onclick = () => startChat();
+$("#sideChat").onclick = () => {
+	if (!currentSession) {
+		showBanner(
+			"Side chats branch from an open conversation - start a new chat first.",
+			"warn",
+		);
+		return;
+	}
+	startChat(currentSession);
+};
 // Area switch: lazy-loads each area's data the first time it is opened so the
 // Console (the hot path) stays instant.
 document.querySelectorAll(".nav").forEach(
@@ -2128,8 +2248,19 @@ if ("serviceWorker" in navigator)
 	renderPushSubs();
 	authStatusBanner();
 	await loadTenant();
-	const list = await api("/api/sessions");
-	if (list.length) await selectSession(list[0].id);
-	else await newChat();
+	try {
+		const list = await api("/api/sessions");
+		if (list.length) await selectSession(list[0].id);
+		else await newChat();
+	} catch (e) {
+		// Gated or unreachable: the header status must resolve to the truth
+		// instead of sitting on "loading workspace details..." forever
+		// (Bobbi CDP probe 2026-12-06).
+		const st = $("#chatStatus");
+		if (st)
+			st.textContent = /authentication/i.test(String(e?.message || ""))
+				? "Gated - paste the gateway token in Config \u2192 Gateway token to unlock this workspace"
+				: `Offline - ${e?.message || "could not load sessions"}`;
+	}
 	refreshApprovals();
 })();
