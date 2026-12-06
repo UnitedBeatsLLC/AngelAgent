@@ -2,12 +2,15 @@
 
 Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`.
 
-## Now (v0.40.x) — Production + ship-gates closed
+## Now (v0.43.x) — Universal connector v0.2 hardening + soak in flight
 
 - [x] Deployed to Hetzner (unitedbeats.net): pm2 + SSE Nginx, FreeLLM front door (ChatGPT + OpenRouter channels), provider-agnostic tool loop (v0.34-0.35)
 - [x] Ship-gates CLOSED: interop acceptance (10/10), tenant-zero acceptance (7/7), tenant-isolation GAP list (85/85 suite) (v0.35-0.39)
 - [x] muse-style web client (v0.39) + cross-check QA fixes: error banners, 11 empty states, gated-workspace messaging (v0.39.2)
 - [x] Universal connector spec (docs/UNIVERSAL_CONNECTOR_SPEC.md) + sanitization audit (v0.40.0)
+- [x] Connector v0.1 LIVE proof (v0.42.1): real-browser extension load, pairing, leg-1 signed turns through the real content-script path; 4 live-only bugs fixed (CryptoKeys-in-storage, Buffer-not-portable, MV3 alarms, liveness ping-select); council critique folded into §12 (v0.42.3)
+- [x] Fault-injection backlog F1-F6 COMPLETE + tenant-zero 7-day soak infra (v0.42.2): the BOUNDARIES.md failure modes are executable evidence
+- [x] Connector v0.2 safety class (v0.43.0): session-identity binding, cross-transport replay dedupe, mutual fingerprints, extension supply-chain pinning + denylist, clock-skew window; acceptance suite rebuilt + verified green (tests/ 60/60, backend/ 94/94)
 
 ## Legacy Now (v0.3.x) — Spec-locked backend
 

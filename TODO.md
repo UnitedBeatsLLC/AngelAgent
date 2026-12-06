@@ -1,5 +1,15 @@
 # AngelAgent — TODO
 
+## Current queue (v0.43.x)
+
+- [x] v0.43.0: §12.3 v0.2 safety controls (session binding + muse.js targetSession bug, replay dedupe, mutual fingerprints, ext version pinning + denylist, clock skew) + full suite repair (60/60 + 94/94 green, clean self-exit)
+- [ ] v0.2 remainder: multi-account collision binding (§12.3 #5 — one browser profile, many work accounts must not cross-bind) + host-permission scoping rollout per adapter (§12.3 #6)
+- [ ] Tenant-zero 7-day soak: day 3/7 check due 09:00 2026-12-06 (daily criterion = fault-injection suite run); soak end 2026-12-10
+- [ ] VM guest polish: rename stale `IRONBEAT_PG_READY` marker → `ANGELAGENT_PG_READY` (build script + README + probe); fix `devtmpfs on /dev failed: Resource busy` mount warning + pg crash-recovery "invalid record length" noise in guest pg.log
+- [ ] Tenant-zero rehearsal open findings (customer path): R-1 no self-serve signup, R-3 no tenant teardown, R-4 agent keys visible only in network response (no UI surface)
+- [ ] Frontend verification debt (from the v0.42.x UI rebuild): website client-function test sweep + tooltip/UX audit re-check — rebuild landed during a transport outage and was never fully exercised in a live browser
+- [ ] Reconstructed-test rule enforced from v0.43.0: a test file counts only after a GREEN RUN (v0.42.x claimed "written" files that had never executed — four invented-API drift classes surfaced on first run: harness-vs-TestContext `t.after`, mint 200-vs-201 + missing `?tenant=`, unregistered recipient 404, vacuous empty-log pass)
+
 - [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, LiteLLM/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
 - [x] B1 (part 1): HyperNexus submodule initialized; kernel provider + SSE chat/stream + /api/kernel, live-verified vs kernel :7778 (13/13 tests)
 - [x] B1 (part 2): kernel MCP tool-calling loop through approval intents with checkpointed turns + resume on decision (live-verified: bash -> approval -> echo ping)
