@@ -119,6 +119,13 @@ async function main() {
 	// 2. telemetry listeners BEFORE any interaction
 	for (const domain of ["Runtime.enable", "Log.enable", "Network.enable", "Page.enable"])
 		await send(domain);
+	// Focus emulation (hard-won, 2026-12-06 rehearsal): an OCCLUDED Edge window keeps
+	// document.visibilityState=hidden, which throttles/freezees in-page fetch + timers;
+	// promise-returning Runtime.evaluate then hangs until timeout while sync evals answer
+	// instantly. Page.bringToFront alone is INSUFFICIENT (it reorders tabs within Edge, not
+	// the OS window). This makes the page believe it is focused regardless of OS state.
+	await send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+	await send("Page.bringToFront").catch(() => {});
 	await sleep(2500); // let first paint + boot fetches settle
 
 	// phase: shell load (unauthenticated state + gate UX)

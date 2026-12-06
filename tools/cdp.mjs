@@ -132,6 +132,9 @@ const SENDERS = [
 async function post(urlSubstr, message) {
 	await withPage(urlSubstr, async (c) => {
 		await c.send("Page.bringToFront").catch(() => {});
+		// See tools/cdp-audit.cjs note (2026-12-06): bringToFront alone is insufficient when the
+		// Edge WINDOW is occluded — hidden visibilityState throttles fetch/timers to a hang.
+		await c.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
 		// 1) focus the composer with a real click
 		let clicked = null;
 		for (const sel of COMPOSERS) {
