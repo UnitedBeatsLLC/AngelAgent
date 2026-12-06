@@ -1,5 +1,7 @@
 # Version
 
+**0.42.6** — 2026-12-05. ONNX HONEST-DISABLE (consensus rule: no green banner over degradation): /api/memory/backend now reports search-mode truth (vectorSearch/search fields, ON only when the store provides it) and the Memory view names the mode explicitly - "keyword/FTS only - vector search OFF" with a tooltip explaining why. Suite: 94.
+
 **0.42.5** — 2026-12-05. TENANT-ZERO REHEARSAL R-2 FIX: gateway-token save now VALIDATES before claiming success (garbage token used to toast "saved" while the workspace stayed gated - the customer's first action lied). Probe semantics: bare /api/tenant 401 = rejected, else accepted; unreachable server reports honestly instead of guessing. Rehearsal scorecard: login 37ms, UI provision + export green; open findings R-1 no self-serve signup, R-3 no tenant teardown, R-4 agent keys only in network response. Suite: 94.
 
 **0.42.4** — 2026-12-05. E2E AUDIT P2 BATCH: empty "Switch tenant" no longer silently jumps to demo (audit B1, fail-loud + no state change), Approvals jump-link no longer wipes the nav highlight (audit F-2, keeps the parent area active per the jump-shortcut design), JSON textareas get full panel width (audit B7). Audit B8 closed as stale-build phantom - push enable/test/unsubscribe and gateway-token save feedback all already present at HEAD. Suite: 94.

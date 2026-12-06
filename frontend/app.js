@@ -894,8 +894,15 @@ async function loadMemory() {
 				)
 			: [h("li", {}, "No facts yet.")],
 	);
+	// Honest search-mode label (consensus 2026-12-05: no green banner over a
+	// degraded mode). Vector/semantic recall shows ON only when the store
+	// reports it; otherwise we name keyword/FTS explicitly so nobody assumes
+	// semantic search is working (the ONNX embedder is not installed).
 	$("#memBackend").textContent =
-		`search backend: ${backend.backend}${backend.ok ? " (ok)" : " (unhealthy - falling back to local hybrid store)"}`;
+		`search backend: ${backend.backend}${backend.ok ? " (ok)" : " (unhealthy - falling back to local hybrid store)"} · search mode: ${backend.vectorSearch ? "keyword + vector" : "keyword/FTS only - vector search OFF"}`;
+	$("#memBackend").title = backend.vectorSearch
+		? "Semantic recall is active in this store."
+		: "Semantic (vector) recall is disabled in this store - results are keyword/FTS matches only. Fixing this needs the embedding model; until then we say so instead of pretending.";
 }
 $("#factForm").onsubmit = async (e) => {
 	e.preventDefault();

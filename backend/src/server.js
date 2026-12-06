@@ -1441,9 +1441,21 @@ const server = createServer(async (req, res) => {
 							// VM (per-VM Postgres placement), say so — the dashboard and
 							// operators should know WHERE memory physically lives.
 							backend: pg.transport === "guest" ? "postgres-in-vm" : "postgres",
+							// Search-mode truth (no-silent-fallbacks): vector search is
+							// ON only when the store actually provides it, never assumed.
+							vectorSearch: Boolean(pg.vectorEnabled),
+							search: pg.vectorEnabled ? "keyword+vector" : "keyword/fts",
 							...(await pg.health()),
 						}
-					: { backend: "local-store", ok: true },
+					: {
+							backend: "local-store",
+							ok: true,
+							// The local store is keyword/FTS only — say so plainly.
+							// (Consensus 2026-12-05: a green banner must never hide a
+							// degraded mode; the ONNX embedder is not installed.)
+							vectorSearch: false,
+							search: "keyword/fts",
+						},
 			);
 		}
 		if (p === "/api/memory/search" && req.method === "GET") {
