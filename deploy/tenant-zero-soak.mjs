@@ -214,6 +214,11 @@ try {
 } catch (e) {
 	console.log("ledger write skipped:", String(e?.message || e));
 }
+// Echo the ledger line to stdout: soak-daily.sh extracts it from THIS output
+// to mirror the ledger off-host (J:\backups\hetzner-). Without the echo the
+// grep silently matches nothing and the off-host record never materializes -
+// found day 4 when the mirror file was missing entirely.
+console.log(JSON.stringify(line));
 console.log(`\nSOAK DAY ${line.day}: ${line.verdict} (${line.passed}/${line.total})`);
 if (failed.length) {
 	console.log("FAILED CRITERIA:", JSON.stringify(failed, null, 2));
