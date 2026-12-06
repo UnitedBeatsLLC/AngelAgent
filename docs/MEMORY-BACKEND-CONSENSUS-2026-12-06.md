@@ -6,6 +6,11 @@
 > this artifact was created so the ruling is made on readable evidence).
 > Participants: Muse (facilitator), ChatGPT, Gemini, Bobbi.
 > **Ruling is Robert's** — this document is the evidence, not the decision.
+>
+> **See also:** `docs/MEMORY-BACKEND-CONSENSUS.md` (v0.43.7) — the curated
+> decision doc (question, three plans, verdict) written by the lane that
+> captured this topic first. This file is the verbatim evidence appendix to
+> that document.
 
 ## Verbatim discussion (full memory-backend section)
 
