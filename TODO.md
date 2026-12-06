@@ -68,5 +68,7 @@
 - [x] P4: visible per-topic information-flow rules in-app (Robert-confirmed 2026-11-24) — rendered in the dashboard Admin area since v0.27.0
 - [ ] Agent-initiated connector calls through approval intents (A9 follow-up: owner-driven calls exist; wire the tool loop to `mcp-client` with fail-closed classification)
 - [ ] HyperNexus harness integration: route AngelAgent tool gateway through HyperNexus harnesses/MCP gateway (A4 — blocked on the HyperNexus lane's registry adoption)
+- [ ] P2 (route-vs-UI audit 2026-12-06): `/api/auth/status` is an orphan route — no UI or extension references it anywhere; decide: wire it into the gated-banner state machine (honest 401/403 surfacing at boot) or delete as dead code.
+- [ ] P3 (route-vs-UI audit 2026-12-06): `/api/push/subscriptions` has no admin view — operators cannot see which push subscriptions exist before pruning; add a read-only list to the Admin push panel.
 - [ ] P5: phone app shells (iOS/Android) — gated on Robert's store accounts
 - [ ] P6: pilot tenant decision + deploy — Robert decision (hosting/first tenant)
