@@ -205,29 +205,39 @@ export class Store {
   }
 
   // ---- L2 facts (shared memory, tenant+role scoped) ----
-  putFact({ tenantId, role = '*', key, value }) {
+  // Async since the 2026-12-06 embedder consensus: writes embed through the
+  // model seam (flag-off = the original hash embedder, behavior-identical) and
+  // stamp WHICH embedder produced the vector so search can enforce the
+  // no-mix rule. Callers must await (server.js routes and tests do).
+  async putFact({ tenantId, role = '*', key, value }) {
+    const { vector, model } = await embedTextAsync(
+      `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+    );
     const f = {
       id: this.id(), tenantId, role, key, value, updatedAt: this.now(),
-      embedding: embedText(`${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`),
+      embedding: vector, embeddingModel: model,
     };
     this.db.facts[`${tenantId}:${role}:${key}`] = f; this.save(); return f;
   }
 
   // Hybrid memory search (SPEC B2): keyword overlap + cosine similarity over
   // 384-dim embeddings (same dimensionality as the Muse reference MiniLM
-  // setup). The embedder here is a deterministic local hashing embedder so
-  // dev works offline; the pgvector deployment swaps in a real model behind
-  // this same interface (embedText) and SQL `<=>` distance.
-  searchFacts(tenantId, query, role = '*', limit = 10) {
-    const q = embedText(query);
+  // setup). The query embeds through the SAME seam as writes, and only facts
+  // from the SAME embedder are cosine-scored (ChatGPT's no-mix rule: a model
+  // vector against a hash vector is meaningless - those facts contribute
+  // keyword score only). Blend weights are the original 50/50 constants,
+  // pending recalibration on a real baseline corpus (consensus step 4).
+  async searchFacts(tenantId, query, role = '*', limit = 10) {
+    const { vector: q, model: qModel } = await embedTextAsync(query);
     const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
     return Object.values(this.db.facts)
       .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*' || role === '*'))
       .map(f => {
         const text = `${f.key} ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}`.toLowerCase();
         const keyword = [...terms].filter(t => text.includes(t)).length / Math.max(1, terms.size);
-        const vector = f.embedding?.length ? cosine(q, f.embedding) : 0;
-        return { ...f, embedding: undefined, score: Number((0.5 * keyword + 0.5 * Math.max(0, vector)).toFixed(4)) };
+        const sameModel = (f.embeddingModel || EMBED_HASH) === qModel;
+        const vector = sameModel && f.embedding?.length ? cosine(q, f.embedding) : 0;
+        return { ...f, embedding: undefined, embeddingModel: undefined, score: Number((BLEND_KEYWORD * keyword + BLEND_VECTOR * Math.max(0, vector)).toFixed(4)) };
       })
       .filter(f => f.score > 0)
       .sort((a, b) => b.score - a.score)
@@ -239,19 +249,19 @@ export class Store {
   }
 }
 
-// Deterministic 384-dim hashing embedder (dev stand-in for a MiniLM-class
-// model; same output dimensionality and interface as the pgvector target).
+// Embedder seam lives in embedder.js (2026-12-06 consensus). These exports
+// stay here for compatibility (pgvector.js imports them from store.js) and
+// for the flag-off path: `embedText` is the deterministic hash embedder.
+import { embedTextAsync, hashEmbed, EMBED_HASH } from "./embedder.js";
+
+// Search blend weights (original 50/50; consensus step 4 recalibrates these
+// on a real baseline corpus once the model embedder is live - do not "tune"
+// them by feel before that).
+const BLEND_KEYWORD = 0.5;
+const BLEND_VECTOR = 0.5;
+
 export function embedText(text) {
-  const dims = 384;
-  const vec = new Array(dims).fill(0);
-  for (const token of String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)) {
-    let h = 2166136261;
-    for (let i = 0; i < token.length; i++) { h ^= token.charCodeAt(i); h = Math.imul(h, 16777619); }
-    vec[Math.abs(h) % dims] += 1;
-    vec[Math.abs(h >> 8) % dims] += 0.5;
-  }
-  const norm = Math.hypot(...vec) || 1;
-  return vec.map(v => Number((v / norm).toFixed(6)));
+  return hashEmbed(text);
 }
 
 export function cosine(a, b) {

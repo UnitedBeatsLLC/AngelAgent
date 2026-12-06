@@ -125,10 +125,13 @@ export function validateTenant(t) {
 	return errors;
 }
 
-export function seedDemoTenant(store) {
+// Async since the 2026-12-06 embedder seam: seeding embeds through the same
+// flag-gated embedder as normal writes (flag-off = identical hash vectors).
+// The boot call site awaits this (ESM top-level await).
+export async function seedDemoTenant(store) {
 	if (!store.getTenant("demo")) {
 		store.putTenant(defaultTenant());
-		store.putFact({
+		await store.putFact({
 			tenantId: "demo",
 			role: "*",
 			key: "company",

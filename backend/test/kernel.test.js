@@ -496,7 +496,7 @@ test("sqlite store round-trips tenants, sessions, and facts", async () => {
 	const a = new SqliteStore(file);
 	a.putTenant({ id: "t1", brand: { displayName: "T1" } });
 	const s = a.createSession({ tenantId: "t1", userId: "u1" });
-	a.putFact({ tenantId: "t1", key: "k", value: "v" });
+	await a.putFact({ tenantId: "t1", key: "k", value: "v" });
 	a.close();
 	const b = new SqliteStore(file);
 	assert.equal(b.getTenant("t1").brand.displayName, "T1");

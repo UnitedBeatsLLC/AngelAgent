@@ -71,7 +71,7 @@ if (pg)
 	pg.ensureSchema().catch((err) =>
 		console.error("pg schema init failed:", err.message),
 	);
-seedDemoTenant(store);
+await seedDemoTenant(store);
 
 const MIME = {
 	".html": "text/html",
@@ -1528,7 +1528,7 @@ const server = createServer(async (req, res) => {
 			return json(
 				res,
 				200,
-				store.searchFacts(
+				await store.searchFacts(
 					t.id,
 					q,
 					url.searchParams.get("role") || "*",
@@ -1543,13 +1543,13 @@ const server = createServer(async (req, res) => {
 				200,
 				store
 					.getFacts(t.id, url.searchParams.get("role") || "*")
-					.map(({ embedding, ...f }) => f),
+					.map(({ embedding, embeddingModel, ...f }) => f),
 			);
 		}
 		if (p === "/api/memory" && req.method === "POST") {
 			const b = await body(req);
 			const t = store.getTenant(b.tenantId || "demo");
-			const fact = store.putFact({
+			const fact = await store.putFact({
 				tenantId: t.id,
 				role: b.role || "*",
 				key: b.key,
@@ -1567,7 +1567,7 @@ const server = createServer(async (req, res) => {
 			// Embeddings are internal index data: never leave the API (contract with
 			// GET /api/memory and export). Found live in v0.27.1 when the POST
 			// response echoed the full 384-dim vector back to the client.
-			const { embedding, ...safeFact } = fact;
+			const { embedding, embeddingModel, ...safeFact } = fact;
 			return json(res, 201, safeFact);
 		}
 		if (
@@ -1596,7 +1596,7 @@ const server = createServer(async (req, res) => {
 				),
 				tasks: store.listTasks(t.id),
 				approvals: store.listApprovals(t.id),
-				facts: store.getFacts(t.id).map(({ embedding, ...f }) => f),
+				facts: store.getFacts(t.id).map(({ embedding, embeddingModel, ...f }) => f),
 				connectors: store.listConnectors(t.id),
 				agents: store.listAgents(),
 				channels: store.listChannels(),
@@ -1633,7 +1633,7 @@ const server = createServer(async (req, res) => {
 			for (const f of b.facts || []) {
 				const key = `${f.tenantId}:${f.role}:${f.key}`;
 				if (!store.db.facts[key]) {
-					store.putFact(f);
+					await store.putFact(f);
 					counts.facts++;
 				}
 			}
