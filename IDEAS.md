@@ -74,3 +74,12 @@
 3. **Formal flow-rule proofs**: encode information-flow rules as taint labels
     and *prove* non-interference per tenant with a lightweight model checker —
     "mathematically cannot leak" is the ultimate privacy pitch.
+
+## 2026-12-06 — post-audit / rehearsal additions (grounded in what the E2E audit + tenant-zero rehearsal actually taught)
+
+1. **Unified tenant registry with first-class `teardown()`.** Today tenant ids live in five stores (tenant-agents, billing, sessions, memory, notification/connected-accounts) with uncoordinated delete paths — the rehearsal's R-3 gap. One registry module, one delete, a "what remains" report per teardown. Kills the silent-half-delete class outright.
+2. **Readiness-check-as-product.** The audit's 18-endpoint authenticated matrix + failure-injection suite generalized into a per-customer go-live gate: before a tenant takes real traffic, the system runs the same matrix against THEIR tenant and produces the PASS/WARN/FAIL matrix as a signed artifact. Turns QA methodology into a trust/compliance deliverable ("your workspace passed 17/17 with the gate closed").
+3. **Self-hosted escape hatch (export/import fidelity).** The export already round-trips flow rules (proven in rehearsal leg 3, 13.4KB bundle). Push further: a full-tenant import into a fresh self-hosted AngelAgent instance — "your data is yours" as the enterprise closer that defeats lock-out objections.
+4. **Universal panel-health chips.** v0.43.3 made 6 status nodes fail honest; generalize it: every data panel carries a live/stale/gated chip, and connected integrations emit a visible disconnect notice (R-2's silent-disconnect fix). The operator should never have to click to discover a panel is lying.
+5. **Sealed key-envelope UX (R-4).** The provision flow returns keys once with nowhere friendly to put them. A one-time sealed-envelope UI — copy / download / print-as-paper-backup, with the print sheet doubling as the owner's offline recovery ritual. Designed for non-technical owners, not engineers.
+6. **Probe-as-agent-fixture.** The CDP harness (focus-emulation, failure injection, audit sweeper) packaged as an agent-runnable regression fixture the nightly soak can invoke — product UI regressions join API regressions in the daily ledger.
