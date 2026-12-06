@@ -176,7 +176,11 @@ window.addEventListener("error", (e) => {
 
 async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
-	const { headers: extraHeaders, ...rest } = opts;
+	// opts.quiet: background refresh callers (refreshApprovals) must not
+	// re-banner over the specific message the user's own action just showed
+	// (Bobbi CDP probe #3, 2026-12-06: the demo-tools failure banner was
+	// overwritten by the approvals refresh's generic gate banner).
+	const { headers: extraHeaders, quiet, ...rest } = opts;
 	const sep = path.includes("?") ? "&" : "?";
 	const r = await fetch(
 		API + path + sep + "tenant=" + encodeURIComponent(TENANT),
@@ -191,6 +195,11 @@ async function api(path, opts = {}) {
 	);
 	if (!r.ok) {
 		const msg = (await r.json().catch(() => ({}))).error || r.status;
+		if (quiet) {
+			const qerr = new Error(msg);
+			qerr.bannered = true;
+			throw qerr;
+		}
 		if (r.status === 401)
 			showBanner(
 				"This workspace is gated: the API rejected the request (401). Paste the gateway token in Config → Gateway token to unlock it.",
@@ -299,7 +308,7 @@ async function refreshApprovals() {
 	// here we just leave the panel as-is.
 	let list;
 	try {
-		list = await api("/api/approvals?status=pending");
+		list = await api("/api/approvals?status=pending", { quiet: true });
 	} catch {
 		return;
 	}
