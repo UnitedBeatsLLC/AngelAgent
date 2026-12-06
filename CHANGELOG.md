@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.43.3 — 2026-12-06
+
+### Fixed (estate keep-green — audit P2, silent-failure class)
+
+- **Honest status placeholders**: `loadMemory` had no catch — a gated (401) facts call killed the function before either status node updated, leaving `Loading…` forever; the admin catch forgot `#aggregates`; `loadSandbox`'s forgot `#sandboxList`. All six status nodes now resolve to truth via a shared `statusFail()` helper (“X: gated — paste the gateway token in Config → Gateway token”, with tooltips). Verified live with an in-page 401 mock (zero side effects): 6/6 honest, 0 stuck.
+- **Soak schedule observability**: `TenantZero-Soak` (Windows task, 09:00) existed but its execution was unproven — 12-04/12-05 produced zero ledger lines (silent ssh failure in the hidden task console). `soak-daily.sh` now tees every run to `logs/soak-daily.log` with a 20s ConnectTimeout; fired the task live and proved the full path (SOAK DAY 4: SOAK-OK 8/8, mirrored to J:, RESULT: OK).
+
+### Verified
+
+- **B2 formal close**: per-action feedback proven — success renders results inline (facts list grows, backend status renders), a forced in-page 500 shows the banner (`Request failed (500): … on /api/memory`), empty submit is blocked by native HTML5 validation. One labeled `qa-audit-test` fact remains on the demo tenant (no fact-delete API exists).
+- Submodule: HyperNexus → `c5b11175` (memory_search routes query to kernel FTS — list+filter silently missed older memories).
+
 ## 0.43.2 — 2026-12-06
 
 ### Added (audit tooling — process hardening, within the capability freeze)

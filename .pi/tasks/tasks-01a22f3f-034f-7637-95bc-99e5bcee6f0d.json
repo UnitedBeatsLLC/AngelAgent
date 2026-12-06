@@ -1,5 +1,5 @@
 {
-  "nextId": 10,
+  "nextId": 14,
   "tasks": [
     {
       "id": "6",
@@ -29,13 +29,13 @@
       "id": "8",
       "subject": "E2E: live browser audit of the dashboard via Edge CDP :9222",
       "description": "Close the frontend verification debt (v0.42.x UI rebuild never live-exercised). Attach to Edge CDP :9222, enumerate targets, exercise every dashboard route/action (Console, Automate, Memory & Agents, Admin, Settings) with console/network telemetry listeners. Muse.ai cross-agent sweep if its tab is open. Fix defects found (P0/P1) or file them in TODO.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Auditing UI via Edge CDP",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796539602839,
-      "updatedAt": 1796540620643
+      "updatedAt": 1796547020924
     },
     {
       "id": "9",
@@ -48,6 +48,54 @@
       "blockedBy": [],
       "createdAt": 1796539602848,
       "updatedAt": 1796541163304
+    },
+    {
+      "id": "10",
+      "subject": "Repo sync: fetch + verify branch/submodule state",
+      "description": "Quick upstream fetch + branch/submodule state check per the sanitization protocol. Submodules were fully synced last cycle (HyperNexus f61f3f99 + lumbros.me a6dae87); verify nothing new landed.",
+      "status": "completed",
+      "activeForm": "Checking repo sync state",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796546828896,
+      "updatedAt": 1796546849547
+    },
+    {
+      "id": "11",
+      "subject": "P2 fix: honest gated placeholders instead of stuck \"Loading…\"",
+      "description": "P2 from the dual-agent audit (TODO.md): unauthenticated/degraded first paint shows \"Loading…\" placeholders that never resolve (silent-failure class the consensus flagged: \"eliminate the lie\"). Read loadMemory/loadSandbox/admin loaders + api() 401 behavior; make every status placeholder clear to an honest state (\"gated — paste the gateway token in Config\") on failure. This is existing-surface honesty work, allowed under the freeze. Suite green + deploy.",
+      "status": "completed",
+      "activeForm": "Fixing honest placeholders",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796546828910,
+      "updatedAt": 1796547569972
+    },
+    {
+      "id": "12",
+      "subject": "B2 close: authenticated per-action feedback sweep",
+      "description": "Formally close the v0.43.0 per-action feedback claim (B2 list from Muse's audit): authenticated action sweep via the CDP driver with [QA-AUDIT-TEST] payloads — every action must show visible feedback (success or error), no silent no-ops. This is verification of existing work (ship-gate honesty), not new capability.",
+      "status": "completed",
+      "activeForm": "Closing B2 verification",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796546828921,
+      "updatedAt": 1796547747544
+    },
+    {
+      "id": "13",
+      "subject": "Verify the soak daily schedule actually exists",
+      "description": "Soak day 5/7 is due 09:00 2026-12-07. The soak-daily.sh comment claims a \"TenantZero-Soak 09:00\" schedule exists — verify an actual scheduled job exists (schedule isn't proof of execution). If none, note for Robert (a schedule needs his approval to create).",
+      "status": "completed",
+      "activeForm": "Verifying soak schedule",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796546828934,
+      "updatedAt": 1796546927707
     }
   ]
 }

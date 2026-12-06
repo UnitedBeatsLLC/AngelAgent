@@ -557,6 +557,21 @@ document.querySelectorAll("#demoTools [data-tool]").forEach(
 		}),
 );
 
+// Honest status state on load failure (audit P2, 2026-12-06): a placeholder
+// left at "Loading..." forever is the silent-failure class the reviews keep
+// flagging - every status node must resolve to TRUTH on every path. A gated
+// (401) failure gets the actionable fix, not raw error text.
+function statusFail(sel, label, e) {
+	const node = $(sel);
+	const gated = /authentication/i.test(String(e?.message || ""));
+	node.textContent = gated
+		? `${label}: gated — paste the gateway token in Config → Gateway token`
+		: `${label}: unavailable (${e?.message || "unknown error"})`;
+	node.title = gated
+		? "This panel needs the workspace gateway token. Paste it in Config → Gateway token and it loads automatically."
+		: "The load failed; the reason is shown inline. Retrying happens when you switch views.";
+}
+
 // ---- Automate: sandbox & VMs ----------------------------------------------
 // Full lifecycle coverage (create/exec/snapshot/rollback/pause/resume/destroy)
 // for both drivers: the workspace dev cell and real Cloud Hypervisor microVMs.
@@ -710,7 +725,8 @@ async function loadSandbox() {
 					],
 		);
 	} catch (e) {
-		$("#sandboxCaps").textContent = "Sandbox status unavailable: " + e.message;
+		statusFail("#sandboxCaps", "Sandbox status", e);
+		statusFail("#sandboxList", "Sandbox machines", e);
 	}
 }
 $("#sandboxForm").onsubmit = async (e) => {
@@ -882,6 +898,7 @@ $("#spaceForm").onsubmit = async (e) => {
 
 // ---- Memory & Agents: L2 facts ---------------------------------------------
 async function loadMemory() {
+	try {
 	const [list, backend] = await Promise.all([
 		api("/api/memory"),
 		api("/api/memory/backend").catch(() => ({ backend: "local", ok: true })),
@@ -903,6 +920,12 @@ async function loadMemory() {
 	$("#memBackend").title = backend.vectorSearch
 		? "Semantic recall is active in this store."
 		: "Semantic (vector) recall is disabled in this store - results are keyword/FTS matches only. Fixing this needs the embedding model; until then we say so instead of pretending.";
+	} catch (e) {
+		// P2 audit fix: the facts call rejects first on a gated workspace and
+		// used to kill the function before EITHER status node was updated.
+		statusFail("#memBackend", "Memory status", e);
+		statusFail("#facts", "Facts", e);
+	}
 }
 $("#factForm").onsubmit = async (e) => {
 	e.preventDefault();
@@ -1271,7 +1294,8 @@ async function loadSystem() {
 			]),
 		);
 	} catch (e) {
-		$("#systemStatus").textContent = "System status unavailable: " + e.message;
+		statusFail("#systemStatus", "System status", e);
+		statusFail("#aggregates", "System aggregates", e);
 	}
 }
 $("#auditBtn").onclick = async () => {
