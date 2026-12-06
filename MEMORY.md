@@ -82,3 +82,32 @@
 - muse.ai's composer rejects synthetic insertText/key events from the DOM; at
   the CDP level `Input.insertText` (trusted IME input) works — `tools/cdp.mjs
   post` uses it plus real mouse clicks.
+- **Stale-build phantom P1s (audit 2026-12-05):** when the live `app.js` sha
+  differs from repo HEAD, dead-looking features are usually just old bundles —
+  unsurfaced 401s masquerade as broken links, stuck loaders, and empty lists.
+  Always redeploy to HEAD + run the authenticated pass before triaging anything.
+- **CDP occluded-window throttling:** if the Edge window is behind the terminal,
+  `document.visibilityState` stays hidden and in-page `fetch`/timers freeze;
+  promise-returning `Runtime.evaluate` hangs while sync evals answer instantly.
+  `Page.bringToFront` is NOT enough (reorders tabs within Edge only) —
+  `Emulation.setFocusEmulationEnabled({enabled:true})` is the fix (now baked
+  into `tools/cdp.mjs` and `tools/cdp-audit.cjs`).
+- **`fetch(body: <object>)` coerces to `[object Object]`** and the server answers
+  `400 invalid JSON body`; always `body: JSON.stringify(x)`.
+- **Windows Node 24 `node --test <dir>`** treats the directory as a module path
+  and reports a phantom `Cannot find module` test failure; use a glob
+  (`node --test "dir/*.test.mjs"`).
+- **Frontend route wiring uses template literals** (`/api/connectors/${name}/call`)
+  — literal-string greps report false "no-UI" gaps; check backtick forms too
+  (route-vs-UI audit 2026-12-06 found 7 phantoms, 2 real gaps).
+- **Tenant ids fan out to five stores** (tenant-agents, billing, sessions,
+  memory, notification/connected-accounts) with uncoordinated delete paths;
+  there is no teardown route, so labeled test tenants persist (see IDEAS.md #1
+  for the unified-registry fix).
+- **L2 kernel capability asymmetry (2026-12-06):** fact writes + keyword/FTS
+  search healthy; vector search depends on the flaky embed pipeline
+  (`modelLoaded:false` symptom) — a vector timeout is NOT data loss; verify with
+  keyword search before assuming a write failed.
+- **Untracked docs get swept by parallel-lane housekeeping in this shared tree**
+  — commit documentation the moment it is written (docs/tenant-zero was lost
+  once and rebuilt from session history).
