@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.43.9 — 2026-12-06
+
+### Fixed (found by live CDP QA of the v0.43.8 panels)
+
+- **Boot preemption killed the new advisory surfaces on gated deployments.** The v0.43.8 wiring put `renderPushSubs()`/`authStatusBanner()` at the END of the boot IIFE — but on a gated deployment `loadTenant()`/`/api/sessions` throw 401, so the IIFE died before the calls ever ran: the push-subscription list rendered **empty exactly where operators need it** (gated prod) and the auth-status banner never appeared (the older 401 banner was all that showed). Both calls are now first in the IIFE, before any 401-throwing await. The live browser check caught this in minutes; the 101-test suite could not, because the suite exercises ungated boots.
+
+### Verified
+
+- Suite 101/101. Live CDP re-verification of both panels on gated production follows this deploy.
+
 ## 0.43.8 — 2026-12-06
 
 ### Added (route-vs-UI audit gap closure — the 47-route cross-check P2/P3)

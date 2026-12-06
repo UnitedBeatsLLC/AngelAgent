@@ -2070,14 +2070,18 @@ if ("serviceWorker" in navigator)
 	navigator.serviceWorker.register("sw.js").catch(() => {});
 
 (async () => {
+	// Advisory surfaces FIRST (CDP QA finding, 2026-12-06): these used to run
+	// AFTER the awaited boot chain, and on a gated deployment loadTenant/
+	// /api/sessions THROW 401 - killing the IIFE before the calls ever ran, so
+	// the push list rendered empty exactly where operators need it (gated
+	// prod). They are independent of tenant/session state; run them before any
+	// 401-throwing await. (The info banner may still be overwritten by the
+	// actionable 401 banner afterwards - the more specific message wins.)
+	renderPushSubs();
+	authStatusBanner();
 	await loadTenant();
 	const list = await api("/api/sessions");
 	if (list.length) await selectSession(list[0].id);
 	else await newChat();
 	refreshApprovals();
-	// Route-vs-UI audit gaps (2026-12-06): surface auth gating at boot and
-	// render the admin push-subscription list. Both are advisory surfaces -
-	// failures land in their own containers, never in the boot path.
-	renderPushSubs();
-	authStatusBanner();
 })();
