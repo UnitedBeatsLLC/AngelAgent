@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.43.10 — 2026-12-06
+
+### Fixed (audit P2: tenant switch ate unsent drafts)
+
+- **Unsent-draft guard on tenant switch.** "Switch tenant" reloads the dashboard to re-resolve branding/sessions/memory/prompts — and silently discarded any composed-but-unsent message (real data loss, just from wanting to look at another tenant). The switch now checks the composer first and asks INLINE (\"⚠ Switching tenants discards your unsent draft (N chars)\" + Switch anyway / Stay here) — no modal `confirm()`, which blocks CDP/automated browsers (the same reason approvals use the confirmButton pattern). The guard arms on first click and disarms on Stay or on a confirmed switch; an empty composer switches immediately as before. Switch mechanics unchanged and still open-redirect-free (URL rewrite + reload, no navigation target).
+
+### Verified
+
+- Suite 101/101; live CDP check of the guard follows this deploy.
+
 ## 0.43.9 — 2026-12-06
 
 ### Fixed (found by live CDP QA of the v0.43.8 panels)

@@ -1807,17 +1807,7 @@ $("#gwSave").onclick = async () => {
 		);
 	}
 };
-$("#tenantSave").onclick = () => {
-	// Empty input must NOT silently fall through to "demo" (audit B1: a bare
-	// click yanked the dashboard to ?tenant=demo with no user intent). Fail
-	// loud and leave state untouched - same alert pattern as #gwSave. Typing
-	// "demo" is how you ask for demo; absence of input is not consent.
-	const raw = $("#cfgTenant").value.trim();
-	if (!raw) {
-		alert("Enter a tenant id to switch to (e.g. unitedbeats).");
-		return;
-	}
-	const v = raw;
+function doTenantSwitch(v) {
 	localStorage.setItem("angelagent-tenant", v);
 	// Reflect the choice in the URL too (?tenant= links stay shareable), then
 	// reload so branding, sessions, memory and prompts all re-resolve. This is
@@ -1831,6 +1821,52 @@ $("#tenantSave").onclick = () => {
 		/* keep the current URL; the reload below still applies the switch */
 	}
 	location.reload();
+}
+$("#tenantSave").onclick = () => {
+	// Empty input must NOT silently fall through to "demo" (audit B1: a bare
+	// click yanked the dashboard to ?tenant=demo with no user intent). Fail
+	// loud and leave state untouched - same alert pattern as #gwSave. Typing
+	// "demo" is how you ask for demo; absence of input is not consent.
+	const raw = $("#cfgTenant").value.trim();
+	if (!raw) {
+		alert("Enter a tenant id to switch to (e.g. unitedbeats).");
+		return;
+	}
+	// Unsent-draft guard (audit P2): the switch reloads, which silently ate a
+	// composed-but-unsent message. Confirm INLINE first - no modal confirm():
+	// dialogs block CDP/automated browsers (the reason approvals use the
+	// confirmButton pattern). The bar arms on first click; "Stay here" or a
+	// confirmed switch disarms it.
+	const draft = ($("#input")?.value || "").trim();
+	const bar = $("#tenantSwitchConfirm");
+	if (draft && bar && !bar.dataset.armed) {
+		bar.dataset.armed = "1";
+		bar.textContent = `⚠ Switching tenants discards your unsent draft (${draft.length} chars). `;
+		const go = document.createElement("button");
+		go.type = "button";
+		go.textContent = "Switch anyway";
+		go.title = "Proceed with the tenant switch and discard the unsent draft";
+		go.onclick = () => {
+			bar.textContent = "";
+			delete bar.dataset.armed;
+			doTenantSwitch(raw);
+		};
+		const stay = document.createElement("button");
+		stay.type = "button";
+		stay.textContent = "Stay here";
+		stay.title = "Cancel the switch and keep your draft";
+		stay.onclick = () => {
+			bar.textContent = "";
+			delete bar.dataset.armed;
+		};
+		bar.append(go, stay);
+		return;
+	}
+	if (bar) {
+		bar.textContent = "";
+		delete bar.dataset.armed;
+	}
+	doTenantSwitch(raw);
 };
 $("#wsSave").onclick = async () => {
 	if (!wsCurrentFile) return;
