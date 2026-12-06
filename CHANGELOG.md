@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.43.17 — 2026-12-06
+- pgvector fail-soft fault harness (`backend/test/pgvector-failsoft.test.js`, F-PV1..5: psql missing / DB outage / garbage rows / hang-kill / recovery) — the last named backlog gap closed, 5/5. `PgVectorStore` gains an injectable exec `timeoutMs` (test seam, default 15000 unchanged).
+- Fixed the SSO tamper flake in `kernel.test.js`: `good.replace(/.$/, "x")` was a no-op 1-in-16 (base64url last char carries 4 real bits; "x" = nibble 0xC + pad bits) — tamper now flips the signature's FIRST char. 30/30 clean; kernel 51/51.
+
+## 0.43.16 — 2026-12-06
+- `docs/MEMORY_CUTOVER_RUNBOOK.md`: mechanical post-soak cutover procedure (pre-flight, flag flip, model-path verification, blend recalibration 0.7/0.3 with 3-probe acceptance, eager/lazy backfill, 24h soak, one-command rollback).
+
+## 0.43.15 — 2026-12-06
+- install.sh approves sharp/protobufjs transitive scripts (npm v11 gate) + host pre-warmed; model runner live+dark on hetzner.
+
+## 0.43.14 — 2026-12-06
+- Embed model runner built + baselined (consensus step 2): `deploy/embed-model-runner/` (MiniLM 384-dim, zero-dep backend preserved via CLI spawn), semantic sanity 4/4, model 0.69 vs hash 0.20 on identical phrases, p50 666ms.
+
+## 0.43.13 — 2026-12-06
+- Soak v2 clock restart (Robert ruling: day 1 = 2026-12-06, SOAK-OK 8/8) + host disk cleanup 10G -> 12G free (cutover margin gate MET; live DBs untouched).
+
 ## 0.43.12 — 2026-12-06
 
 ### Added (carried from the parallel Muse lane)

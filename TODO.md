@@ -44,6 +44,7 @@
 - [x] Client push notifications: Web Push (VAPID + RFC 8291), approvals interrupt subscribers (v0.11.0)
 - [x] Multi-model council with reconciliation UI (v0.17.0)
 - [x] RS256/JWKS SSO verification (generic OIDC JWKS URL, v0.19.0)
+- [x] pgvector fail-soft fault harness (F-PV1..5) DONE 2026-12-06 (v0.43.17) — last named backlog gap closed; also fixed the SSO tamper flake (base64url last-char 4-real-bit gotcha) with 30/30 proof runs.
 - [x] Postgres vector memory deployed locally (REAL[] embeddings, pgvector-extension migration noted) (v0.20.0)
 - [x] Cloud Hypervisor driver (lifecycle API) + WSL2 KVM path proven up to the boot gate (v0.21.0)
 - [x] Actual guest boot verified (WSL kvm group via root, PVH kernel + initramfs, API lifecycle) (v0.22.0)
