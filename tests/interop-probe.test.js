@@ -43,8 +43,21 @@ async function boot() {
 		} catch {}
 		return { status: res.status, json };
 	};
+	// messaging.send() 404s unless the RECIPIENT is registered; every interop
+	// gate addresses the coordinator. Register one at boot so the gates get
+	// past routing and exercise what they claim to test.
+	const coord = makeIdentity("coordinator");
+	await request("/api/agents/register", {
+		method: "POST",
+		body: {
+			id: coord.id,
+			platform: "desktop",
+			role: "coordinator",
+			publicKeyPem: coord.publicKeyPem,
+		},
+	});
 	return {
-		dir, base, request, TOKEN,
+		dir, base, request, TOKEN, coord,
 		end: async () => {
 			await new Promise((r) => server.close(r));
 			delete process.env.ANGELAGENT_AUTH_TOKEN;
@@ -64,8 +77,8 @@ function makeIdentity(id) {
 }
 async function pairInstall(t, id) {
 	const inst = makeIdentity(id);
-	const mint = await t.request("/api/connector/pair", { method: "POST" });
-	assert.equal(mint.status, 200, `mint: ${JSON.stringify(mint.json)}`);
+	const mint = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
+	assert.equal(mint.status, 201, `mint: ${JSON.stringify(mint.json)}`);
 	const claim = await t.request("/api/connector/claim", {
 		method: "POST",
 		body: {
@@ -92,9 +105,9 @@ function signEnv(inst, { to = "", channelId = "", body, ts = Date.now(), nonce }
 const wrapBody = (kind, payload) => JSON.stringify({ kind, ...payload });
 
 // 1. round-trip: a signed observation travels surface -> bus -> inbox
-test("interop 1: signed round-trip (surface -> bus -> coordinator inbox)", async () => {
+test("interop 1: signed round-trip (surface -> bus -> coordinator inbox)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "rt-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -107,9 +120,9 @@ test("interop 1: signed round-trip (surface -> bus -> coordinator inbox)", async
 });
 
 // 2. hop-by-hop delivery ledger (deliveredVia honest)
-test("interop 2: hop-by-hop delivery ledger (deliveredVia honest)", async () => {
+test("interop 2: hop-by-hop delivery ledger (deliveredVia honest)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "ledger-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -142,9 +155,9 @@ test("interop 4: the PII/chat-content boundary is enforced in the code", () => {
 });
 
 // 5. kind integrity: surfaces can never author prompts (the injection class)
-test("interop 5: type-switch integrity - surface.prompt is coordinator-authored only", async () => {
+test("interop 5: type-switch integrity - surface.prompt is coordinator-authored only", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "kind-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -165,9 +178,9 @@ test("interop 6: the nonce seen-set is STORE-backed (survives restart)", () => {
 });
 
 // 7. sender binding: the signature binds sender+to+channelId+ts+nonce+body
-test("interop 7: forged fields break the signature (canonical binding)", async () => {
+test("interop 7: forged fields break the signature (canonical binding)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "bind-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -179,9 +192,9 @@ test("interop 7: forged fields break the signature (canonical binding)", async (
 });
 
 // 8. clock tolerance: stale envelopes are replay-proof (the ts window)
-test("interop 8: the timestamp window rejects stale envelopes", async () => {
+test("interop 8: the timestamp window rejects stale envelopes", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "ts-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -194,9 +207,9 @@ test("interop 8: the timestamp window rejects stale envelopes", async () => {
 });
 
 // 9. revocation: unpair kills the token everywhere
-test("interop 9: revocation is immediate (unpair kills the transport token)", async () => {
+test("interop 9: revocation is immediate (unpair kills the transport token)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "revoke-ext");
 	const up = await t.request("/api/connector/unpair", { method: "POST", token: c.token });
 	assert.equal(up.status, 200, "unpair accepted");
@@ -205,9 +218,9 @@ test("interop 9: revocation is immediate (unpair kills the transport token)", as
 });
 
 // 10. hostile input fails closed: the bus never dies
-test("interop 10: hostile envelopes fail closed (the bus never dies)", async () => {
+test("interop 10: hostile envelopes fail closed (the bus never dies)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "hostile-ext");
 	const env = signEnv(c, {
 		to: "coordinator",

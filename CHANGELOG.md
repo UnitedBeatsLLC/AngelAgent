@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.43.0 — 2026-12-06
+
+### Added (A2A_EXTENSION_SPEC §12.3 v0.2 safety class)
+
+- **Session-identity binding**: observations carry `session: location.pathname`; replies fail closed on `session-mismatch`. Fixed the real bug this exposed: `muse.js` called `injectReply(msg.text)` dropping `msg.targetSession`, splicing the active window's path into a thread reply.
+- **Cross-transport replay dedupe**: the same envelope resubmitted over any transport is refused (409) with exactly one delivery row.
+- **Pairing mutual-fingerprint confirmation**: claim returns `registryFingerprint` + `extensionFingerprint` (16-hex) for out-of-band operator comparison (§12.3 #3 phishing counter).
+- **Extension supply-chain pinning**: claim carries `extensionVersion`; `ANGELAGENT_EXT_DENYLIST` refuses known-bad builds (§12.3 #4).
+- **Clock-skew window**: `ANGELAGENT_TS_SKEW_MS` tunes the acceptance window (floor = replay-safe 5 min).
+
+### Fixed (suite reconstruction repair — the boot-based 35 had never run)
+
+- **`t.after(t.end)` TypeError**: tests invoked node:test TestContext API on the harness object, killing all 16 connector cases on load; test blocks now bind the real context `(tt)`.
+- **Invented mint contract**: `POST /api/connector/pair` requires explicit tenant and returns 201 (tests asserted 200 with no tenant).
+- **Unregistered recipient**: `messaging.send` 404s unless the recipient agent exists; boots now register the coordinator the flow addresses.
+- **tenantOf fail-closed drift**: tenant-zero calls to objectives/audit/memory/scheduler now carry `?tenant=` explicitly.
+- **REAL backend gap**: objective work-item writes left no audit rows (tenant-zero soak criterion (a) read an empty log). `objective.created` / `objective.updated` audit rows now written at the API boundary.
+- **Hang-proof teardown**: test `end()` races process exit against a 2s timeout with SIGKILL fallback — the unbounded `await once(proc, "exit")` on an already-dead child wedged the whole suite.
+
+### Honesty correction
+
+- The v0.42.x claim that reconstructed tests were "written with a hang-proof helper" was NOT verification — those files had never executed. Four bug classes of invented-API drift surfaced on first real run. Rule adopted: a reconstructed test file counts only after a green run.
+
+### Verified
+
+- Acceptance suite `tests/`: 60/60 (connector-v02 14, repo-surface 11, connector 17, tenant-zero 8, interop-probe 10) in ~4s with clean self-exit. Backend suite: 94/94.
+
 ## 0.42.6 — 2026-12-05
 
 ### Fixed (consensus: no silent fallbacks)

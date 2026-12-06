@@ -1261,27 +1261,35 @@ const server = createServer(async (req, res) => {
 			const existing = store
 				.listTasks(t.id)
 				.find((x) => x.title === b.title && x.objectivePrompt);
-			if (existing)
-				return json(
-					res,
-					200,
-					store.updateTask(existing.id, {
-						objectivePrompt: b.prompt,
-						schedule,
-						nextRunAt: firstDue,
-					}),
-				);
-			return json(
-				res,
-				201,
-				store.createTask({
-					tenantId: t.id,
-					title: b.title,
+			if (existing) {
+				const updated = store.updateTask(existing.id, {
 					objectivePrompt: b.prompt,
 					schedule,
 					nextRunAt: firstDue,
-				}),
-			);
+				});
+				// Traceability (tenant-zero criterion (a)): a work-item write is an
+				// operator action and must leave a readable audit row - the soak
+				// reads them, and a silent write is an unauditable change.
+				store.audit(t.id, "user", "objective.updated", {
+					taskId: existing.id,
+					title: b.title,
+					schedule,
+				});
+				return json(res, 200, updated);
+			}
+			const created = store.createTask({
+				tenantId: t.id,
+				title: b.title,
+				objectivePrompt: b.prompt,
+				schedule,
+				nextRunAt: firstDue,
+			});
+			store.audit(t.id, "user", "objective.created", {
+				taskId: created.id,
+				title: b.title,
+				schedule,
+			});
+			return json(res, 201, created);
 		}
 		if (p === "/api/objectives/run" && req.method === "POST") {
 			const t = tenantOf(req);

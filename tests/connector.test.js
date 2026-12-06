@@ -66,8 +66,22 @@ async function boot() {
 		} catch {}
 		return { status: res.status, json };
 	};
+	// messaging.send() 404s unless the RECIPIENT is a registered agent, and the
+	// acceptance flow's counterparty is always the coordinator. Register one at
+	// boot and hand back its identity - its private key stays in-process so
+	// tests can also SIGN as the coordinator (the relay direction).
+	const coord = makeIdentity("coordinator");
+	await request("/api/agents/register", {
+		method: "POST",
+		body: {
+			id: coord.id,
+			platform: "desktop",
+			role: "coordinator",
+			publicKeyPem: coord.publicKeyPem,
+		},
+	});
 	return {
-		dir, base, request, TOKEN,
+		dir, base, request, TOKEN, coord,
 		end: async () => {
 			await new Promise((r) => server.close(r));
 			delete process.env.ANGELAGENT_AUTH_TOKEN;
@@ -88,8 +102,8 @@ function makeIdentity(id) {
 }
 async function pairInstall(t, id) {
 	const inst = makeIdentity(id);
-	const mint = await t.request("/api/connector/pair", { method: "POST" });
-	assert.equal(mint.status, 200, `mint: ${JSON.stringify(mint.json)}`);
+	const mint = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
+	assert.equal(mint.status, 201, `mint: ${JSON.stringify(mint.json)}`);
 	const claim = await t.request("/api/connector/claim", {
 		method: "POST",
 		body: {
@@ -117,11 +131,11 @@ const wrapBody = (kind, payload) => JSON.stringify({ kind, ...payload });
 
 // ==== v0.1 core acceptance =================================================
 
-test("manifest + pairing: one-time 12-char codes, claimed exactly once", async () => {
+test("manifest + pairing: one-time 12-char codes, claimed exactly once", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
-	const mint = await t.request("/api/connector/pair", { method: "POST" });
-	assert.equal(mint.status, 200, "operator mints a code");
+	tt.after(() => t.end());
+	const mint = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
+	assert.equal(mint.status, 201, "operator mints a code");
 	assert.match(mint.json.code, /^[A-Za-z0-9_-]{12}$/, "randomBytes(9) base64url");
 	const inst = makeIdentity("once-ext");
 	const c1 = await t.request("/api/connector/claim", {
@@ -137,9 +151,9 @@ test("manifest + pairing: one-time 12-char codes, claimed exactly once", async (
 	assert.equal(second.status, 404, "codes are ONE-TIME (no re-claim)");
 });
 
-test("deny-because-scoped: a connector token is PINNED to its pairing tenant", async () => {
+test("deny-because-scoped: a connector token is PINNED to its pairing tenant", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "pin-ext");
 	// GAP-1: claiming another tenant through x-tenant-for is refused - the
 	// install's credential cannot be repointed at a different tenant.
@@ -153,9 +167,9 @@ test("deny-because-scoped: a connector token is PINNED to its pairing tenant", a
 	assert.match(String((await denied.json()).error), /deny-because-scoped/);
 });
 
-test("verify: a correctly signed observation is accepted and lands in the inbox", async () => {
+test("verify: a correctly signed observation is accepted and lands in the inbox", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "verify-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -168,9 +182,9 @@ test("verify: a correctly signed observation is accepted and lands in the inbox"
 	assert.ok(inbox.json.some((m) => m.id === r.json.id), "coordinator inbox holds it");
 });
 
-test("verify: a WRONG key is refused (signature binds the registered identity)", async () => {
+test("verify: a WRONG key is refused (signature binds the registered identity)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "wrongkey-ext");
 	const other = makeIdentity("other-ext");
 	const env = signEnv(other, {
@@ -184,9 +198,9 @@ test("verify: a WRONG key is refused (signature binds the registered identity)",
 	assert.match(String(r.json?.error), /signature/i);
 });
 
-test("verify: a MISSING signature is refused (never trust the transport)", async () => {
+test("verify: a MISSING signature is refused (never trust the transport)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "nosig-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -198,9 +212,9 @@ test("verify: a MISSING signature is refused (never trust the transport)", async
 	assert.match(String(r.json?.error), /signature/i);
 });
 
-test("verify: a STALE timestamp is refused (the acceptance window)", async () => {
+test("verify: a STALE timestamp is refused (the acceptance window)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "stale-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -212,9 +226,9 @@ test("verify: a STALE timestamp is refused (the acceptance window)", async () =>
 	assert.match(String(r.json?.error), /timestamp/i);
 });
 
-test("verify: NONCE REPLAY is refused (cross-transport included)", async () => {
+test("verify: NONCE REPLAY is refused (cross-transport included)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "replay-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -226,9 +240,9 @@ test("verify: NONCE REPLAY is refused (cross-transport included)", async () => {
 	assert.equal(r2.status, 409, "byte-identical resubmission refused (the fallback path)");
 });
 
-test("hostile body content degrades to a hint (the bus never dies)", async () => {
+test("hostile body content degrades to a hint (the bus never dies)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "garbage-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -240,9 +254,9 @@ test("hostile body content degrades to a hint (the bus never dies)", async () =>
 	assert.equal(alive.status, 200, "bus healthy after the hostile body");
 });
 
-test("kind enforcement: a SURFACE never authors surface.prompt (the injection class)", async () => {
+test("kind enforcement: a SURFACE never authors surface.prompt (the injection class)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "prompt-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -267,9 +281,9 @@ test("kind enforcement: a SURFACE never authors surface.prompt (the injection cl
 	assert.ok(inbox.json.some((m) => m.id === relay.json.id), "worker inbox holds the prompt");
 });
 
-test("deliveredVia is an honest hop ledger (append only on REAL delivery)", async () => {
+test("deliveredVia is an honest hop ledger (append only on REAL delivery)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "dv-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -286,9 +300,9 @@ test("deliveredVia is an honest hop ledger (append only on REAL delivery)", asyn
 	assert.match(src, /if \(m && !m\.deliveredVia\.includes\(via\)\)/, "hops dedupe, append-only");
 });
 
-test("wrong-sender: an envelope signed by another identity is refused", async () => {
+test("wrong-sender: an envelope signed by another identity is refused", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "sender-ext");
 	const other = makeIdentity("impostor-ext");
 	const env = signEnv(other, {
@@ -302,9 +316,9 @@ test("wrong-sender: an envelope signed by another identity is refused", async ()
 	assert.ok(r.status !== 201, "never accepted");
 });
 
-test("unpair: the connector token is REVOKED and unusable afterwards", async () => {
+test("unpair: the connector token is REVOKED and unusable afterwards", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "unpair-ext");
 	const up = await t.request("/api/connector/unpair", { method: "POST", token: c.token });
 	assert.equal(up.status, 200, "unpair accepted");
@@ -318,19 +332,19 @@ test("unpair: the connector token is REVOKED and unusable afterwards", async () 
 
 // ==== §12.3 safety controls (critique 2026-12-03) =========================
 
-test("§12.3 #4 supply chain: denylisted extension builds are refused at claim", async () => {
+test("§12.3 #4 supply chain: denylisted extension builds are refused at claim", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	process.env.ANGELAGENT_EXT_DENYLIST = "0.0.1-bad";
-	t.after(() => delete process.env.ANGELAGENT_EXT_DENYLIST);
-	const mint1 = await t.request("/api/connector/pair", { method: "POST" });
+	tt.after(() => delete process.env.ANGELAGENT_EXT_DENYLIST);
+	const mint1 = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
 	const bad = await t.request("/api/connector/claim", {
 		method: "POST",
 		body: { code: mint1.json.code, agentId: "chain-test", publicKeyPem: "pk-chain", extensionVersion: "0.0.1-bad" },
 	});
 	assert.equal(bad.status, 403, "denylisted build refused");
 	assert.match(String(bad.json?.error), /supply chain/);
-	const mint2 = await t.request("/api/connector/pair", { method: "POST" });
+	const mint2 = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
 	const ok = await t.request("/api/connector/claim", {
 		method: "POST",
 		body: { code: mint2.json.code, agentId: "chain-ok", publicKeyPem: "pk-chain2", extensionVersion: "0.43.1" },
@@ -338,11 +352,11 @@ test("§12.3 #4 supply chain: denylisted extension builds are refused at claim",
 	assert.equal(ok.status, 201, "allowed build pairs");
 });
 
-test("§12.3 #3 pairing phishing: mutual fingerprints are exchanged out of band", async () => {
+test("§12.3 #3 pairing phishing: mutual fingerprints are exchanged out of band", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const inst = makeIdentity("fp-ext");
-	const mint = await t.request("/api/connector/pair", { method: "POST" });
+	const mint = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
 	const r = await t.request("/api/connector/claim", {
 		method: "POST",
 		body: { code: mint.json.code, agentId: inst.id, publicKeyPem: inst.publicKeyPem, extensionVersion: "0.43.1" },
@@ -354,9 +368,9 @@ test("§12.3 #3 pairing phishing: mutual fingerprints are exchanged out of band"
 	assert.equal(b.registryFingerprint.length, 16, "short human-comparable form");
 });
 
-test("§12.3 #2 cross-transport replay: one envelope, one delivery, ever", async () => {
+test("§12.3 #2 cross-transport replay: one envelope, one delivery, ever", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "xtr-ext");
 	const env = signEnv(c, {
 		to: "coordinator",
@@ -371,9 +385,9 @@ test("§12.3 #2 cross-transport replay: one envelope, one delivery, ever", async
 	assert.equal(mine.length, 1, "exactly one row despite double submission");
 });
 
-test("§12.3 #1 session binding: the session id survives to the receiver verbatim", async () => {
+test("§12.3 #1 session binding: the session id survives to the receiver verbatim", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const c = await pairInstall(t, "sess-ext");
 	const env = signEnv(c, {
 		to: "coordinator",

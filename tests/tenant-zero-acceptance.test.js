@@ -49,31 +49,31 @@ async function boot() {
 	};
 }
 
-test("work item: objectives upsert + the scheduler executes due work", async () => {
+test("work item: objectives upsert + the scheduler executes due work", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const obj = await t.request("/api/objectives", {
 		method: "POST",
-		body: { title: "soak-proof objective", prompt: "prove the loop" },
+		body: { title: "soak-proof objective", prompt: "prove the loop", tenantId: "demo" },
 	});
 	assert.ok(obj.status === 200 || obj.status === 201, `objective upsert (${obj.status})`);
 	const again = await t.request("/api/objectives", {
 		method: "POST",
-		body: { title: "soak-proof objective", prompt: "prove the loop" },
+		body: { title: "soak-proof objective", prompt: "prove the loop", tenantId: "demo" },
 	});
 	assert.ok(again.status === 200 || again.status === 201, "upsert-by-title is idempotent-ish");
-	const ran = await t.request("/api/scheduler/run", { method: "POST", body: {} });
+	const ran = await t.request("/api/scheduler/run?tenant=demo", { method: "POST", body: {} });
 	assert.equal(ran.status, 200, "the scheduler executes due work");
 });
 
-test("(a) traceability: work items leave audit rows", async () => {
+test("(a) traceability: work items leave audit rows", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	await t.request("/api/objectives", {
 		method: "POST",
-		body: { title: "trace-proof", prompt: "x" },
+		body: { title: "trace-proof", prompt: "x", tenantId: "demo" },
 	});
-	const audit = await t.request("/api/audit?limit=200");
+	const audit = await t.request("/api/audit?limit=200&tenant=demo");
 	assert.equal(audit.status, 200, "audit readable");
 	const rows = Array.isArray(audit.json) ? audit.json : audit.json?.audit || [];
 	assert.ok(Array.isArray(rows), "audit rows enumerable");
@@ -83,10 +83,10 @@ test("(a) traceability: work items leave audit rows", async () => {
 	);
 });
 
-test("(b) authorization: every effectful execution in the log is approval-backed", async () => {
+test("(b) authorization: every effectful execution in the log is approval-backed", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
-	const audit = await t.request("/api/audit?limit=500");
+	tt.after(() => t.end());
+	const audit = await t.request("/api/audit?limit=500&tenant=demo");
 	const rows = Array.isArray(audit.json) ? audit.json : audit.json?.audit || [];
 	const EFFECTFUL = ["bash", "message.send", "memory.write", "spawn"];
 	const toolRows = rows.filter((r) => r.action === "tool.executed");
@@ -101,27 +101,27 @@ test("(b) authorization: every effectful execution in the log is approval-backed
 	assert.equal(badExec.length, 0, "no unapproved effectful execution rows");
 });
 
-test("(c) isolation: no-tenant calls fail closed (400)", async () => {
+test("(c) isolation: no-tenant calls fail closed (400)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const r = await t.request("/api/tenant");
 	assert.equal(r.status, 400, "tenant-less call refused");
 });
 
-test("(c) isolation: cross-tenant claims are denied (403)", async () => {
+test("(c) isolation: cross-tenant claims are denied (403)", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const cross = await t.request("/api/tenant?tenant=demo", { forTenant: "unitedbeats" });
 	assert.equal(cross.status, 403, "cross-tenant claim refused (deny-because-scoped)");
 	assert.match(String(cross.json?.error), /deny-because-scoped/);
 });
 
-test("(d) durability: health + memory stay readable", async () => {
+test("(d) durability: health + memory stay readable", async (tt) => {
 	const t = await boot();
-	t.after(t.end);
+	tt.after(() => t.end());
 	const health = await t.request("/api/health");
 	assert.equal(health.status, 200, "health endpoint alive");
-	const mem = await t.request("/api/memory");
+	const mem = await t.request("/api/memory?tenant=demo");
 	assert.equal(mem.status, 200, `memory readable (${mem.status})`);
 });
 
