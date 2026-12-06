@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.5 — 2026-12-05
+
+### Fixed (tenant-zero rehearsal, customer path only)
+- **R-2**: "Gateway token saved for this browser." fired even for invalid tokens, leaving the customer gated with a success message. Save now probes the auth gate and reports `accepted` / `REJECTED (stays gated)` / `could not verify - server unreachable` honestly.
+
+### Rehearsal trail
+- Scorecard: `qa-audit-2026-12-05/REHEARSAL.md` (login 37ms, provision + export green via UI, findings R-1/R-3/R-4 recorded).
+
 ## 0.42.4 — 2026-12-05
 
 ### Fixed (E2E audit P2 batch — dual-agent audit 2026-12-05)

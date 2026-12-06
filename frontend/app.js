@@ -1623,11 +1623,37 @@ $("#manifestBtn").onclick = async () => {
 	);
 	$("#manifestOut").textContent = JSON.stringify(out, null, 2);
 };
-$("#gwSave").onclick = () => {
+$("#gwSave").onclick = async () => {
 	const v = $("#gwToken").value.trim();
 	if (v) localStorage.setItem("angelagent-gateway-token", v);
 	else localStorage.removeItem("angelagent-gateway-token");
-	alert(v ? "Gateway token saved for this browser." : "Gateway token cleared.");
+	if (!v) {
+		alert("Gateway token cleared.");
+		return;
+	}
+	// Validate before claiming success (rehearsal R-2: a garbage token used to
+	// "save" with a success toast while the workspace stayed gated - the very
+	// first thing a customer does lied to them). Bare /api/tenant distinguishes
+	// cleanly: 401 = token rejected; anything else (200/400 tenant-required) =
+	// the auth gate accepted the token.
+	try {
+		const probe = await fetch("/api/tenant", {
+			headers: { Authorization: "Bearer " + v },
+		});
+		if (probe.status === 401) {
+			alert(
+				"Token saved, but the server REJECTED it. Double-check the value - the workspace stays gated until the token is valid.",
+			);
+		} else {
+			alert("Gateway token accepted - workspace unlocked.");
+		}
+	} catch {
+		// Server unreachable: be honest that we could not verify rather than
+		// claiming either outcome (no silent fallbacks).
+		alert(
+			"Gateway token saved for this browser (could not verify - server unreachable).",
+		);
+	}
 };
 $("#tenantSave").onclick = () => {
 	// Empty input must NOT silently fall through to "demo" (audit B1: a bare
