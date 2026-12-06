@@ -17,49 +17,49 @@
       "id": "2",
       "subject": "Repo sync: fetch, branch audit, merge feature branches into main",
       "description": "git fetch --all --tags, identify upstream, audit all local/remote feature branches under robertpelloni for unmerged progress, forward-merge unique work into main, reverse-merge main into active feature branches. AngelAgent has no submodules but verify. Preserve all progress; stash if needed.",
-      "status": "pending",
+      "status": "in_progress",
       "activeForm": "Syncing repo and merging feature branches",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796536215141,
-      "updatedAt": 1796536215141
+      "updatedAt": 1796538048409
     },
     {
       "id": "3",
       "subject": "Release v0.43.0: version bump, changelog, commit, push",
       "description": "After tests pass: bump VERSION.md to 0.43.0, add CHANGELOG.md entry, update HANDOFF.md if not landed, atomic commit referencing the exact version, git push. Do not clean built binaries.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Releasing v0.43.0",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796536215151,
-      "updatedAt": 1796537899223
+      "updatedAt": 1796538644307
     },
     {
       "id": "4",
       "subject": "Roadmap extraction: ROADMAP.md + TODO.md gap analysis",
       "description": "Analyze codebase for unfinished/partial logic, backend features missing UI wiring, fragile logic. Organize into ROADMAP.md (structural milestones) and TODO.md (granular tasks).",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Extracting roadmap and TODO",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796536215163,
-      "updatedAt": 1796536215163
+      "updatedAt": 1796538740535
     },
     {
       "id": "5",
       "subject": "E2E audit: rebuild, run, exhaustively test all surfaces",
       "description": "Rebuild and run backend + frontend, watch logs, exercise all API routes and UI actions (Console, Automate, Memory & Agents, Admin, Settings, Admin Details, backup), MCP tool invocations, and validate return payloads. Fix bugs found. Note: frontend needs gateway token auth (user must paste token in Config) — work around with direct API testing.",
-      "status": "pending",
+      "status": "in_progress",
       "activeForm": "Running exhaustive E2E testing",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796536215174,
-      "updatedAt": 1796536215174
+      "updatedAt": 1796538740552
     }
   ]
 }
