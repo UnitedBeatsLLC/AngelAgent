@@ -17,37 +17,37 @@
       "id": "7",
       "subject": "v0.2 remainder: §12.3 #5 multi-account binding + #6 host scoping",
       "description": "v0.2 remainder from A2A_EXTENSION_SPEC §12.3: (5) multi-account collision binding — one browser profile with many work accounts must not cross-bind session/identity (session-identity binding v0.43.0 keys on location.pathname, which collides across accounts on the same site); (6) host-permission scoping per adapter (least-privilege rollout). Read spec §12.3 first, implement in backend + extension, add tests, green suite, commit v0.43.1.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Implementing §12.3 #5/#6",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796539602829,
-      "updatedAt": 1796540002892
+      "updatedAt": 1796540620623
     },
     {
       "id": "8",
       "subject": "E2E: live browser audit of the dashboard via Edge CDP :9222",
       "description": "Close the frontend verification debt (v0.42.x UI rebuild never live-exercised). Attach to Edge CDP :9222, enumerate targets, exercise every dashboard route/action (Console, Automate, Memory & Agents, Admin, Settings) with console/network telemetry listeners. Muse.ai cross-agent sweep if its tab is open. Fix defects found (P0/P1) or file them in TODO.",
-      "status": "pending",
+      "status": "in_progress",
       "activeForm": "Auditing UI via Edge CDP",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796539602839,
-      "updatedAt": 1796539602839
+      "updatedAt": 1796540620643
     },
     {
       "id": "9",
       "subject": "VM guest polish: rename IRONBEAT_PG_READY marker",
       "description": "Quick polish from the VM workstream: rename stale IRONBEAT_PG_READY marker → ANGELAGENT_PG_READY in deploy/guest/build-pg-rootfs.py + README + probe scripts. Note the devtmpfs mount warning + pg crash-recovery noise as cosmetic findings.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Polishing VM guest markers",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796539602848,
-      "updatedAt": 1796539602848
+      "updatedAt": 1796541163304
     }
   ]
 }

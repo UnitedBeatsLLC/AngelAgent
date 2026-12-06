@@ -5,5 +5,13 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#6d28d9",
-  "description": "AngelAgent whitelabel agentic platform - web client (PWA-first)."
+  "description": "AngelAgent whitelabel agentic platform - web client (PWA-first).",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

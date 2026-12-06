@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.43.2 — 2026-12-06
+
+### Added (audit tooling — process hardening, within the capability freeze)
+
+- **`tools/cdp-audit.cjs`**: reusable dedicated-tab Edge-CDP sweeper (Runtime/Log/Network/Page telemetry, per-area render checks, non-destructive payloads, gateway token injected from a file — never through stdout/reports). Closes the class of "UI rebuild never exercised in a live browser" gaps.
+
+### Fixed (audit findings)
+
+- **favicon 404 on every page load**: the PWA webmanifest had no `icons` array and the frontend had no icon files at all. Added `favicon.svg` (vector, zero-dep) + `<link rel=icon>` + manifest `icons` (any/maskable). Post-deploy re-sweep: 0 findings.
+
+### Verified (dual-agent E2E, consolidated)
+
+- Local Edge-CDP sweep of v0.43.1 in production: 0 console errors, 0 uncaught exceptions, 0 4xx/5xx, all four areas render with content, 145 tooltips, honest search-mode label live (`keyword/fts`, vector OFF).
+- Muse.ai cross-check (12-05 unauthenticated run, B1–B8) cross-verified against current build: B1/B5 fixed (B1 proven live by its alert() blocking automation), B4 not reproducible (placeholder-in-hidden-view artifact; authenticated per-view sweep = 0 stuck), B2/B3 addressed by v0.43.0 per-action feedback. B7/B8 absent in current build.
+- Soak day 4/7: SOAK-OK (8/8) — and the off-host ledger mirror (dead since day 1: 9 host lines, 0 mirrored) repaired and seeded with full history.
+
 ## 0.43.1 — 2026-12-06
 
 ### Added (A2A_EXTENSION_SPEC §12.3 #5 + #6 — the v0.2 remainder)
