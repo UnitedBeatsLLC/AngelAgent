@@ -276,7 +276,9 @@ async function selectSession(id) {
 		messages.map((m) => msgRow(m.role, m.content, m.ts)),
 	);
 	$("#messages").scrollTop = 1e9;
-	$("#transcriptLink").href = `/api/sessions/${id}/transcript`;
+	const tl = $("#transcriptLink");
+	tl.href = `/api/sessions/${id}/transcript`;
+	tl.removeAttribute("aria-disabled");
 	await loadSessions();
 }
 async function newChat(parentId = null) {
@@ -360,13 +362,21 @@ $("#councilBtn").onclick = async () => {
 	if (!prompt)
 		return alert("Type the council question in the message box first.");
 	$("#councilOut").textContent = "council deliberating...";
-	const out = await api("/api/council", {
-		method: "POST",
-		body: JSON.stringify({
-			prompt,
-			...(currentSession ? { sessionId: currentSession } : {}),
-		}),
-	});
+	// Stuck-state fix (dual-agent audit 2026-12-06): on any failure this label
+	// used to stay at "council deliberating..." forever with no error.
+	let out;
+	try {
+		out = await api("/api/council", {
+			method: "POST",
+			body: JSON.stringify({
+				prompt,
+				...(currentSession ? { sessionId: currentSession } : {}),
+			}),
+		});
+	} catch (err) {
+		inlineFail("#councilOut", "Council", err);
+		return;
+	}
 	const box = $("#messages");
 	for (const a of out.answers) {
 		box.append(
@@ -466,11 +476,42 @@ async function streamChat(text) {
 	}
 	await selectSession(currentSession);
 }
+// Per-action INLINE failure (2026-12-06 dual-agent audit, muse cross-check):
+// api() toasts every failure but a single 15s toast is easy to miss, and
+// panels kept stale working states ("council deliberating..." forever). Muse's
+// verdict was "the inconsistency is the tell" — a few actions surfaced errors
+// inline while the rest went quiet. This helper applies the inline pattern
+// everywhere: the failure lands in the exact region the user is looking at.
+function inlineFail(sel, noun, e) {
+	const node = $(sel);
+	if (!node) return;
+	const gated = /authentication/i.test(String(e?.message || ""));
+	const text = `${noun} failed: ${e?.message || "request failed"}${gated ? " — paste the gateway token in Config → Gateway token" : ""}`;
+	if (node.tagName === "UL" || node.tagName === "OL") {
+		node.replaceChildren(h("li", {}, text));
+	} else {
+		node.textContent = text;
+	}
+}
+
 $("#composer").onsubmit = async (e) => {
 	e.preventDefault();
 	const text = $("#input").value.trim();
 	if (!text) return;
-	if (!currentSession) await newChat();
+	// Draft preservation (dual-agent audit finding): the draft used to clear
+	// BEFORE any send attempt, so a failed session-create ate the user's text.
+	// Start the session first; only clear the draft once the send path owns it.
+	try {
+		if (!currentSession) await newChat();
+	} catch (err) {
+		$("#messages").append(
+			msgRow(
+				"assistant",
+				`⚠ Couldn't start the chat: ${String(err?.message || err)}${err?.bannered ? " — the workspace is gated; paste the gateway token in Config → Gateway token." : ""}`,
+			),
+		);
+		return;
+	}
 	$("#input").value = "";
 	if ($("#toolMode")?.checked) {
 		// Streaming tool loop: render text deltas + tool activity as they happen.
@@ -522,37 +563,71 @@ $("#composer").onsubmit = async (e) => {
 				`Tool stream failed (${String(err?.message || err)}); falling back to the standard call.`,
 				"warn",
 			);
-			const out = await api(`/api/sessions/${currentSession}/chat/tools`, {
-				method: "POST",
-				body: JSON.stringify({ text }),
-			});
-			if (out.status === "approval_required")
-				alert(
-					`Approval requested for ${out.approval.payload.toolName} - see the Approvals panel in the Console.`,
+			try {
+				const out = await api(`/api/sessions/${currentSession}/chat/tools`, {
+					method: "POST",
+					body: JSON.stringify({ text }),
+				});
+				if (out.status === "approval_required")
+					alert(
+						`Approval requested for ${out.approval.payload.toolName} - see the Approvals panel in the Console.`,
+					);
+			} catch (err2) {
+				// The fallback failed too - report inline in the thread, not just a
+				// toast the user can miss, and hand the draft back (it was cleared
+				// once the send path owned it - a failed send must not eat text).
+				if (!$("#input").value) $("#input").value = text;
+				$("#messages").append(
+					msgRow(
+						"assistant",
+						`⚠ Send failed: ${String(err2?.message || err2)}${err2?.bannered ? " — paste the gateway token in Config → Gateway token." : ""}`,
+					),
 				);
+			}
 		}
 		await selectSession(currentSession);
 		refreshApprovals();
 		return;
 	}
-	await streamChat(text);
+	await streamChat(text).catch((err) => {
+		// streamChat failures land inline in the thread (audit 2026-12-06), not
+		// only in the transient toast - and the draft comes back so a failed
+		// send never eats the user's text.
+		if (!$("#input").value) $("#input").value = text;
+		$("#messages").append(
+			msgRow(
+				"assistant",
+				`⚠ Send failed: ${String(err?.message || err)}${err?.bannered ? " — paste the gateway token in Config → Gateway token." : ""}`,
+			),
+		);
+		$("#messages").scrollTop = 1e9;
+	});
 };
 document.querySelectorAll("#demoTools [data-tool]").forEach(
 	(b) =>
 		(b.onclick = async () => {
-			if (!currentSession) await newChat();
-			const r = await api(`/api/sessions/${currentSession}/tools`, {
-				method: "POST",
-				body: JSON.stringify({
-					toolName: b.dataset.tool,
-					summary: "Demo attempt from web UI",
-				}),
-			});
-			alert(
-				r.status === "approval_required"
-					? "Approval requested - see the Approvals panel in the Console."
-					: `Tool result: ${r.status}${r.reason ? " (" + r.reason + ")" : ""}`,
-			);
+			// Inline feedback (dual-agent audit 2026-12-06): a failed demo hook
+			// used to die as a bare rejection; it now names the action and keeps
+			// the demo honest about what happened.
+			try {
+				if (!currentSession) await newChat();
+				const r = await api(`/api/sessions/${currentSession}/tools`, {
+					method: "POST",
+					body: JSON.stringify({
+						toolName: b.dataset.tool,
+						summary: "Demo attempt from web UI",
+					}),
+				});
+				alert(
+					r.status === "approval_required"
+						? "Approval requested - see the Approvals panel in the Console."
+						: `Tool result: ${r.status}${r.reason ? " (" + r.reason + ")" : ""}`,
+				);
+			} catch (err) {
+				showBanner(
+					`Demo tool \"${b.dataset.tool}\" failed: ${String(err?.message || err)}`,
+				);
+			}
 			refreshApprovals();
 		}),
 );
@@ -808,19 +883,30 @@ async function loadObjectives() {
 $("#taskForm").onsubmit = async (e) => {
 	e.preventDefault();
 	const mins = Number($("#taskEvery").value);
-	await api("/api/tasks", {
-		method: "POST",
-		body: JSON.stringify({
-			title: $("#taskTitle").value,
-			...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
-		}),
-	});
+	try {
+		await api("/api/tasks", {
+			method: "POST",
+			body: JSON.stringify({
+				title: $("#taskTitle").value,
+				...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
+			}),
+		});
+	} catch (err) {
+		inlineFail("#tasks", "Add task", err);
+		return;
+	}
 	$("#taskTitle").value = "";
 	$("#taskEvery").value = "";
 	loadTasks();
 };
 $("#heartbeatBtn").onclick = async () => {
-	const out = await api("/api/scheduler/run", { method: "POST", body: "{}" });
+	let out;
+	try {
+		out = await api("/api/scheduler/run", { method: "POST", body: "{}" });
+	} catch (err) {
+		inlineFail("#heartbeatOut", "Heartbeat", err);
+		return;
+	}
 	$("#heartbeatOut").textContent =
 		`scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
 	loadTasks();
@@ -829,21 +915,32 @@ $("#heartbeatBtn").onclick = async () => {
 $("#objectiveForm").onsubmit = async (e) => {
 	e.preventDefault();
 	const mins = Number($("#objEvery").value);
-	await api("/api/objectives", {
-		method: "POST",
-		body: JSON.stringify({
-			title: $("#objTitle").value,
-			prompt: $("#objPrompt").value,
-			...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
-		}),
-	});
+	try {
+		await api("/api/objectives", {
+			method: "POST",
+			body: JSON.stringify({
+				title: $("#objTitle").value,
+				prompt: $("#objPrompt").value,
+				...(mins > 0 ? { schedule: { everyMinutes: mins } } : {}),
+			}),
+		});
+	} catch (err) {
+		inlineFail("#objectives", "Add objective", err);
+		return;
+	}
 	$("#objTitle").value = "";
 	$("#objPrompt").value = "";
 	$("#objEvery").value = "";
 	loadObjectives();
 };
 $("#objRunBtn").onclick = async () => {
-	const out = await api("/api/objectives/run", { method: "POST", body: "{}" });
+	let out;
+	try {
+		out = await api("/api/objectives/run", { method: "POST", body: "{}" });
+	} catch (err) {
+		inlineFail("#objectives", "Run objectives", err);
+		return;
+	}
 	alert(`Objectives ran: ${out.ran.length}`);
 	loadObjectives();
 };
@@ -929,23 +1026,35 @@ async function loadMemory() {
 }
 $("#factForm").onsubmit = async (e) => {
 	e.preventDefault();
-	await api("/api/memory", {
-		method: "POST",
-		body: JSON.stringify({
-			key: $("#factKey").value,
-			value: $("#factValue").value,
-			role: $("#factRole").value || "*",
-		}),
-	});
+	try {
+		await api("/api/memory", {
+			method: "POST",
+			body: JSON.stringify({
+				key: $("#factKey").value,
+				value: $("#factValue").value,
+				role: $("#factRole").value || "*",
+			}),
+		});
+	} catch (err) {
+		// Inline failure in the facts region; the draft values stay put.
+		inlineFail("#facts", "Add fact", err);
+		return;
+	}
 	$("#factKey").value = "";
 	$("#factValue").value = "";
 	loadMemory();
 };
 $("#memSearchForm").onsubmit = async (e) => {
 	e.preventDefault();
-	const hits = await api(
-		"/api/memory/search?q=" + encodeURIComponent($("#memQuery").value),
-	);
+	let hits;
+	try {
+		hits = await api(
+			"/api/memory/search?q=" + encodeURIComponent($("#memQuery").value),
+		);
+	} catch (err) {
+		inlineFail("#memResults", "Search", err);
+		return;
+	}
 	fill(
 		"#memResults",
 		hits.length
@@ -1120,24 +1229,36 @@ async function loadMessages() {
 }
 $("#agentForm").onsubmit = async (e) => {
 	e.preventDefault();
-	const out = await api("/api/agents/register", {
-		method: "POST",
-		body: JSON.stringify({
-			id: $("#agentId").value,
-			platform: $("#agentPlatform").value || "web",
-			role: "worker",
-			generateKey: true,
-		}),
-	});
+	let out;
+	try {
+		out = await api("/api/agents/register", {
+			method: "POST",
+			body: JSON.stringify({
+				id: $("#agentId").value,
+				platform: $("#agentPlatform").value || "web",
+				role: "worker",
+				generateKey: true,
+			}),
+		});
+	} catch (err) {
+		// Never clobber the identity on failure; name the failure instead.
+		showBanner(`Register device failed: ${String(err?.message || err)}`);
+		return;
+	}
 	localStorage.setItem("angelagent-agent", JSON.stringify(out));
 	loadMessages();
 };
 $("#coordBtn").onclick = async () => {
 	const me = loadMe();
-	await api("/api/channels/coordinator", {
-		method: "POST",
-		body: JSON.stringify({ coordinatorId: me?.agent?.id || null }),
-	});
+	try {
+		await api("/api/channels/coordinator", {
+			method: "POST",
+			body: JSON.stringify({ coordinatorId: me?.agent?.id || null }),
+		});
+	} catch (err) {
+		showBanner(`Coordinator claim failed: ${String(err?.message || err)}`);
+		return;
+	}
 	loadMessages();
 };
 $("#chanForm").onsubmit = async (e) => {

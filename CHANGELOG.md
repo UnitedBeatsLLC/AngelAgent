@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.43.5 — 2026-12-06
+
+### Fixed (dual-agent audit — gated-state silent failures)
+
+- **Per-action inline failures**: a shared `inlineFail()` helper renders every action failure in its own region with the actionable gated hint — Add fact, Search, Add task, Add objective, and Council. Muse's external sweep flagged these as silent no-ops in the unauthenticated state while three other actions surfaced errors inline (“the inconsistency is the tell”); the pattern is now applied everywhere.
+- **Ask-council stuck state**: `#councilOut` stayed at “council deliberating...” forever on failure; now resolves to `Council failed: …`.
+- **Composer draft preservation + inline failure rows**: the draft used to clear before any send attempt, so failures ate the user's text; now session-start failures show “⚠ Couldn't start the chat…” and send failures show “⚠ Send failed…” as thread rows, and the draft is restored.
+- **Dead Transcript link**: the default `href="#"` jumped to a fresh app instance (wiping state) when no session was selected; the link is now inert (`aria-disabled`) until a session gives it a real URL.
+- **Named failures** for demo tool hooks, device register, and coordinator claim (previously bare rejections).
+- **Memory panel copy honesty**: “search by meaning / combines keyword and vector ranking” overpromised — production runs the local-store backend (`vectorSearch: false`). The copy and tooltip now state vector ranking activates with the Postgres (pgvector) backend.
+
+### Verified
+
+- Live on production via an in-page 401 mock (zero side effects): inline errors in all named regions, council unstuck, drafts kept, transcript inert without a session, named demo banner — 8/8. Local Edge-CDP sweep: 0 findings across all 4 views (authenticated), 145 tooltips.
+
+### Housekeeping
+
+- Repo sanitization: HyperNexus submodule corrupt-pack recovery (interrupted-fetch damage; corrupt 550MB storage archived per nondestructive policy, fresh fetch landed at the pinned `c5b11175`), nested `lumbros.me` synced to `a6dae87`.
+
 ## 0.43.4 — 2026-12-06
 
 ### Fixed (VM guest polish + a real build bug)

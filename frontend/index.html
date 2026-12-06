@@ -127,9 +127,9 @@
         </button>
         <a
           id="transcriptLink"
-          href="#"
           target="_blank"
-          title="Open this session's full JSONL transcript (every turn and tool call)"
+          aria-disabled="true"
+          title="Open this session's full JSONL transcript (every turn and tool call) — select a session first"
           >Transcript</a
         >
         <pre id="sessionInternals" class="out"></pre>
@@ -431,14 +431,15 @@
         </p>
         <div class="panel">
           <h2
-            title="L2 facts are shared memory scoped per tenant and role; facts are embedded for hybrid keyword + vector search"
+            title="L2 facts are shared memory scoped per tenant and role; search ranks keyword matches and adds vector ranking when the Postgres (pgvector) backend is connected - the status line below reports which is live"
           >
             Shared memory (L2)
           </h2>
           <p class="sub">
             Facts the agent remembers across conversations, scoped to this
-            tenant and role. Store them here, then search them by meaning — the
-            engine combines keyword and vector ranking.
+            tenant and role. Store them here, then search them — the engine
+            ranks keyword matches and adds meaning-based vector ranking when
+            the Postgres (pgvector) backend is connected.
           </p>
           <div
             id="memBackend"
