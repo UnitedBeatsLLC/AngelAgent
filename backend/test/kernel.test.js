@@ -1466,10 +1466,16 @@ test("SSO JWT mode validates signature, expiry, issuer; rate limiter caps per-IP
 		),
 		false,
 	);
-	assert.equal(
-		verifySsoJwt(good.replace(/.$/, "x"), "sso-test-secret", {}),
-		false,
-	);
+	// Tamper the signature in a position that carries REAL bits. The old
+	// `good.replace(/.$/, "x")` was flaky by math: a base64url signature's LAST
+	// char carries only 4 real bits (2 pad bits), and "x" is index 49 = nibble
+	// 12 + pad — so whenever the HMAC's final byte's low nibble was 0xC the
+	// "tampered" signature decoded byte-identical and verified (the 1-in-16
+	// fail). Flip the FIRST signature char instead: it carries all 6 bits, so
+	// A<->B always changes a decoded byte. (The verifier was never wrong.)
+	const [hB64, cB64, sB64] = good.split(".");
+	const tampered = `${hB64}.${cB64}.${sB64[0] === "A" ? "B" : "A"}${sB64.slice(1)}`;
+	assert.equal(verifySsoJwt(tampered, "sso-test-secret", {}), false);
 	const req = { socket: { remoteAddress: "10.0.0.9" }, headers: {} };
 	assert.equal(rateLimited(req, 2, now), false);
 	assert.equal(rateLimited(req, 2, now), false);

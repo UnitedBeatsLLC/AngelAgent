@@ -31,6 +31,10 @@ export class PgVectorStore {
 			"/usr/lib/postgresql/16/bin/psql",
 		guestHost = process.env.ANGELAGENT_PG_GUEST_HOST || "/tmp", // in-guest unix socket dir
 		guestPort = Number(process.env.ANGELAGENT_PG_GUEST_PORT || 5433),
+		// Exec timeout for the psql child. Injectable for the same reason as
+		// guestAgent: the fault harness must exercise the kill path (a hanging
+		// psql) in milliseconds, not wait out the 15s production default.
+		timeoutMs = Number(process.env.ANGELAGENT_PG_TIMEOUT_MS || 15000),
 	} = {}) {
 		this.psql = psql;
 		this.args = [
@@ -46,6 +50,7 @@ export class PgVectorStore {
 			"ON_ERROR_STOP=1",
 			"-At",
 		];
+		this.timeoutMs = timeoutMs;
 		this.transport = agentPort || guestAgent ? "guest" : "psql";
 		this.guestAgent =
 			guestAgent ||
@@ -76,7 +81,7 @@ export class PgVectorStore {
 			execFile(
 				cmd,
 				[...prefix, ...this.args, "-c", sql],
-				{ timeout: 15000, windowsHide: true, maxBuffer: 4_000_000 },
+				{ timeout: this.timeoutMs, windowsHide: true, maxBuffer: 4_000_000 },
 				(err, stdout, stderr) => {
 					if (err)
 						return reject(
