@@ -124,6 +124,9 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Forwarded-Proto \$scheme always;
+    # Stale-client fix (2026-12-06): the SPA was served without cache headers,
+    # so external browsers/proxies kept old app.js builds after deploys.
+    add_header Cache-Control "no-cache" always;
 
     listen [::]:443 ssl;
     listen 443 ssl;

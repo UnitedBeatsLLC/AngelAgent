@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.43.6 — 2026-12-06
+
+### Fixed (stale-client class at the source)
+
+- **SPA cache headers**: the frontend was served with NO cache headers (bare `app.js` tag, node static handler sent none, nginx proxied without any), so browsers and proxies cached builds heuristically and kept serving old code after deploys — Muse.ai's external browser still ran the pre-fix frontend after the audit fixes were live and concluded the deploy failed. Now `cache-control: no-cache` at every layer: the backend static handler (cheap 304 revalidation), the managed nginx vhost (belt), and the network-first service worker (third layer). Same class as the v0.30.1 PWA staleness freeze.
+
+### Verified
+
+- `cache-control: no-cache` confirmed live on `app.js` and `/` (both layers emit it); backend suite 94/94 green (an initial 2-failure run was a deploy-restart race, clean re-run 0 fail).
+
 ## 0.43.5 — 2026-12-06
 
 ### Fixed (dual-agent audit — gated-state silent failures)

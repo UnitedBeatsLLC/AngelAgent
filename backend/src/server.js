@@ -1714,6 +1714,14 @@ const server = createServer(async (req, res) => {
 			return json(res, 404, { error: "not found" });
 		res.writeHead(200, {
 			"content-type": MIME[extname(file)] || "application/octet-stream",
+			// STALE-CLIENT FIX (2026-12-06 dual-agent audit): these responses had
+			// NO cache headers, so browsers/proxies cached app.js heuristically and
+			// kept serving old builds after deploys (Muse's external browser still
+			// ran the pre-fix frontend hours after the fix was live). no-cache =
+			// revalidate every load (cheap 304s) - correctness over heuristic cache
+			// for a tiny SPA. The service worker is network-first as the second
+			// layer; nginx also sends no-cache as the third.
+			"cache-control": "no-cache",
 			...SECURITY_HEADERS,
 		});
 		return res.end(await readFile(file));
