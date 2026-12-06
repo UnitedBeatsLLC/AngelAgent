@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.42.4 — 2026-12-05
+
+### Fixed (E2E audit P2 batch — dual-agent audit 2026-12-05)
+- **B1**: empty "Switch tenant" silently navigated to `?tenant=demo`. Now fails loud (alert + no state change); typed input (including "demo") switches as before.
+- **F-2**: clicking the Approvals jump-link cleared every nav highlight (`x.id !== "apprNav"` excluded it from all entries). Now the jump keeps the current area highlighted — preserving the documented jump-to-panel semantics.
+- **B7**: JSON textareas (flow rules, provisioning hierarchy) rendered at the default ~200px next to full-width inputs. `textarea:not(#input)` now spans the panel (composer excluded — flex-sized).
+- **B8 (audit) closed as stale-build phantom**: push enable/test/unsubscribe feedback and the gateway-token save alert were already at HEAD during the audit; production then ran an older build. Verified present post-deploy.
+
+### Audit trail
+- Full report: workspace `qa-audit-2026-12-05/AUDIT-REPORT.md` (dual-agent: Edge CDP telemetry + Muse.ai internal browser, authenticated 18/18 API matrix, failure-injection sign-off).
+
 All notable changes to AngelAgent. **`VERSION.md` is the single version source** —
 it carries the authoritative, full-detail entry for every release (it feeds
 `/api/health`). This file is the human-facing rolling summary; when in doubt,

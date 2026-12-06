@@ -1630,7 +1630,16 @@ $("#gwSave").onclick = () => {
 	alert(v ? "Gateway token saved for this browser." : "Gateway token cleared.");
 };
 $("#tenantSave").onclick = () => {
-	const v = $("#cfgTenant").value.trim() || "demo";
+	// Empty input must NOT silently fall through to "demo" (audit B1: a bare
+	// click yanked the dashboard to ?tenant=demo with no user intent). Fail
+	// loud and leave state untouched - same alert pattern as #gwSave. Typing
+	// "demo" is how you ask for demo; absence of input is not consent.
+	const raw = $("#cfgTenant").value.trim();
+	if (!raw) {
+		alert("Enter a tenant id to switch to (e.g. unitedbeats).");
+		return;
+	}
+	const v = raw;
 	localStorage.setItem("angelagent-tenant", v);
 	// Reflect the choice in the URL too (?tenant= links stay shareable), then
 	// reload so branding, sessions, memory and prompts all re-resolve. This is
@@ -1780,10 +1789,19 @@ document.querySelectorAll(".nav").forEach(
 	(b) =>
 		(b.onclick = () => {
 			const view = b.dataset.view;
+			// "Approvals" is a jump-to-panel shortcut, not a fifth area (see
+			// below), so it must not steal - or WIPE - the highlight. The old
+			// expression cleared every entry when the jump was clicked, leaving
+			// a nav bar with no active state at all (audit F-2). For the jump we
+			// keep the current active entry untouched; area switches highlight
+			// themselves as before.
 			document
 				.querySelectorAll(".nav")
 				.forEach((x) =>
-					x.classList.toggle("active", x === b && x.id !== "apprNav"),
+					x.classList.toggle(
+						"active",
+						b.id === "apprNav" ? x.classList.contains("active") : x === b,
+					),
 				);
 			document
 				.querySelectorAll(".view")

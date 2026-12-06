@@ -622,6 +622,15 @@ textarea:focus {
 	border-color: var(--brand);
 }
 
+/* JSON editors (flow rules, provisioning hierarchy, ...) need the full panel
+   width. A bare textarea falls back to the default ~20 cols (~200px) and reads
+   as broken next to full-width inputs (audit B7). The chat composer (#input) is
+   excluded: it is a flex item sized by its own rule above. */
+textarea:not(#input) {
+	width: 100%;
+	box-sizing: border-box;
+}
+
 label {
 	font-size: 12.5px;
 	color: var(--text-soft);

@@ -1,5 +1,7 @@
 # Version
 
+**0.42.4** — 2026-12-05. E2E AUDIT P2 BATCH: empty "Switch tenant" no longer silently jumps to demo (audit B1, fail-loud + no state change), Approvals jump-link no longer wipes the nav highlight (audit F-2, keeps the parent area active per the jump-shortcut design), JSON textareas get full panel width (audit B7). Audit B8 closed as stale-build phantom - push enable/test/unsubscribe and gateway-token save feedback all already present at HEAD. Suite: 94.
+
 **0.42.3** — 2026-12-03. COUNCIL CRITIQUE ACCEPTED + IMPLEMENTED: nothing-fails-silently by construction (global error hooks), signing policy in the worker (kind allowlist, rate limits, sign log, wake-race fail-closed), and A2A_EXTENSION_SPEC §12 records the binding v0.2+ rules - corrected key-custody property (signing oracle, not vault), DOM tier demoted to observation+drafts, six missed failure modes, hermes-via-hyperharness ruling with a second-runtime conformance proof. Suite: 94.
 
 **0.42.2** — 2026-12-03. FAULT-INJECTION COMPLETE (F1-F6): pgvector degradation fails soft to the local keyword index (dead-backend writes+searches stay 200) - the BOUNDARIES.md failure-mode backlog is now 100% executable evidence. Suite: 94.
