@@ -203,7 +203,12 @@ check("(e) recovery: fault-injection suite green", fiPass, fiSummary);
 const failed = checks.filter((c) => c.pass === false);
 const line = {
 	at: new Date().toISOString(),
-	day: Math.floor((Date.now() - Date.parse("2026-12-03T00:00:00Z")) / 86400000) + 1,
+	// SOAK v2 clock (2026-12-06, Robert's ruling "start it over"): the v1 clock
+	// (start 12-03) had NO ledger rows for 12-04/12-05 (the ssh wake race ate
+	// them), so its 7-day chain could not be witnessed consecutively. Restart:
+	// day 1 = 2026-12-06, day 7 = 2026-12-12, honest close ~2026-12-13. Old
+	// ledger rows keep their v1 day numbers (history is not rewritten).
+	day: Math.floor((Date.now() - Date.parse("2026-12-06T00:00:00Z")) / 86400000) + 1,
 	passed: checks.filter((c) => c.pass !== false).length,
 	total: checks.length,
 	failed: failed.map((f) => f.name),
