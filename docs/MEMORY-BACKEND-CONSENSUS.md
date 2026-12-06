@@ -1,6 +1,16 @@
 # Memory Backend Consensus — 2026-12-06 (captured from the muse thread before the ruling)
 
-> Status: **RULING PENDING (Robert).** Verdict (c) carried 2-1 (Muse + ChatGPT vs. Gemini).
+> Status: **RULING RECEIVED (2026-12-06, Robert: "go" — verdict (c), swap the
+> embedder, not the database).** Companion rulings same day: soak "start it
+> over" (v2 clock, day 1 = 2026-12-06), disk cleanup authorized.
+> **Execution:** step 1 (embedder seam + store model tags) SHIPPED v0.43.9-10
+> (flag-off parity locked; no-mix model tags; blend deferred to calibration).
+> step 2 (model runner) COMPLETE 2026-12-06: `deploy/embed-model-runner/`
+> (MiniLM 384-dim, zero-dep backend preserved via CLI spawn), baseline 4/4
+> semantic sanity (model 0.69 vs hash 0.20 on identical phrases; p50 666ms),
+> host-warm at `/var/www/angelagent/deploy/embed-model-runner` but DARK.
+> **Cutover gates:** disk MARGIN MET (12G free); soak v2 closes ~2026-12-13.
+> Then: no-mix backfill + blend recalibration + flag flip + 24h soak.
 > This file is the durable copy of the debate that lived only in the muse side-chat
 > thread. Nothing below adopts anything: the capability freeze stands, production
 > memory behavior is unchanged (the v0.43.7 embedder seam ships FLAG-OFF), and
