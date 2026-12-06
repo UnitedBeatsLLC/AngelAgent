@@ -68,6 +68,15 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
 - **Sandbox**: this host has no KVM, so `ANGELAGENT_SANDBOX_DRIVER=workspace`
   (dev cell, honestly labeled). Real per-user microVMs (Cloud Hypervisor, the
   locked tech) need a KVM-capable host - the driver contract is identical.
+- **Tenant-zero soak (production health ritual)**: a Windows scheduled task
+  `TenantZero-Soak` runs `deploy/soak-daily.sh` daily at 09:00 (owner: the
+  automations lane; soak window 2026-12-03..2026-12-10). It runs the 8-criteria
+  check (traceability, approval-backed tool executions, isolation spot-checks,
+  durability + backup health, fault-injection status) and appends one JSON line
+  per run to `soak-ledger.jsonl` on the host, mirrored off-host to
+  `J:\backups\hetzner-\`. Verify with `tail -2 <ledger>` (verdict `SOAK-OK`,
+  `passed:8/8`) or Task Scheduler status (`schtasks /query /tn TenantZero-Soak`).
+  Manual runs double-log — prefer waiting for the 09:00 firing.
 - **Host layout**: app /var/www/angelagent, data backend/data (SQLite),
   env /etc/angelagent.env (600), FreeLLM unit /etc/systemd/system/aimm-freellm.service.
 
