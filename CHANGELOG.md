@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.43.12 — 2026-12-06
+
+### Added (carried from the parallel Muse lane)
+
+- **Frontend silent-dead-end sweep (Bobbi CDP probe, commit 5aede59).** The dead `#newChat`/`#sideChat` buttons now route through a guarded `startChat`; checkpoint/subscriber lists show no-session inline messages with catches; `subagentBtn` is label-first with inline failures; `refreshApprovals` self-guards (no more unhandled 401s overwriting caller banners); `spaceForm`/`exportBtn`/`manifestBtn`/`pushTestBtn`/`wsSave` all have catches; `chanForm`/`msgForm`/`connForm` moved from `alert()` to banner/inline; `coordBtn` shows inline failure; `gwSave` alerts became banners; provision/flow-save reject empty JSON pre-flight; sandbox create reports full-sentence failures; the boot tail resolves `#chatStatus` instead of sticking on loading. Suite 101/101 green with the sweep included before carrying it to origin.
+
+### Fixed (hygiene)
+
+- **Repo-root stray artifacts archived nondestructively** into `logs/` (the established run-artifact home, shared by both lanes): the tracked stray file `0` (a captured command-substitution accident from 12-03) is now `logs/stray-artifact-0-20261203.txt` via `git mv` (history preserved); the untracked crash-stderr captures `boot-probe.txt`/`tests-last-run.txt` are now `logs/boot-probe-20261205.txt`/`logs/tests-last-run-20261205.txt`. Zero code references existed to any of them (verified before moving).
+
+### Security (tooling)
+
+- **agent-browser's bundled Chromium updated 141 -> 158** (it was 1,162 CVEs behind stable). The install ran at below-normal priority per the throttle rule and completed despite the harness wait timing out at 10 minutes — verified by the version warning disappearing on launch. Lesson: a timed-out wait is not a failed install; check the artifact's state before repeating.
+
 ## 0.43.11 — 2026-12-06
 
 ### Fixed (audit P2: first-paint "Loading..." lies)
