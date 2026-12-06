@@ -1,0 +1,15 @@
+{
+  "_why": "§12.3 #6 least privilege: host permissions are declared PER ADAPTER and auditable in one place. An adapter that can read a page can read everything on it, so every adapter's host scope must be listed here, must stay a subset of manifest.json host_permissions, and must never be <all_urls> or a scheme-wide wildcard. Adding a site = adding an entry here AND a scoped host_permissions entry - the test suite enforces both.",
+  "system": [
+    "http://127.0.0.1:4173/*"
+  ],
+  "adapters": [
+    {
+      "name": "muse",
+      "module": "muse.js",
+      "hosts": ["https://muse.ai/*"],
+      "accountBinding": true,
+      "_note": "accountBinding=true: this surface exposes per-account identity, so §12.3 #5 applies (bind + fail closed on change)."
+    }
+  ]
+}

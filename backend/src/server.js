@@ -546,6 +546,11 @@ const server = createServer(async (req, res) => {
 				agentId: agent.id,
 				transportId: `ext:${agent.id}`,
 				label: rec.label,
+				// §12.3 #5 multi-account collision: the install is bound to ONE
+				// site account. Null = unbound (pinned on first use, below).
+				accountBinding: b.accountKey
+					? String(b.accountKey).slice(0, 120)
+					: null,
 				createdAt: new Date().toISOString(),
 			});
 			store.audit(rec.tenantId, agent.id, "connector.paired", {
@@ -565,6 +570,9 @@ const server = createServer(async (req, res) => {
 				// these two out of band before trusting the binding.
 				registryFingerprint,
 				extensionFingerprint,
+				// §12.3 #5: echo the account binding so the operator sees exactly
+				// which account this install can act for (null = binds on first use).
+				accountBinding: b.accountKey ? String(b.accountKey).slice(0, 120) : null,
 				scope: "session input/output only (A2A_INTEROP governing scope)",
 			});
 		}
@@ -772,6 +780,37 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/messages" && req.method === "POST") {
 			const b = await body(req);
+			// §12.3 #5 multi-account collision: a connector install is bound to
+			// ONE site account - two accounts on one site across profiles must not
+			// cross-bind. The account rides INSIDE the signed body, so a
+			// compromised client cannot lie about it without voiding the
+			// signature. Fail closed on change: an envelope whose account differs
+			// from the binding (including "no account at all") is refused. An
+			// unbound install pins its account on first use, then the rule holds.
+			const conn = req.connector;
+			if (conn) {
+				let acct = null;
+				try {
+					const parsed = JSON.parse(b.body);
+					acct =
+						typeof parsed?.account === "string" && parsed.account
+							? parsed.account.slice(0, 120)
+							: null;
+				} catch {
+					/* hostile body -> the hint path below; unverifiable = not a match */
+				}
+				const bound = conn.accountBinding ?? null;
+				if (bound && acct !== bound)
+					return json(res, 403, {
+						error: `account binding mismatch: install is bound to account "${bound}" (re-pair required)`,
+					});
+				if (!bound && acct) {
+					store.putConnectorToken({ ...conn, accountBinding: acct });
+					store.audit(conn.tenantId, conn.agentId, "connector.account_bound", {
+						accountBinding: acct,
+					});
+				}
+			}
 			try {
 				const message = messaging.send(b);
 				store.audit("messaging", b.sender, "message.sent", {

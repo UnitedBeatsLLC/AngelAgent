@@ -1,65 +1,53 @@
 {
-  "nextId": 6,
+  "nextId": 10,
   "tasks": [
     {
-      "id": "1",
-      "subject": "Verify stranded v0.43.0 work: HANDOFF.md tail + full test run",
-      "description": "Transport died mid-verification last session. Confirm HANDOFF.md has the v0.43.0 entry (hang-proof teardown, session-identity binding, muse targetSession bug fix, replay dedupe, fingerprint confirmation, ext version pinning + denylist, clock-skew window, honesty correction on banner claim). Then run node --test tests/*.test.js and npm run test:kernel to validate the two hang fixes that were never re-run.",
+      "id": "6",
+      "subject": "Soak day 3/7: run daily criterion + record result",
+      "description": "Time-sensitive: tenant-zero 7-day soak day 3/7 check due 09:00 2026-12-06. Run the daily criterion (fault-injection suite backend/test/fault-injection.test.js) + record SOAK-OK in the soak log. Soak ends 2026-12-10.",
       "status": "completed",
-      "activeForm": "Verifying stranded v0.43.0 work",
+      "activeForm": "Running soak day-3 criterion",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796536215133,
-      "updatedAt": 1796537899206
+      "createdAt": 1796539602815,
+      "updatedAt": 1796540002879
     },
     {
-      "id": "2",
-      "subject": "Repo sync: fetch, branch audit, merge feature branches into main",
-      "description": "git fetch --all --tags, identify upstream, audit all local/remote feature branches under robertpelloni for unmerged progress, forward-merge unique work into main, reverse-merge main into active feature branches. AngelAgent has no submodules but verify. Preserve all progress; stash if needed.",
+      "id": "7",
+      "subject": "v0.2 remainder: §12.3 #5 multi-account binding + #6 host scoping",
+      "description": "v0.2 remainder from A2A_EXTENSION_SPEC §12.3: (5) multi-account collision binding — one browser profile with many work accounts must not cross-bind session/identity (session-identity binding v0.43.0 keys on location.pathname, which collides across accounts on the same site); (6) host-permission scoping per adapter (least-privilege rollout). Read spec §12.3 first, implement in backend + extension, add tests, green suite, commit v0.43.1.",
       "status": "in_progress",
-      "activeForm": "Syncing repo and merging feature branches",
+      "activeForm": "Implementing §12.3 #5/#6",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796536215141,
-      "updatedAt": 1796538048409
+      "createdAt": 1796539602829,
+      "updatedAt": 1796540002892
     },
     {
-      "id": "3",
-      "subject": "Release v0.43.0: version bump, changelog, commit, push",
-      "description": "After tests pass: bump VERSION.md to 0.43.0, add CHANGELOG.md entry, update HANDOFF.md if not landed, atomic commit referencing the exact version, git push. Do not clean built binaries.",
-      "status": "completed",
-      "activeForm": "Releasing v0.43.0",
+      "id": "8",
+      "subject": "E2E: live browser audit of the dashboard via Edge CDP :9222",
+      "description": "Close the frontend verification debt (v0.42.x UI rebuild never live-exercised). Attach to Edge CDP :9222, enumerate targets, exercise every dashboard route/action (Console, Automate, Memory & Agents, Admin, Settings) with console/network telemetry listeners. Muse.ai cross-agent sweep if its tab is open. Fix defects found (P0/P1) or file them in TODO.",
+      "status": "pending",
+      "activeForm": "Auditing UI via Edge CDP",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796536215151,
-      "updatedAt": 1796538644307
+      "createdAt": 1796539602839,
+      "updatedAt": 1796539602839
     },
     {
-      "id": "4",
-      "subject": "Roadmap extraction: ROADMAP.md + TODO.md gap analysis",
-      "description": "Analyze codebase for unfinished/partial logic, backend features missing UI wiring, fragile logic. Organize into ROADMAP.md (structural milestones) and TODO.md (granular tasks).",
-      "status": "completed",
-      "activeForm": "Extracting roadmap and TODO",
+      "id": "9",
+      "subject": "VM guest polish: rename IRONBEAT_PG_READY marker",
+      "description": "Quick polish from the VM workstream: rename stale IRONBEAT_PG_READY marker → ANGELAGENT_PG_READY in deploy/guest/build-pg-rootfs.py + README + probe scripts. Note the devtmpfs mount warning + pg crash-recovery noise as cosmetic findings.",
+      "status": "pending",
+      "activeForm": "Polishing VM guest markers",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796536215163,
-      "updatedAt": 1796538740535
-    },
-    {
-      "id": "5",
-      "subject": "E2E audit: rebuild, run, exhaustively test all surfaces",
-      "description": "Rebuild and run backend + frontend, watch logs, exercise all API routes and UI actions (Console, Automate, Memory & Agents, Admin, Settings, Admin Details, backup), MCP tool invocations, and validate return payloads. Fix bugs found. Note: frontend needs gateway token auth (user must paste token in Config) — work around with direct API testing.",
-      "status": "in_progress",
-      "activeForm": "Running exhaustive E2E testing",
-      "metadata": {},
-      "blocks": [],
-      "blockedBy": [],
-      "createdAt": 1796536215174,
-      "updatedAt": 1796538740552
+      "createdAt": 1796539602848,
+      "updatedAt": 1796539602848
     }
   ]
 }

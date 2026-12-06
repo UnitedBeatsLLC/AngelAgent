@@ -286,12 +286,20 @@ public session).
    known-bad builds.
 5. **Multi-account collision** — two accounts on one site across profiles;
    the adapter must record which account it is bound to and fail closed on
-   change.
+   change. **IMPLEMENTED v0.43.1**: the claim binds `accountKey` (or the
+   registry pins it on first use); the account rides INSIDE the signed body so
+   it cannot be forged without voiding the signature; the worker refuses to
+   sign and the registry refuses (403) when the account differs from the
+   binding — including envelopes that carry no account at all (unprovable =
+   not the bound account).
 6. **Least privilege + clocks** — host permissions per-adapter (never
    `<all_urls>`; an adapter that can read a page can read everything on it);
    envelope expiry must tolerate declared clock skew — assume shared surfaces
    lie and race (the fleet has already eaten one shared-state contention
-   incident).
+   incident). **IMPLEMENTED v0.43.1**: every adapter declares its host scope
+   in `adapters/registry.json`, enforced bidirectionally against the manifest
+   by test (registry ⊆ manifest, no scheme-wide wildcards, no undeclared
+   manifest hosts). Clock skew shipped in v0.43.0 (`ANGELAGENT_TS_SKEW_MS`).
 
 ### 12.4 Runtime foundation ruling (ITEM 2) — hermes via hyperharness, 3 conditions
 

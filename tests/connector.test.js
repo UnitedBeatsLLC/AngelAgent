@@ -410,3 +410,102 @@ test("canonical() binds exactly the six signed fields (the code's own contract)"
 		"sender|to|channelId|ts|nonce|body",
 	);
 });
+
+// ==== §12.3 #5/#6: multi-account binding + per-adapter host scoping ========
+
+test("§12.3 #5 multi-account: the claim binds one account and change fails closed", async (tt) => {
+	const t = await boot();
+	tt.after(() => t.end());
+	const inst = makeIdentity("acct-ext");
+	const mint = await t.request("/api/connector/pair?tenant=demo", { method: "POST" });
+	assert.equal(mint.status, 201, "operator mints a code");
+	const claim = await t.request("/api/connector/claim", {
+		method: "POST",
+		body: {
+			code: mint.json.code,
+			agentId: inst.id,
+			publicKeyPem: inst.publicKeyPem,
+			extensionVersion: "0.43.1",
+			accountKey: "alice@muse",
+		},
+	});
+	assert.equal(claim.status, 201, "claim pairs");
+	assert.equal(claim.json.accountBinding, "alice@muse", "the claim echoes the account binding");
+	const token = claim.json.token;
+	const ok = signEnv(inst, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "hi", session: "/t/1", account: "alice@muse" }),
+	});
+	const r = await t.request("/api/messages", { method: "POST", token, body: ok });
+	assert.equal(r.status, 201, "the BOUND account is accepted");
+	const changed = signEnv(inst, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "hi", session: "/t/1", account: "bob@muse" }),
+	});
+	const r2 = await t.request("/api/messages", { method: "POST", token, body: changed });
+	assert.equal(r2.status, 403, "an account CHANGE fails closed");
+	assert.match(String(r2.json?.error), /account binding mismatch/);
+	// fail closed includes "no account at all" - an envelope that cannot prove
+	// the binding is not the bound account.
+	const bare = signEnv(inst, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "hi" }),
+	});
+	const r3 = await t.request("/api/messages", { method: "POST", token, body: bare });
+	assert.equal(r3.status, 403, "a missing account on a BOUND install fails closed too");
+});
+
+test("§12.3 #5 bind-on-first-use: an unbound install pins its account on first use", async (tt) => {
+	const t = await boot();
+	tt.after(() => t.end());
+	const c = await pairInstall(t, "bind-ext"); // claim carries no accountKey
+	const first = signEnv(c, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "first", account: "alice@muse" }),
+	});
+	const r = await t.request("/api/messages", { method: "POST", token: c.token, body: first });
+	assert.equal(r.status, 201, "the first observation pins the account");
+	const changed = signEnv(c, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "later", account: "bob@muse" }),
+	});
+	const r2 = await t.request("/api/messages", { method: "POST", token: c.token, body: changed });
+	assert.equal(r2.status, 403, "after pinning, an account change fails closed");
+	const same = signEnv(c, {
+		to: "coordinator",
+		body: wrapBody("surface.observation", { text: "same", account: "alice@muse" }),
+	});
+	const r3 = await t.request("/api/messages", { method: "POST", token: c.token, body: same });
+	assert.equal(r3.status, 201, "the pinned account keeps working");
+});
+
+test("§12.3 #6 host scoping: every adapter's hosts are declared and inside the manifest", () => {
+	const registry = JSON.parse(
+		fs.readFileSync(
+			path.join(root, "connectors", "extension", "adapters", "registry.json"),
+			"utf8",
+		),
+	);
+	const hosts = [...registry.system, ...registry.adapters.flatMap((a) => a.hosts)];
+	assert.ok(hosts.length > 0, "the registry declares host scopes");
+	for (const h of hosts) {
+		assert.ok(
+			!/^(<all_urls>|\*:\/\/\*\/\*|\*:\/\/\*)$/.test(h),
+			`${h} is scheme-wide - an adapter that can read a page reads everything on it`,
+		);
+		assert.ok(
+			manifest.host_permissions.includes(h),
+			`${h} must be inside manifest host_permissions`,
+		);
+	}
+	for (const a of registry.adapters) {
+		assert.ok(
+			Array.isArray(a.hosts) && a.hosts.length > 0,
+			`adapter ${a.name} declares its own hosts`,
+		);
+	}
+	// and nothing hides outside the registry: every manifest host is accounted for
+	for (const h of manifest.host_permissions) {
+		assert.ok(hosts.includes(h), `manifest host ${h} is declared by no adapter`);
+	}
+});

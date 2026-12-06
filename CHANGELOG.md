@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.43.1 — 2026-12-06
+
+### Added (A2A_EXTENSION_SPEC §12.3 #5 + #6 — the v0.2 remainder)
+
+- **Multi-account binding (#5)**: a connector install binds ONE site account — claim carries `accountKey` (or the registry pins it on first use, audited as `connector.account_bound`). The account rides inside the signed body so it cannot be forged without voiding the signature. Fail closed on change at both gates: the worker refuses to sign (`account binding mismatch: the surface account changed`) before any key use, and the registry 403s on mismatch — including envelopes that carry no account (unprovable = not the bound account). The adapter stamps observations with `getAccountKey()` and refuses injection under a changed account (`account-mismatch`).
+- **Per-adapter host scoping (#6)**: `connectors/extension/adapters/registry.json` declares each adapter's host scope in one auditable place. Tests enforce it bidirectionally against the manifest: every registry host ∈ manifest `host_permissions`, no scheme-wide wildcards (`<all_urls>`, `*://*/*`), and no manifest host left undeclared. Clock-skew tolerance already shipped in v0.43.0.
+
+### Fixed (soak pipeline)
+
+- **Off-host ledger mirror was silently dead**: `soak-daily.sh` extracts the JSON ledger line from the soak script's stdout, but the script only appended it to the host file — the grep matched nothing and `J:\backups\hetzner-\soak-ledger.jsonl` never materialized (host had 9 lines, mirror had 0). The line is now echoed; the mirror is seeded with full history and verified end-to-end.
+
+### Verified
+
+- Soak day 4/7: SOAK-OK (8/8). The host's day-1 ledger confirms (a) traceability + (b) authorization were the real soak failures — both closed by v0.43.0's audit-row work.
+- Acceptance suite: 64/64 (incl. 3 new §12.3 #5/#6 wire tests + source proofs). Backend: 94/94.
+
 ## 0.43.0 — 2026-12-06
 
 ### Added (A2A_EXTENSION_SPEC §12.3 v0.2 safety class)

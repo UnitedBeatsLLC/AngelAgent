@@ -181,6 +181,37 @@ test("§12.3 #3/#4 pairing hardening: fingerprint exchange + version pinning", (
 	);
 });
 
+test("§12.3 #5/#6 multi-account binding + per-adapter host scoping", () => {
+	assert.ok(
+		adapterSrc.includes("account: getAccountKey()"),
+		"observations carry the account identity they were made under",
+	);
+	assert.ok(
+		adapterSrc.includes('reason: "account-mismatch"'),
+		"a reply aimed at another account is refused (fail closed)",
+	);
+	assert.ok(
+		workerSrc.includes("account binding mismatch: the surface account changed"),
+		"the worker refuses to sign for a changed account (before any key use)",
+	);
+	assert.ok(
+		workerSrc.includes("accountBinding"),
+		"the install records which account it is bound to",
+	);
+	// §12.3 #6 least privilege: host scopes are declared PER ADAPTER and stay
+	// inside the manifest - the registry is the auditable surface for it.
+	const registry = JSON.parse(
+		fs.readFileSync(
+			path.join(root, "connectors", "extension", "adapters", "registry.json"),
+			"utf8",
+		),
+	);
+	assert.ok(
+		registry.adapters.every((a) => Array.isArray(a.hosts) && a.hosts.length > 0),
+		"every adapter declares its own host scope (per-adapter least privilege)",
+	);
+});
+
 test("§12.3 wake-race fail-closed + signing policy gate", () => {
 	assert.ok(
 		workerSrc.includes("wake-race: key material not rehydrated - refusing to sign"),

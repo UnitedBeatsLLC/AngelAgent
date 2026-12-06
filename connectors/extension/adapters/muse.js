@@ -19,6 +19,22 @@ const SELECTORS = {
 	sendButton: 'button[aria-label="Send"], form button[type="submit"]',
 };
 
+// ---- account identity (§12.3 #5 multi-account collision) ------------------
+// The binding's value matters less than its STABILITY: it is a change
+// detector. If the logged-in account on this surface ever reads differently
+// than at pairing, the worker and registry both refuse (fail closed) - two
+// accounts on one site must never cross-bind. Best-effort by design: a
+// surface that exposes NO account identity yields "" and simply never binds
+// (nothing distinguishable = nothing to misattribute).
+const ACCOUNT_SELECTORS =
+	'[data-testid="account"], [data-testid="user-menu"], [aria-label*="account" i], [class*="user-avatar"]';
+function getAccountKey() {
+	const el = document.querySelector(ACCOUNT_SELECTORS);
+	return el
+		? (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 120)
+		: "";
+}
+
 // ---- harvest (read-only) -------------------------------------------------
 function harvestTurns() {
 	const turns = [];
@@ -52,8 +68,10 @@ function reportNewTurns() {
 				text: turn.text,
 				// §12.3 #1 session-identity binding: observations carry the
 				// stable session id so the receiver can prove WHICH session
-				// they came from.
+				hey came from.
 				session: location.pathname,
+				// §12.3 #5: and WHICH account they were made under.
+				account: getAccountKey(),
 			},
 			() => void chrome.runtime.lastError, // worker may be asleep; drop quietly
 		);
@@ -65,7 +83,7 @@ observer.observe(document.body, { childList: true, subtree: true });
 reportNewTurns(); // initial harvest of visible history
 
 // ---- inject (verified) ---------------------------------------------------
-async function injectReply(text, targetSession) {
+async function injectReply(text, targetSession, targetAccount) {
 	// §12.3 #1 session-identity binding: a reply aimed at another session must
 	// NEVER land in this one (version skew delivers session A's message into
 	// session B). Fail closed - the payload's declared session must match this
@@ -76,6 +94,14 @@ async function injectReply(text, targetSession) {
 		targetSession !== location.pathname
 	)
 		return { verified: false, reason: "session-mismatch" };
+	// §12.3 #5 multi-account collision: same fail-closed rule for the account
+	// - a reply must never post AS an account the install is not bound to.
+	if (
+		targetAccount &&
+		typeof targetAccount === "string" &&
+		targetAccount !== getAccountKey()
+	)
+		return { verified: false, reason: "account-mismatch" };
 	const composer =
 		document.querySelector(SELECTORS.composer) ||
 		document.querySelector("textarea[aria-label='Message']");
@@ -114,8 +140,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 		return;
 	}
 	if (msg?.type === "inject-reply") {
-		// §12.3 #1: the declared target session travels to the fail-closed check
-		injectReply(msg.text, msg.targetSession).then(respond);
+		// §12.3 #1/#5: the declared target session AND account travel to the
+		// fail-closed checks
+		injectReply(msg.text, msg.targetSession, msg.targetAccount).then(respond);
 		return true; // async
 	}
 });

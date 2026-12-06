@@ -114,7 +114,7 @@ const verifyBytes = async (bytes, sigB64, publicKeyPem) => {
 };
 
 // ---- pairing (spec §4.2) -------------------------------------------------
-async function pair(code) {
+async function pair(code, accountKey = "") {
 	const identity = await loadOrCreateIdentity();
 	const r = await fetch(`${API}/api/connector/claim`, {
 		method: "POST",
@@ -126,6 +126,9 @@ async function pair(code) {
 			// §12.3 #4 supply chain: the registry records the build and refuses
 			// known-bad versions (ANGELAGENT_EXT_DENYLIST).
 			extensionVersion: chrome.runtime.getManifest().version,
+			// §12.3 #5 multi-account collision: which site account this install
+			// is binding to (empty = the registry pins it on first observation).
+			accountKey,
 		}),
 	});
 	const body = await r.json().catch(() => ({}));
@@ -136,6 +139,9 @@ async function pair(code) {
 			agentId: body.agentId,
 			transportId: body.transportId,
 			tenantId: body.tenantId,
+			// §12.3 #5: the account this install acts for (null = binds on first
+			// use). Every later signature is gated on this binding.
+			accountBinding: body.accountBinding || accountKey || null,
 		},
 		// §12.3 #3 mutual fingerprint confirmation: the operator compares these
 		// two OUT OF BAND before trusting the binding. A phishing relay shows a
@@ -182,6 +188,19 @@ function policyCheck(to, kind) {
 async function sendToBus(to, kind, payload) {
 	const { connector } = await chrome.storage.local.get(["connector"]);
 	if (!connector) throw new Error("not paired");
+	// §12.3 #5 multi-account collision - fail closed BEFORE any key use: a
+	// surface whose account changed since pairing is a different identity, and
+	// signing there would attribute this install's words to the wrong account.
+	const acct = typeof payload?.account === "string" ? payload.account : "";
+	if (connector.accountBinding && acct !== connector.accountBinding)
+		throw new Error(
+			"account binding mismatch: the surface account changed - re-pair required",
+		);
+	if (!connector.accountBinding && acct) {
+		// bind-on-first-use, mirrored from the registry's behavior
+		connector.accountBinding = acct;
+		await chrome.storage.local.set({ connector });
+	}
 	// Wake-race fail-closed (critique: worker suspension + key rehydration is
 	// on the signing hot path) - policy runs BEFORE any key use, and a policy
 	// failure never falls back to an unsigned send.
@@ -338,6 +357,9 @@ async function injectIntoSurface(parsed) {
 			// the adapter can fail closed on a mismatch (never land in the wrong
 			// thread).
 			targetSession: parsed.payload?.targetSession || null,
+			// §12.3 #5: same for the account - a reply must never post as an
+			// account the install is not bound to.
+			targetAccount: parsed.payload?.targetAccount || null,
 		});
 		if (res?.verified) return true;
 		// composer-not-found means WRONG TAB (a thread-less muse page also
