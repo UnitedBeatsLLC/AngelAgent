@@ -8,6 +8,14 @@ set -u
 cd "$(dirname "$0")"
 echo "== npm install (isolated; the backend stays zero-dep)"
 npm install --no-audit --no-fund
+# npm v11 blocks transitive install scripts by default. @xenova/transformers
+# requires 'sharp' at IMPORT time (its image utility) even for text-only
+# pipelines, and sharp needs its postinstall to fetch the native binary - so
+# the approval is load-bearing here, not ceremony. Approve only these two
+# known transitive deps of the model runtime; everything else stays gated.
+npm install-scripts approve sharp 2>/dev/null
+npm install-scripts approve protobufjs 2>/dev/null
+npm rebuild sharp 2>/dev/null || true
 echo "== pre-warm: first real embedding downloads + caches the model"
 echo "warmup text for model cache" | node runner.mjs > ./.warmup.out
 DIM=$(node -e "const v=JSON.parse(require('fs').readFileSync('./.warmup.out','utf8'));console.log(v.length)")
