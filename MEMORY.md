@@ -111,3 +111,28 @@
 - **Untracked docs get swept by parallel-lane housekeeping in this shared tree**
   — commit documentation the moment it is written (docs/tenant-zero was lost
   once and rebuilt from session history).
+- **Build scripts that COPY a binary instead of compiling it** (2026-12-06):
+  build-pg-rootfs.py shipped a stale prebuilt guest-agent and C-source edits
+  silently never landed in images. Verify the ARTIFACT (strings-grep the built
+  image for the new string) before trusting any source-level test — the old
+  "stale-build phantom" edge is about deploys; this one is about build inputs.
+- **No cache headers = stale external clients forever**: the SPA was served
+  with zero cache-control (node static + proxied nginx), so other people's
+  browsers kept old app.js across deploys and reported phantom "deploy
+  failed" bugs. Redeploying to HEAD (the stale-build edge) is necessary but
+  not sufficient for THIRD-PARTY clients — the server must send `no-cache`
+  (now three layers: backend static, nginx vhost, network-first SW).
+- **Interrupted `git fetch` corrupts packs** ("invalid index-pack output" +
+  tmp_pack residue in .git/modules/<sub>): don't retry in a loop — verify no
+  unpushed work (`origin/main..main` + porcelain), archive the corrupt module
+  storage (rename to *.corrupt-bak-<date>; recursive delete is policy-blocked
+  here, so leave the archive for manual cleanup), then one fresh fetch;
+  objects already transferred make the completion fetch fast.
+- **Cloud Hypervisor serial files TRUNCATE per boot** — counting boot markers
+  silently breaks multi-boot assertions; use count-DIFFERENCES of durable
+  logs instead (pg.log starts/recoveries/clean-stops) plus liveness polls.
+- **Test-harness false negatives (2026-12-06)**: `textContent` on `<input>` is
+  always "" (read `.value`), `min=1` number inputs silently block form
+  submission (fill valid values), clicking the first `button` in a form may
+  hit a non-submit button (use `requestSubmit()`), and `node --test` racing a
+  deploy reports phantom failures (re-run before believing it).
