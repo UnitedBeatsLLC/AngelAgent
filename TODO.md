@@ -109,10 +109,13 @@
 - [ ] **Live cleanup**: pre-fix provisions left orphaned agents in the
   "default" tenant on production (incl. the torn-down qa-audit-test's).
   Sweep `db.agents` where tenantId is "default" once v0.43.16 is live.
-- [ ] **Harden /api/agents/register**: its body spread fail-opens tenantId to
-  "default" for any client that omits it. Propose: pin to tenantOf(req) when
-  explicit, reject when neither is present (needs a caller sweep first —
-  mobile + A2A extension clients).
+- [x] **Harden /api/agents/register** (v0.43.17): caller sweep done — exactly
+  ONE production caller (the frontend device form, which already sends
+  ?tenant= via api()); a2a-extension uses the connector-claim path (fixed);
+  coreconsole/dashboard/onboarding/mobile have no callers. The route now
+  fails CLOSED: body tenantId wins, else the explicit request context
+  (?tenant=/connector pin), else 400 — never a silent "default". Pinned by
+  tests/agent-register-hardening.test.js 3/3.
 - [ ] R-5 §12.3 work-account surface — post-customer-#1.
 - [ ] R-2 disconnect-key warnings — post-customer.
 - [ ] R-6 existing-stakeholder-import — post-customer.

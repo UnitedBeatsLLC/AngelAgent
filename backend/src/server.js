@@ -798,9 +798,18 @@ const server = createServer(async (req, res) => {
 			const b = await body(req);
 			try {
 				const generated = b.generateKey ? generateIdentity() : null;
+				// HARDENED (v0.43.17): the tenant is never defaulted silently. The body
+				// tenantId wins; otherwise the explicit request context (?tenant= or the
+				// connector pin, via tenantOf) supplies it; with neither this FAILS CLOSED
+				// (400) instead of filing the agent under "default" - the sibling of the P1
+				// isolation bug (unscoped agents escape cross-tenant gating and teardown
+				// sweeps). The one production caller (the frontend device form) already
+				// sends ?tenant= via api().
+				const scopedTenant = b.tenantId || tenantOf(req).id;
 				const agent = messaging.registerAgent({
-					...b,
-					publicKeyPem: b.publicKeyPem || generated?.publicKeyPem,
+						...b,
+						tenantId: scopedTenant,
+						publicKeyPem: b.publicKeyPem || generated?.publicKeyPem,
 				});
 				store.audit("messaging", agent.id, "agent.registered", {
 					platform: agent.platform,
