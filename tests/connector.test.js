@@ -78,6 +78,9 @@ async function boot() {
 			platform: "desktop",
 			role: "coordinator",
 			publicKeyPem: coord.publicKeyPem,
+			// The pairing is tenant=demo: the claimed extension now carries its
+			// real tenant (isolation fix), so the counterparty must too.
+			tenantId: "demo",
 		},
 	});
 	return {
@@ -275,7 +278,7 @@ test("kind enforcement: a SURFACE never authors surface.prompt (the injection cl
 	const coord = makeIdentity("coordinator");
 	await t.request("/api/agents/register", {
 		method: "POST",
-		body: { id: coord.id, platform: "desktop", role: "coordinator", publicKeyPem: coord.publicKeyPem },
+		body: { id: coord.id, platform: "desktop", role: "coordinator", publicKeyPem: coord.publicKeyPem, tenantId: "demo" },
 	});
 	const ok = signEnv(coord, {
 		to: c.id,

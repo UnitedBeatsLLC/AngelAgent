@@ -373,7 +373,7 @@ const server = createServer(async (req, res) => {
 				return json(res, 409, {
 					error: `tenant "${hierarchy.tenantId}" already exists — pick another organization id or contact support`,
 				});
-			const { tenant, agents } = provisionHierarchy(
+			const { tenant, agents, prewarm } = provisionHierarchy(
 				store,
 				messaging,
 				hierarchy,
@@ -383,6 +383,8 @@ const server = createServer(async (req, res) => {
 			return json(res, 201, {
 				tenant: { ...safe, providerKind: provider.kind },
 				agents,
+				// Runbook pre-flight #3 outcome — surfaced, never silent.
+				prewarm,
 				warning:
 					"Agent private keys are returned once; store them with each agent/layer.",
 			});
@@ -646,6 +648,10 @@ const server = createServer(async (req, res) => {
 				role: "worker",
 				publicKeyPem: b.publicKeyPem,
 				transportId: `ext:${b.agentId}`,
+				// ISOLATION: same omission as the provisioning path — the pairing
+				// record knows the tenant; without pinning it here the extension
+				// agent lands in "default" and escapes cross-tenant gating.
+				tenantId: rec.tenantId,
 			});
 			const token = randomBytes(24).toString("base64url");
 			store.putConnectorToken({

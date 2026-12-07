@@ -14,9 +14,12 @@ signup) is not built** — this runbook is the manual bridge until it is.
    rejects the "old value" documented footgun and ships the missing
    `SYNC_AUTH_TOKEN` at the same time. *(Embedded per audit v3.)*
 3. Heartbeat pre-warm: a fresh bridge gets no traffic until its first dispatch,
-   so the publish heartbeat silently fails until then. Dispatch one expected
-   reject-notice at provision time (it's `[QA]-ticket`-safe and closes itself).
-   *(Embedded per audit v3.)*
+   so the publish heartbeat silently fails until then. **Automated at provision
+   (v0.43.16)**: every provision runs a self-closing two-leg pre-warm — a
+   signed `[QA]` warm dispatch (first real traffic) plus an expected
+   reject-notice (Gate-3 visible rejection + `message.rejected` audit), with
+   the throwaway channel deleted afterwards. The provision response reports
+   the outcome. *(No longer a manual step.)*
 
 **The path (3 runbook items):**
 
@@ -29,6 +32,23 @@ signup) is not built** — this runbook is the manual bridge until it is.
    work-account session via `POST /api/session`.
 3. Configure: import a starting flow-rule set **then tailor it with the
    tenant** (their vocab: their stages, statuses, roles).
+
+## Customer-#2 readiness matrix (re-checked 2026-12-07, production)
+
+| Runbook item | Status | Evidence |
+| --- | --- | --- |
+| Pre-flight 1 — Stripe mode agreement | OPERATOR-SIDE | Stripe dashboard owns it; cannot verify from the box |
+| Pre-flight 2 — env hygiene | **PASS** | `/etc/angelagent.env` (real path) — zero `changed\|example\|undefined\|todo` hits |
+| Pre-flight 3 — heartbeat pre-warm | **LIVE** | automated at provision (v0.43.16): two-leg self-closing pre-warm, outcome in the response |
+| Path 1 — provision | **LIVE** (R-1) | open signup 201 + validation rails; QA tenant create/teardown loop proven |
+| Path 2 — work accounts (§12.3) | DEFERRED (R-5) | `POST /api/session` never existed (runbook fixed); `POST /api/sessions` is the chat route |
+| Path 3 — flow rules | **LIVE** | rehearsed export/import (7-rule bundle, 13.4KB) |
+| Key custody | **LIVE** (R-4) | signup capture + Admin custody panel + export/import; no-server-call guard pinned |
+| Teardown | **LIVE** (R-3) | rails 400/404/409 + audit survival; tenantOf heal = clean 404s everywhere |
+
+**Verdict:** the customer-#2 path (signup → provision → custody → flow rules) is
+live end-to-end. R-2 (silent disconnects), R-5 (§12.3 work accounts) and R-6
+(stakeholder import) are post-customer-#1 and do not block onboarding.
 
 ## Rehearsal results (2026-12-05/06, full write-up in REHEARSAL.md)
 

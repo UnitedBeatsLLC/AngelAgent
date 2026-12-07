@@ -2392,6 +2392,19 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 			h("h2", { title: "Your organization is provisioned and ready" }, "Welcome, " + business + "!"),
 			h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities.`),
 			h("p", { class: "warning" }, res.warning),
+			// Runbook pre-flight #3 outcome — the provision response reports it,
+			// so the onboarding panel shows it too (never silent).
+			res.prewarm
+				? h(
+						"p",
+						{ class: "sub" },
+						`Messaging pre-warm: ${
+							res.prewarm.warmed === true
+								? "pipeline warm (first dispatch accepted)"
+								: String(res.prewarm.warmed)
+						} · expected reject-notice: ${res.prewarm.notice}`,
+					)
+				: null,
 			h("h3", {}, "One-time agent keys — copy each to its layer now"),
 			h(
 				"ul",

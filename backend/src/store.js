@@ -187,6 +187,7 @@ export class Store {
   listAgents() { return Object.values(this.db.agents); }
   putChannel(c) { this.db.channels[c.id] = c; this.save(); return c; }
   getChannel(id) { return this.db.channels[id] || null; }
+  deleteChannel(id) { if (!this.db.channels[id]) return false; delete this.db.channels[id]; this.save(); return true; }
   listChannels() { return Object.values(this.db.channels); }
   addSecureMessage(m) { this.db.secureMessages.push(m); this.save(); return m; }
   markDelivered(id, via) {

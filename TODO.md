@@ -78,3 +78,41 @@
 - [x] P3 (route-vs-UI audit 2026-12-06) DONE v0.43.8: `/api/push/subscriptions` returns a masked read model (push-service origin + device metadata + opaque 12-char ref - never the raw endpoint/keys; a push endpoint embeds a secret token). The Admin Web Push panel renders the list with per-row Unsubscribe by ref (`store.removePushSubByRef`). Gate: the response must contain neither the token nor the keys.
 - [ ] P5: phone app shells (iOS/Android) — gated on Robert's store accounts
 - [ ] P6: pilot tenant decision + deploy — Robert decision (hosting/first tenant)
+
+## 2026-12-07 — customer-#2 readiness re-check follow-ups
+
+- [ ] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
+  #3): dispatch one expected reject-notice per new agent inside
+  `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
+  the last manual pre-flight step. (Where does the "expected reject-notice"
+  dispatch live mechanically? The publish heartbeat in the messaging bridge.)
+- [ ] **Verify whether `SYNC_AUTH_TOKEN` is still expected**: the old env-
+  hygiene check text promised to ship it; the live `/etc/angelagent.env` has no
+  such key. Either it moved or the promise rotted — settle it, then keep the
+  env inventory in DEPLOY.md accurate.
+- [ ] R-5 §12.3 work-account surface (service-account-address capture + its
+  session endpoint) — post-customer-#1, per the readiness matrix.
+- [ ] R-2 disconnect-key warnings (disconnections are SILENT) — post-customer.
+- [ ] R-6 existing-stakeholder-import — post-customer.
+
+## 2026-12-07 — isolation-fix follow-ups (the P1 found by the pre-warm)
+
+- [x] **Heartbeat pre-warm automated** (was pre-flight #3 manual): two-leg
+  self-closing pre-warm at provision (signed warm dispatch + Gate-3
+  reject-notice), outcome surfaced in the provision response. Pinned by
+  tests/heartbeat-prewarm.test.js.
+- [x] **P1 tenant-isolation fix**: provision.js + the connector-claim path
+  registered agents WITHOUT tenantId (registerAgent's "default" fallback), so
+  cross-tenant gating compared "default" !== "default" and R-3's teardown sweep
+  missed every provisioned agent. Both call sites now pin the real tenant;
+  tests/tenant-isolation.test.js 3/3 pins the contract.
+- [ ] **Live cleanup**: pre-fix provisions left orphaned agents in the
+  "default" tenant on production (incl. the torn-down qa-audit-test's).
+  Sweep `db.agents` where tenantId is "default" once v0.43.16 is live.
+- [ ] **Harden /api/agents/register**: its body spread fail-opens tenantId to
+  "default" for any client that omits it. Propose: pin to tenantOf(req) when
+  explicit, reject when neither is present (needs a caller sweep first —
+  mobile + A2A extension clients).
+- [ ] R-5 §12.3 work-account surface — post-customer-#1.
+- [ ] R-2 disconnect-key warnings — post-customer.
+- [ ] R-6 existing-stakeholder-import — post-customer.
