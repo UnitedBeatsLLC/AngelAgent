@@ -813,6 +813,11 @@ const server = createServer(async (req, res) => {
 			}
 			try {
 				const message = messaging.send(b);
+				// Idempotent re-delivery: the identical envelope was already sent and
+				// bridged once. Ack the retry WITHOUT re-bridging (that would be a
+				// second delivery on the bus - the exact thing §12.3 #2 forbids) or
+				// re-auditing (no send happened). The minimal ack re-serves nothing.
+				if (message.duplicate) return json(res, 200, message);
 				store.audit("messaging", b.sender, "message.sent", {
 					messageId: message.id,
 					channelId: message.channelId || null,

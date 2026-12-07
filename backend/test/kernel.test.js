@@ -1057,9 +1057,27 @@ test("secure messaging: signed direct + group, replay/tamper rejected, hierarchy
 	};
 	const msg = svc.send({ ...env1, signature: signFor(w1.privateKeyPem, env1) });
 	assert.equal(msg.recipients[0], "w2");
-	// replay
+	// IDENTICAL re-delivery is idempotent, not replay: the connector's bounded
+	// outbox retries the exact signed envelope after transport failures, and
+	// Ed25519 is deterministic, so same sender+nonce+signature is provably the
+	// same envelope. It converges on a minimal duplicate ack (same id, nothing
+	// stored) instead of a 409 that kills legitimate retries.
+	const before = svc.store.listSecureMessages().length;
+	const dup = svc.send({ ...env1, signature: signFor(w1.privateKeyPem, env1) });
+	assert.equal(dup.duplicate, true);
+	assert.equal(dup.id, msg.id);
+	assert.equal(svc.store.listSecureMessages().length, before);
+	// ...but the same nonce under a DIFFERENT payload is replay/tamper: hard 409.
 	assert.throws(
-		() => svc.send({ ...env1, signature: signFor(w1.privateKeyPem, env1) }),
+		() =>
+			svc.send({
+				...env1,
+				body: "forged under a seen nonce",
+				signature: signFor(w1.privateKeyPem, {
+					...env1,
+					body: "forged under a seen nonce",
+				}),
+			}),
 		/replayed/,
 	);
 	// tampered body
@@ -2275,12 +2293,28 @@ test("interop: bus inbound verification (hint dropped, forge/replay rejected, va
 	);
 	assert.equal(bad[0].status, "rejected");
 	assert.equal(bad[0].code, 403);
-	// replayed envelope over the bus: rejected 409
+	// IDENTICAL re-delivery over the bus: idempotent accept converging on the
+	// same id (a bus transport retry is not a replay; nothing new is stored).
 	const replay = svc.receiveFromBus(
 		JSON.stringify({ ...env, signature: signEnvelope(a.privateKeyPem, env) }),
 	);
-	assert.equal(replay[0].status, "rejected");
-	assert.equal(replay[0].code, 409);
+	assert.equal(replay[0].status, "accepted");
+	assert.equal(replay[0].duplicate, true);
+	assert.equal(replay[0].id, ok[0].id);
+	// ...but a seen nonce under a DIFFERENT payload over the bus is real replay:
+	// rejected 409 + audited (keeps the rejection trail honest).
+	const forged = svc.receiveFromBus(
+		JSON.stringify({
+			...env,
+			body: "replayed with a different payload",
+			signature: signEnvelope(a.privateKeyPem, {
+				...env,
+				body: "replayed with a different payload",
+			}),
+		}),
+	);
+	assert.equal(forged[0].status, "rejected");
+	assert.equal(forged[0].code, 409);
 	// batch form works the same (bus may coalesce)
 	const batch = svc.receiveFromBus(
 		JSON.stringify([

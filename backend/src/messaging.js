@@ -394,10 +394,31 @@ export class MessagingService {
 			throw Object.assign(new Error("timestamp outside acceptance window"), {
 				status: 400,
 			});
-		if (!nonce || this.store.seenNonce(sender, nonce))
+		if (!nonce || this.store.seenNonce(sender, nonce)) {
+			// Idempotent re-delivery is NOT replay. The connector's bounded outbox
+			// retries the IDENTICAL signed envelope after transport failures, and
+			// Ed25519 is deterministic, so same sender+nonce+signature is provably
+			// the same envelope. Converge those on a minimal duplicate ack carrying
+			// the original id instead of a 409 that kills legitimate retries. The
+			// ack deliberately re-serves nothing: no recipients, no tenant metadata
+			// (anyone holding a captured envelope can resubmit it - the timestamp
+			// window above bounds how long this path is reachable at all).
+			if (
+				nonce &&
+				this.store.nonceSignature?.(sender, nonce) === String(signature || "")
+			) {
+				const original = this.store
+					.listSecureMessages()
+					.find((m) => m.sender === sender && m.nonce === nonce);
+				return { id: original?.id, duplicate: true, sender, nonce };
+			}
+			// A seen nonce under a DIFFERENT signature is the real attack (replay
+			// or tamper); pre-upgrade nonce records with no signature land here too
+			// (fail closed on unknown provenance).
 			throw Object.assign(new Error("nonce missing or replayed"), {
 				status: 409,
 			});
+		}
 		const envelope = { sender, to, channelId, ts: tsNum, nonce, body };
 		if (!verifyEnvelope(agent.publicKeyPem, envelope, signature || ""))
 			throw Object.assign(new Error("signature verification failed"), {
@@ -421,7 +442,7 @@ export class MessagingService {
 			if (e?.status) throw e;
 			/* non-JSON body = hint text class; no kind to enforce */
 		}
-		this.store.recordNonce(sender, nonce);
+		this.store.recordNonce(sender, nonce, signature);
 		const message = {
 			id: randomUUID(),
 			...envelope,
@@ -460,7 +481,9 @@ export class MessagingService {
 		return candidates.map((env) => {
 			try {
 				const m = this.send(env);
-				return { status: "accepted", id: m.id, sender: m.sender };
+				return m.duplicate
+					? { status: "accepted", id: m.id, sender: m.sender, duplicate: true }
+					: { status: "accepted", id: m.id, sender: m.sender };
 			} catch (err) {
 				// Policy rejections already carry their audit entry (.audited);
 				// transport-trust rejections (forge/replay/window) get theirs here

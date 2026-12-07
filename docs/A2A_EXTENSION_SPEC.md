@@ -178,8 +178,16 @@ inject:
    verified end-to-end (surface → worker → bus → worker → surface).
 2. **Negative tests on every adapter**: unsigned inbound is never injected;
    cross-tenant envelopes are `deny-because-scoped` (the GAP-1 closed model
-   applies at the extension layer too); replayed envelopes are 409-class
-   rejected.
+   applies at the extension layer too); a seen nonce under a DIFFERENT
+   payload (replay or tamper) is 409-class rejected, while an IDENTICAL
+   re-delivery is idempotent by design: 200 + a minimal `duplicate: true` ack
+   on the ORIGINAL envelope id - no second row, no re-bridge onto the bus.
+   That is what makes retry-based transports (the bounded outbox, bus
+   redelivery) safe without violating "one envelope, one delivery, ever"
+   (2026-12-06: the old hard-409 on identical resubmission killed legitimate
+   retries and was itself the live-demo blocker's "nonce missing or replayed"
+   lead; the idempotency key is (sender, nonce, signature) and Ed25519 is
+   deterministic, so an identical signature IS an identical envelope).
 3. **DOM-fallback demotion test**: with the native API stubbed out, the
    adapter demotes to DOM transport and `deliveredVia[]` records it
    (transport hierarchy §2).
@@ -278,6 +286,10 @@ public session).
    must dedupe on envelope id at the receiver (fallback becomes a
    duplicate-execution machine otherwise) — worker seen-set covers the
    single-transport case; receiver-side id dedupe is required.
+   *Implemented server-side 2026-12-06:* identical resubmissions converge on
+   the ORIGINAL message id via the (sender, nonce, signature) idempotency key
+   (200 + `duplicate: true`, nothing stored, no re-bridge); receivers still
+   dedupe on id for the DOM-fallback path as this item requires.
 3. **Pairing-code phishing** — a relayed code binds the extension to an
    attacker registry; pairing needs **mutual fingerprint confirmation**, not
    just code entry.

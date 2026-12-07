@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.18 — 2026-12-06
+- **Idempotent envelope re-delivery** (fixes the connector retry path — the "nonce missing or replayed" live-demo lead): identical (sender, nonce, signature) resubmissions now converge on a minimal `duplicate: true` ack with the ORIGINAL id (200, nothing stored, no kernel-bus re-bridge); a seen nonce under a DIFFERENT payload stays a hard 409 (real replay/tamper). Ed25519 determinism makes "identical signature = identical envelope" provable; legacy pre-upgrade nonce records fail closed. §12.3 #2's "one envelope, one delivery, ever" invariant now HOLDS UNDER RETRIES (stronger than the old mechanism); spec text updated. kernel 51/51, connector 20/20, sweep 29/29 (100/100).
+
 ## 0.43.17 — 2026-12-06
 - pgvector fail-soft fault harness (`backend/test/pgvector-failsoft.test.js`, F-PV1..5: psql missing / DB outage / garbage rows / hang-kill / recovery) — the last named backlog gap closed, 5/5. `PgVectorStore` gains an injectable exec `timeoutMs` (test seam, default 15000 unchanged).
 - Fixed the SSO tamper flake in `kernel.test.js`: `good.replace(/.$/, "x")` was a no-op 1-in-16 (base64url last char carries 4 real bits; "x" = nibble 0xC + pad bits) — tamper now flips the signature's FIRST char. 30/30 clean; kernel 51/51.

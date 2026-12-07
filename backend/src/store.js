@@ -183,7 +183,20 @@ export class Store {
   }
   listSecureMessages() { return this.db.secureMessages; }
   seenNonce(sender, nonce) { return Boolean(this.db.nonces[`${sender}:${nonce}`]); }
-  recordNonce(sender, nonce) { this.db.nonces[`${sender}:${nonce}`] = Date.now(); this.save(); }
+  // Nonce records carry the envelope signature. Ed25519 is deterministic and
+  // the signature canon covers every envelope field, so an identical signature
+  // IS an identical envelope - which is what distinguishes an idempotent
+  // re-delivery (the connector outbox retries by design) from a real replay.
+  // Legacy entries are bare timestamps (pre-upgrade); nonceSignature() returns
+  // "" for them so messaging fails closed on unknown provenance.
+  recordNonce(sender, nonce, sig = "") {
+    this.db.nonces[`${sender}:${nonce}`] = { at: Date.now(), sig: String(sig || "") };
+    this.save();
+  }
+  nonceSignature(sender, nonce) {
+    const r = this.db.nonces[`${sender}:${nonce}`];
+    return r && typeof r === "object" ? r.sig || "" : "";
+  }
 
   // ---- connector registry (B4): MCP/external connectors per tenant ----
   // Hardening: credentials are referenced by vault name only (credentialsRef);

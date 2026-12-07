@@ -237,7 +237,13 @@ test("verify: NONCE REPLAY is refused (cross-transport included)", async (tt) =>
 	const r1 = await t.request("/api/messages", { method: "POST", token: c.token, body: env });
 	assert.equal(r1.status, 201, "first accepted");
 	const r2 = await t.request("/api/messages", { method: "POST", token: c.token, body: env });
-	assert.equal(r2.status, 409, "byte-identical resubmission refused (the fallback path)");
+	// Byte-identical resubmission is IDEMPOTENT, not replay (the connector's
+	// bounded outbox retries by design; the old hard-409 killed legitimate
+	// retries on transient failures): 200 + a minimal duplicate ack carrying
+	// the ORIGINAL id - no new row, no second delivery, no re-bridge.
+	assert.equal(r2.status, 200, "byte-identical resubmission acked as a duplicate");
+	assert.equal(r2.json.duplicate, true, "duplicate flag set");
+	assert.equal(r2.json.id, r1.json.id, "converges on the original id");
 });
 
 test("hostile body content degrades to a hint (the bus never dies)", async (tt) => {
@@ -379,10 +385,17 @@ test("§12.3 #2 cross-transport replay: one envelope, one delivery, ever", async
 	const r1 = await t.request("/api/messages", { method: "POST", token: c.token, body: env });
 	const r2 = await t.request("/api/messages", { method: "POST", token: c.token, body: env });
 	assert.equal(r1.status, 201, "first delivery accepted");
-	assert.equal(r2.status, 409, "resubmission via any transport refused (nonce)");
+	// Idempotent re-delivery (an identical envelope IS a transport retry, not a
+	// replay): 200 + minimal duplicate ack on the ORIGINAL id. The invariant
+	// this test guards - one envelope, one delivery, ever - is the row count
+	// below, and it HOLDS UNDER RETRIES BY DESIGN now (the old hard-409 made
+	// retry-based transports lose messages on transient failures).
+	assert.equal(r2.status, 200, "resubmission acked as a duplicate, never re-delivered");
+	assert.equal(r2.json.duplicate, true, "duplicate flag set");
+	assert.equal(r2.json.id, r1.json.id, "converges on the original id");
 	const inbox = await t.request("/api/messages/inbox?agent=coordinator", { token: c.token });
 	const mine = inbox.json.filter((m) => m.nonce === env.nonce);
-	assert.equal(mine.length, 1, "exactly one row despite double submission");
+	assert.equal(mine.length, 1, "exactly one row despite double submission (THE invariant)");
 });
 
 test("§12.3 #1 session binding: the session id survives to the receiver verbatim", async (tt) => {
