@@ -2,7 +2,7 @@
 
 Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`.
 
-## Now (v0.43.x) — Universal connector v0.2 hardening + soak in flight
+## Now (v0.43.x) — Soak v2 in flight + memory cutover staged
 
 - [x] Deployed to Hetzner (unitedbeats.net): pm2 + SSE Nginx, FreeLLM front door (ChatGPT + OpenRouter channels), provider-agnostic tool loop (v0.34-0.35)
 - [x] Ship-gates CLOSED: interop acceptance (10/10), tenant-zero acceptance (7/7), tenant-isolation GAP list (85/85 suite) (v0.35-0.39)
@@ -11,6 +11,12 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 - [x] Connector v0.1 LIVE proof (v0.42.1): real-browser extension load, pairing, leg-1 signed turns through the real content-script path; 4 live-only bugs fixed (CryptoKeys-in-storage, Buffer-not-portable, MV3 alarms, liveness ping-select); council critique folded into §12 (v0.42.3)
 - [x] Fault-injection backlog F1-F6 COMPLETE + tenant-zero 7-day soak infra (v0.42.2): the BOUNDARIES.md failure modes are executable evidence
 - [x] Connector v0.2 safety class (v0.43.0): session-identity binding, cross-transport replay dedupe, mutual fingerprints, extension supply-chain pinning + denylist, clock-skew window; acceptance suite rebuilt + verified green (tests/ 60/60, backend/ 94/94)
+- [x] Soak v2 clock restart (Robert ruling 2026-12-06): day 1 = 2026-12-06 SOAK-OK 8/8; days 2-7 auto-run 09:00 daily; close ~2026-12-13. Disk-margin gate MET (host cleanup 10G -> 12G free) (v0.43.13)
+- [x] Memory cutover staged DARK (verdict c-lite): embedder seam + no-mix model tags (v0.43.9-10); MiniLM model runner built + baselined (model 0.69 vs hash 0.20 on identical phrases), pre-warmed on the host (v0.43.14-15); mechanical runbook `docs/MEMORY_CUTOVER_RUNBOOK.md` (v0.43.16)
+- [x] Idempotent envelope re-delivery (v0.43.18): identical resubmits = duplicate ack on the ORIGINAL id (no re-bridge); mutated-payload replay still 409; §12.3 one-delivery invariant HOLDS UNDER RETRIES; live-proven on unitedbeats.net by `deploy/idempotency-probe.mjs` CLEAN 4/4 (v0.43.19)
+- [x] pgvector fail-soft fault harness F-PV1..5 (last named backlog gap) + the SSO tamper flake fix (base64url last-char 4-real-bit no-op, 30/30 clean) (v0.43.17)
+- [x] Cross-lane merged + deployed: R-1 self-serve signup + invite-only admission gate (v0.43.20); docs-governance pass (v0.43.21)
+- [ ] Memory cutover EXECUTION (post-soak ~2026-12-13): flag flip + 3-probe blend acceptance + 24h soak per `docs/MEMORY_CUTOVER_RUNBOOK.md`; then leg-2 connector demo (blocked on Robert's one-time "allow site access" click)
 
 ## Legacy Now (v0.3.x) — Spec-locked backend
 
