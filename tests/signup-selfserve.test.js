@@ -1,0 +1,119 @@
+// signup-selfserve.test.js - R-1: self-serve signup on the landing page.
+//
+// The tenant-zero rehearsal recorded "R-1: no self-serve signup on the landing
+// page" and the ONBOARDING.md runbook existed as the manual bridge. This file
+// pins the closed gap from both halves so it cannot silently regress:
+//   1. the API contract the signup form drives (POST /api/tenants/provision
+//      with a form-shaped starter hierarchy -> 201 + tenant + ONE-TIME agent
+//      keys + warning), and
+//   2. the landing-page surface itself (the signup view, form fields, and
+//      handler wiring all exist in frontend/).
+//
+// Why provision and not a new endpoint: the rehearsal proved provisioning
+// works end-to-end (201 in 362ms); R-1 was purely a UI gap, so the signup is a
+// thin, honest front end over the existing contract rather than a parallel
+// account system the product does not have (auth here is token-based).
+//
+// Run: node --test tests/signup-selfserve.test.js
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function boot() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aa-signup-"));
+	process.env.ANGELAGENT_AUTH_TOKEN = `test-owner-${crypto.randomBytes(6).toString("hex")}`;
+	process.env.ANGELAGENT_DB = path.join(dir, "db.json");
+	const { server } = await import(
+		`../backend/src/server.js?boot=${crypto.randomBytes(6).toString("hex")}`
+	);
+	await new Promise((r) => server.listen(0, r));
+	const base = `http://localhost:${server.address().port}`;
+	const TOKEN = process.env.ANGELAGENT_AUTH_TOKEN;
+	const request = async (p, o = {}) => {
+		const res = await fetch(base + p, {
+			...o,
+			headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json", ...(o.headers || {}) },
+		});
+		return { status: res.status, body: await res.json().catch(() => ({})) };
+	};
+	return {
+		base,
+		request,
+		close: () => new Promise((r) => server.close(r)),
+	};
+}
+
+// The exact payload the landing-page form builds: slug tenantId derived from
+// the business name, and a preset layer list (small-team shape).
+const signupPayload = () => ({
+	generateIdentities: true,
+	hierarchy: {
+		tenantId: "acme-demo",
+		businessName: "Acme Demo",
+		layers: [
+			{ id: "owner", kind: "owner", name: "Owner", role: "Runs the business and approves what matters." },
+			{ id: "sales", kind: "coordinator", name: "Sales Lead", role: "Owns the pipeline and hands off to delivery.", approver: "owner" },
+			{ id: "delivery", kind: "coordinator", name: "Delivery Lead", role: "Owns delivery and escalates to the owner.", approver: "owner" },
+			{ id: "assistant", kind: "role-agent", name: "Assistant", role: "Supports every layer with research and drafting.", approver: "owner" },
+		],
+	},
+});
+
+test("signup contract: provision via the form payload returns one-time credentials", async () => {
+	const app = await boot();
+	try {
+		const { status, body } = await app.request("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify(signupPayload()),
+		});
+		assert.equal(status, 201, `provision should accept the signup payload, got ${status}: ${JSON.stringify(body)}`);
+		assert.equal(body.tenant?.id, "acme-demo");
+		assert.ok(Array.isArray(body.agents) && body.agents.length > 0, "agents array with generated identities");
+		// The one-time-key contract the signup UI must surface verbatim.
+		assert.ok(
+			String(body.warning || "").toLowerCase().includes("once"),
+			"response must carry the store-once warning the signup UI shows",
+		);
+		for (const a of body.agents) {
+			assert.ok(a.privateKeyPem, `agent ${a.agentId} must carry its one-time private key`);
+			assert.ok(a.layerId && a.agentId, "agent entries carry layer/agent identity");
+		}
+	} finally {
+		await app.close();
+	}
+});
+
+test("signup contract: a second signup with the same tenantId is rejected (no silent overwrite)", async () => {
+	const app = await boot();
+	try {
+		await app.request("/api/tenants/provision", { method: "POST", body: JSON.stringify(signupPayload()) });
+		const { status, body } = await app.request("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify(signupPayload()),
+		});
+		assert.notEqual(status, 201, `duplicate tenant must not quietly re-provision, got ${status}: ${JSON.stringify(body)}`);
+	} finally {
+		await app.close();
+	}
+});
+
+test("landing page exposes the self-serve signup surface", () => {
+	const index = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
+	const app = fs.readFileSync(path.join(root, "frontend", "app.js"), "utf8");
+
+	// The view + form exist with the fields the handler reads.
+	for (const needle of ["view-signup", "signupForm", "signupBusiness", "signupOwner", "signupEmail", "signupSize"]) {
+		assert.ok(index.includes(needle), `index.html must expose ${needle}`);
+	}
+	// The handler wires the proven provisioning contract and surfaces the
+	// one-time keys (the store-once warning), not a fake success path.
+	assert.ok(app.includes("signupForm"), "app.js must wire the signup form handler");
+	assert.ok(app.includes("/api/tenants/provision"), "app.js must drive the provisioning endpoint");
+	assert.ok(/privateKeyPem/.test(app), "app.js must render the one-time agent keys");
+});

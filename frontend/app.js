@@ -2165,6 +2165,129 @@ async function authStatusBanner() {
 		}
 	} catch { /* advisory-only */ }
 }
+// ---- self-serve signup (R-1) ------------------------------------------------
+// The tenant-zero rehearsal recorded "no self-serve signup on the landing page"
+// and ONBOARDING.md was the manual bridge. This closes that gap as a thin,
+// honest front end over the EXISTING provisioning contract (pinned by
+// tests/signup-selfserve.test.js) — there is deliberately no parallel account
+// system, because auth in this product is token-based, not password-based.
+// Tenant-controlled strings (names, ids, keys) are rendered with textContent
+// via h() only — never innerHTML (XSS-safety is a standing convention here).
+const SLUG_RE = /^[a-z0-9-]+$/;
+const slugify = (s) =>
+	String(s)
+		.toLowerCase()
+		.trim()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 48);
+
+// Presets map the "Starting shape" select to hierarchy layers the backend's
+// validateHierarchy accepts (kinds: owner | coordinator | role-agent |
+// contractor-lane). Layer ids stay stable so the returned keys map back to
+// org units when the owner hands them to each agent.
+const SIGNUP_PRESETS = {
+	solo: (biz, owner) => [
+		{ id: "owner", kind: "owner", name: owner, role: `Runs ${biz} and approves what matters.` },
+		{ id: "assistant", kind: "role-agent", name: "Assistant", role: "Supports the owner with research, drafting and follow-ups.", approver: "owner" },
+	],
+	team: (biz, owner) => [
+		{ id: "owner", kind: "owner", name: owner, role: `Runs ${biz} and approves what matters.` },
+		{ id: "sales", kind: "coordinator", name: "Sales Lead", role: "Owns the pipeline and hands off to delivery.", approver: "owner" },
+		{ id: "delivery", kind: "coordinator", name: "Delivery Lead", role: "Owns delivery and escalates to the owner.", approver: "owner" },
+		{ id: "assistant", kind: "role-agent", name: "Assistant", role: "Supports every layer with research and drafting.", approver: "owner" },
+	],
+	full: (biz, owner) => [
+		{ id: "owner", kind: "owner", name: owner, role: `Runs ${biz} and approves what matters.` },
+		{ id: "sales", kind: "coordinator", name: "Sales Lead", role: "Owns the pipeline; escalates to the owner.", approver: "owner" },
+		{ id: "delivery", kind: "coordinator", name: "Delivery Lead", role: "Owns delivery; escalates to the owner.", approver: "owner" },
+		{ id: "growth", kind: "coordinator", name: "Growth Lead", role: "Owns marketing and partnerships; escalates to the owner.", approver: "owner" },
+		{ id: "sales-agent", kind: "role-agent", name: "Sales Agent", role: "Qualifies leads and drafts proposals.", approver: "sales" },
+		{ id: "delivery-agent", kind: "role-agent", name: "Delivery Agent", role: "Schedules jobs and tracks handoffs.", approver: "delivery" },
+		{ id: "assistant", kind: "role-agent", name: "Assistant", role: "Supports every layer with research and drafting.", approver: "owner" },
+	],
+};
+
+// Auto-derive the org id from the business name until the user edits it.
+$("#signupBusiness")?.addEventListener("input", () => {
+	const slug = $("#signupSlug");
+	if (slug && !slug.dataset.touched) slug.value = slugify($("#signupBusiness").value);
+});
+$("#signupSlug")?.addEventListener("input", (e) => {
+	e.target.dataset.touched = "1";
+});
+
+$("#signupForm")?.addEventListener("submit", async (e) => {
+	e.preventDefault();
+	const out = $("#signupResult");
+	out.classList.remove("hidden");
+	out.textContent = "Creating your organization…";
+	const business = $("#signupBusiness").value.trim();
+	const slug = $("#signupSlug").value.trim();
+	const owner = $("#signupOwner").value.trim();
+	const email = $("#signupEmail").value.trim();
+	const size = $("#signupSize").value;
+	if (!SLUG_RE.test(slug)) {
+		out.textContent = "";
+		out.append(h("p", { class: "error" }, "Organization id must be lowercase letters, digits and dashes."));
+		return;
+	}
+	try {
+		const res = await api("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify({
+				generateIdentities: true,
+				hierarchy: {
+					tenantId: slug,
+					businessName: business,
+					contactEmail: email,
+					layers: (SIGNUP_PRESETS[size] || SIGNUP_PRESETS.team)(business, owner),
+				},
+			}),
+		});
+		// Credentials-once panel: the keys exist in the DOM only as text nodes.
+		out.textContent = "";
+		out.append(
+			h("h2", { title: "Your organization is provisioned and ready" }, "Welcome, " + business + "!"),
+			h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities.`),
+			h("p", { class: "warning" }, res.warning),
+			h("h3", {}, "One-time agent keys — copy each to its layer now"),
+			h(
+				"ul",
+				{},
+				...res.agents.map((a) =>
+					h(
+						"li",
+						{},
+						h("strong", {}, `${a.layerId} · ${a.agentId}`),
+						h(
+							"button",
+							{
+								title: "Copy this layer's private key to your clipboard (shown once)",
+								onclick: () => navigator.clipboard?.writeText(a.privateKeyPem),
+							},
+							"Copy key",
+						),
+						h("details", {}, h("summary", {}, "Show key"), h("pre", {}, a.privateKeyPem)),
+					),
+				),
+			),
+			h("h3", {}, "What's next"),
+			h(
+				"ol",
+				{},
+				h("li", {}, "Store each key with its agent/layer — they are shown once and cannot be recovered."),
+				h("li", {}, "Unlock the workspace with your gateway token (Admin → Config → Gateway token)."),
+				h("li", {}, "Open the Console and talk to your owner agent — it already knows your business name and shape."),
+			),
+		);
+	} catch (err) {
+		// Surface the server's reason verbatim-ish (409 duplicate, 400 contract…):
+		// a signup failure must never look like a success.
+		out.textContent = "";
+		out.append(h("p", { class: "error" }, "Signup failed: " + err.message));
+	}
+});
 
 // ---- navigation & boot -------------------------------------------------------
 // Composer + button (muse's circular plus): a fresh conversation.

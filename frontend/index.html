@@ -31,6 +31,16 @@
         </div>
         <nav aria-label="Workspace areas">
           <button
+            data-view="signup"
+            class="nav"
+            title="Self-serve signup (R-1): create your organization here — no founder shell needed. You get your tenant and one-time agent keys immediately."
+          >
+            <span class="nav-title">Get Started</span>
+            <span class="nav-sub"
+              >Create your organization — signup, keys, first steps</span
+            >
+          </button>
+          <button
             data-view="console"
             class="nav active"
             title="Chat with your agent: sessions, agent tools (kernel MCP with approval gates), subagents, and the multi-model council"
@@ -142,6 +152,83 @@
 
     <main>
       <div id="globalBanner" class="banner hidden" role="alert"></div>
+      <!-- ============ GET STARTED: self-serve signup (R-1) ============ -->
+      <section id="view-signup" class="view hidden">
+        <p class="view-intro">
+          Create your organization here. This is the self-serve signup: it
+          provisions your tenant and generates your agent identities in one
+          step, and hands you the private keys <strong>once</strong> — store
+          them with each agent/layer before you close this panel.
+        </p>
+        <h2
+          title="Business identity: how your organization appears across the workspace"
+        >
+          Your organization
+        </h2>
+        <form id="signupForm" class="card">
+          <label title="The name your business goes by — used in agent personas and branding">
+            Business name
+            <input
+              id="signupBusiness"
+              name="business"
+              required
+              placeholder="Acme Plumbing Co."
+              autocomplete="organization"
+            />
+          </label>
+          <label title="Lowercase letters, digits and dashes — becomes your organization id (auto-filled from the business name) and cannot be changed later">
+            Organization id
+            <input
+              id="signupSlug"
+              name="slug"
+              required
+              pattern="[a-z0-9-]+"
+              placeholder="acme-plumbing-co"
+            />
+          </label>
+          <label title="The owner (you) — the layer that approves what matters">
+            Your name
+            <input
+              id="signupOwner"
+              name="owner"
+              required
+              placeholder="Jordan Rivera"
+              autocomplete="name"
+            />
+          </label>
+          <label title="Where your onboarding receipt and follow-ups go — used only for your account records">
+            Email
+            <input
+              id="signupEmail"
+              name="email"
+              type="email"
+              required
+              placeholder="you@yourbusiness.com"
+              autocomplete="email"
+            />
+          </label>
+          <label title="Starting team shape — this seeds your agentic hierarchy. You can edit layers afterwards in Admin.">
+            Starting shape
+            <select id="signupSize" name="size">
+              <option value="solo" title="Owner + assistant: the leanest start (2 layers)">
+                Solo — owner + assistant (2 layers)
+              </option>
+              <option value="team" title="Owner + sales + delivery + assistant: a small operating team (4 layers)" selected>
+                Small team — owner, sales, delivery, assistant (4 layers)
+              </option>
+              <option value="full" title="A full hierarchy with two coordinator lanes and role agents (7 layers) — the Summit-style org chart">
+                Full hierarchy — 7 layers
+              </option>
+            </select>
+          </label>
+          <button type="submit" class="primary">Create my organization</button>
+          <p class="hint">
+            Already have a workspace? Paste your gateway token in
+            <strong>Admin → Config → Gateway token</strong> to unlock it.
+          </p>
+        </form>
+        <div id="signupResult" class="card hidden" aria-live="polite"></div>
+      </section>
       <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
       <section id="view-console" class="view">
         <div class="chat-head">

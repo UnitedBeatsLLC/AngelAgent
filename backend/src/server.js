@@ -343,6 +343,14 @@ const server = createServer(async (req, res) => {
 			const hierarchy = b.hierarchy || b;
 			const errors = validateHierarchy(hierarchy);
 			if (errors.length) return json(res, 400, { error: errors.join("; ") });
+			// Self-serve signup (R-1) makes this endpoint customer-facing, so a
+			// duplicate tenantId must never silently re-provision an existing
+			// organization — that would mint fresh agent keys over live ones and
+			// hand them to whoever asked second. Refuse instead.
+			if (store.getTenant(hierarchy.tenantId))
+				return json(res, 409, {
+					error: `tenant "${hierarchy.tenantId}" already exists — pick another organization id or contact support`,
+				});
 			const { tenant, agents } = provisionHierarchy(
 				store,
 				messaging,
