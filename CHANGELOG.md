@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 0.43.19 — 2026-12-06
+
+- **Idempotency probe** (`deploy/idempotency-probe.mjs`) — permanent live proof of the v0.43.18 retry contract against production, with an INDEPENDENT Ed25519 implementation (proves the wire, not the library): first delivery 201, identical resubmit 200 + `duplicate:true` + same id, forged same-nonce 409, one-delivery invariant holds. **LIVE RESULT: CLEAN 4/4 on unitedbeats.net.**
+
 ## 0.43.18 — 2026-12-06
 
 - **Idempotent envelope re-delivery** (fixes the connector retry path — the "nonce missing or replayed" live-demo lead): identical (sender, nonce, signature) resubmissions now converge on a minimal `duplicate: true` ack with the ORIGINAL id (200, nothing stored, no kernel-bus re-bridge); a seen nonce under a DIFFERENT payload stays a hard 409 (real replay/tamper). Ed25519 determinism makes "identical signature = identical envelope" provable; legacy pre-upgrade nonce records fail closed. §12.3 #2's "one envelope, one delivery, ever" invariant now HOLDS UNDER RETRIES (stronger than the old mechanism); spec text updated. kernel 51/51, connector 20/20, sweep 29/29 (100/100).
