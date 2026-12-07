@@ -1,6 +1,7 @@
 // AngelAgent backend HTTP server (zero-dependency, Node >= 22).
 // Serves the PWA frontend and the REST API. Data file: ANGELAGENT_DB (default backend/data/angelagent.json).
 import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -214,11 +215,16 @@ const server = createServer(async (req, res) => {
 			req.connector = connRec || null;
 			// /api/connector/claim is authenticated by its one-time code + the
 			// loopback-only check INSIDE the route (spec §4.2) - a claimant has
-			// no other credential yet. Everything else needs one.
+			// no other credential yet. Everything else needs one. R-1 self-serve
+			// signup is the same class: /api/tenants/provision is how a NEW
+			// customer gets their first credential, so it cannot require one.
+			// When ANGELAGENT_ADMISSION_TOKEN is set the route enforces it
+			// internally (the admission model claims use in messaging.js).
 			if (
 				!tokenPin &&
 				!connRec &&
 				p !== "/api/connector/claim" &&
+				!(p === "/api/tenants/provision" && req.method === "POST") &&
 				!(await requireGatewayAuth(req))
 			)
 				return json(res, 401, { error: "gateway authentication required" });
@@ -343,6 +349,22 @@ const server = createServer(async (req, res) => {
 			const hierarchy = b.hierarchy || b;
 			const errors = validateHierarchy(hierarchy);
 			if (errors.length) return json(res, 400, { error: errors.join("; ") });
+			// Admission gate (R-1 self-serve): this route is pre-credential by
+			// design, so a deployment that wants a CLOSED signup sets
+			// ANGELAGENT_ADMISSION_TOKEN and hands it to invited customers — the
+			// same admission model claims use (messaging.js). Without it, signup
+			// is open. Compare is length-checked + timing-safe like the gateway
+			// token compare.
+			const admission = process.env.ANGELAGENT_ADMISSION_TOKEN || null;
+			if (admission) {
+				const provided = String(req.headers["x-admission-token"] || b.admissionToken || "");
+				const a = Buffer.from(provided);
+				const c = Buffer.from(admission);
+				if (a.length !== c.length || !timingSafeEqual(a, c))
+					return json(res, 403, {
+						error: "admission denied: a valid admission token is required to sign up",
+					});
+			}
 			// Self-serve signup (R-1) makes this endpoint customer-facing, so a
 			// duplicate tenantId must never silently re-provision an existing
 			// organization — that would mint fresh agent keys over live ones and

@@ -103,6 +103,41 @@ test("signup contract: a second signup with the same tenantId is rejected (no si
 	}
 });
 
+test("signup is pre-credential but respects invite-only admission", async () => {
+	const app = await boot();
+	// The live probe that drove this fix: /api/tenants/provision used to 401
+	// like every other /api/* route — but a NEW customer has no credential yet,
+	// so signup must run pre-credential (the connector/claim precedent), and
+	// deployments wanting a closed signup set ANGELAGENT_ADMISSION_TOKEN.
+	try {
+		process.env.ANGELAGENT_ADMISSION_TOKEN = "";
+		delete process.env.ANGELAGENT_ADMISSION_TOKEN;
+		const open = await app.request("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify({ hierarchy: { ...signupPayload().hierarchy, tenantId: "open-signup" } }),
+		});
+		assert.equal(open.status, 201, `open signup must not require a credential, got ${open.status}: ${JSON.stringify(open.body)}`);
+
+		process.env.ANGELAGENT_ADMISSION_TOKEN = "invite-only-token";
+		const denied = await app.request("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify({ hierarchy: { ...signupPayload().hierarchy, tenantId: "closed-signup" } }),
+		});
+		assert.equal(denied.status, 403, `invite-only signup must reject a bare signup, got ${denied.status}`);
+		assert.match(String(denied.body.error || ""), /admission/i, "the refusal must name the admission gate");
+
+		const admitted = await app.request("/api/tenants/provision", {
+			method: "POST",
+			headers: { "x-admission-token": "invite-only-token" },
+			body: JSON.stringify({ hierarchy: { ...signupPayload().hierarchy, tenantId: "closed-signup" } }),
+		});
+		assert.equal(admitted.status, 201, `a valid admission token must complete signup, got ${admitted.status}: ${JSON.stringify(admitted.body)}`);
+	} finally {
+		delete process.env.ANGELAGENT_ADMISSION_TOKEN;
+		await app.close();
+	}
+});
+
 test("landing page exposes the self-serve signup surface", () => {
 	const index = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
 	const app = fs.readFileSync(path.join(root, "frontend", "app.js"), "utf8");

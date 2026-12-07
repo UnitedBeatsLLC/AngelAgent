@@ -2235,6 +2235,11 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 	try {
 		const res = await api("/api/tenants/provision", {
 			method: "POST",
+			// Invite-only deployments gate signup with an admission token (the
+			// claims model in messaging.js); open deployments leave it blank.
+			headers: $("#signupAdmission").value.trim()
+				? { "x-admission-token": $("#signupAdmission").value.trim() }
+				: {},
 			body: JSON.stringify({
 				generateIdentities: true,
 				hierarchy: {

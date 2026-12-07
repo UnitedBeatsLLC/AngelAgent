@@ -207,6 +207,15 @@
               autocomplete="email"
             />
           </label>
+          <label title="Only needed if your deployment is invite-only (it sets an admission token). Leave blank when signup is open.">
+            Admission token (if invited)
+            <input
+              id="signupAdmission"
+              name="admission"
+              placeholder="usually blank"
+              autocomplete="off"
+            />
+          </label>
           <label title="Starting team shape — this seeds your agentic hierarchy. You can edit layers afterwards in Admin.">
             Starting shape
             <select id="signupSize" name="size">
