@@ -136,3 +136,33 @@
   submission (fill valid values), clicking the first `button` in a form may
   hit a non-submit button (use `requestSubmit()`), and `node --test` racing a
   deploy reports phantom failures (re-run before believing it).
+
+## Hard-won gotchas (2026-12-06 cycle)
+
+- **npm TLS on pink**: `NODE_OPTIONS=--tls-min-v1.3` (hardening) + a
+  TLS-1.2-only middlebox = `ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION` on every
+  registry fetch. Install with `NODE_OPTIONS= npm ...`. The hetzner host is
+  unaffected.
+- **npm v11 install-scripts gate** silently skips transitive postinstalls -
+  `@xenova/transformers` REQUIRES `sharp` at import time (its image utility)
+  even for text-only pipelines, so an unapproved sharp breaks the embed
+  runner at module load. `deploy/embed-model-runner/install.sh` approves
+  sharp + protobufjs and rebuilds; keep that in any fresh install path.
+- **base64url tamper tests**: a signature's LAST character carries only 4 real
+  bits (2 pad), so `sig.replace(/.$/, "x")` is a no-op ~1-in-16 ("x" = nibble
+  0xC + pad bits). Tamper the FIRST signature char instead (full 6-bit
+  position) - the verifier was never wrong, the test's forgery was.
+- **Idempotent delivery is not replay** (v0.43.18): identical (sender, nonce,
+  signature) resubmits are transport retries -> minimal duplicate ack on the
+  ORIGINAL id, and the HTTP handler must SHORT-CIRCUIT before re-bridging to
+  the kernel bus (a duplicate re-bridge is itself a second delivery, which
+  §12.3 #2 forbids). Same nonce + different payload = the real attack, still
+  409. Ed25519 determinism is what makes "identical signature = identical
+  envelope" provable.
+- **Parallel tool-call race**: an `edit` + `git commit` issued in the SAME
+  tool block race - the commit can run before the edit hits disk ("no changes
+  added"). Sequence them across turns.
+- **pi-lens markdownlint phantoms**: HANDOFF.md's historical prose contains
+  protocol markers (`__AGENT_DONE__`) and placeholder tokens (`<ver>`,
+  `<hash>`) that lint as strong-style/inline-HTML. "Fixing" them corrupts
+  technical docs - leave the content, strip only real trailing whitespace.
