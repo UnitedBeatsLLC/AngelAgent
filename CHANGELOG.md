@@ -1,23 +1,36 @@
 # Changelog
 
+
 ## 0.43.18 — 2026-12-06
+
 - **Idempotent envelope re-delivery** (fixes the connector retry path — the "nonce missing or replayed" live-demo lead): identical (sender, nonce, signature) resubmissions now converge on a minimal `duplicate: true` ack with the ORIGINAL id (200, nothing stored, no kernel-bus re-bridge); a seen nonce under a DIFFERENT payload stays a hard 409 (real replay/tamper). Ed25519 determinism makes "identical signature = identical envelope" provable; legacy pre-upgrade nonce records fail closed. §12.3 #2's "one envelope, one delivery, ever" invariant now HOLDS UNDER RETRIES (stronger than the old mechanism); spec text updated. kernel 51/51, connector 20/20, sweep 29/29 (100/100).
 
+
 ## 0.43.17 — 2026-12-06
+
 - pgvector fail-soft fault harness (`backend/test/pgvector-failsoft.test.js`, F-PV1..5: psql missing / DB outage / garbage rows / hang-kill / recovery) — the last named backlog gap closed, 5/5. `PgVectorStore` gains an injectable exec `timeoutMs` (test seam, default 15000 unchanged).
 - Fixed the SSO tamper flake in `kernel.test.js`: `good.replace(/.$/, "x")` was a no-op 1-in-16 (base64url last char carries 4 real bits; "x" = nibble 0xC + pad bits) — tamper now flips the signature's FIRST char. 30/30 clean; kernel 51/51.
 
+
 ## 0.43.16 — 2026-12-06
+
 - `docs/MEMORY_CUTOVER_RUNBOOK.md`: mechanical post-soak cutover procedure (pre-flight, flag flip, model-path verification, blend recalibration 0.7/0.3 with 3-probe acceptance, eager/lazy backfill, 24h soak, one-command rollback).
 
+
 ## 0.43.15 — 2026-12-06
+
 - install.sh approves sharp/protobufjs transitive scripts (npm v11 gate) + host pre-warmed; model runner live+dark on hetzner.
 
+
 ## 0.43.14 — 2026-12-06
+
 - Embed model runner built + baselined (consensus step 2): `deploy/embed-model-runner/` (MiniLM 384-dim, zero-dep backend preserved via CLI spawn), semantic sanity 4/4, model 0.69 vs hash 0.20 on identical phrases, p50 666ms.
 
+
 ## 0.43.13 — 2026-12-06
+
 - Soak v2 clock restart (Robert ruling: day 1 = 2026-12-06, SOAK-OK 8/8) + host disk cleanup 10G -> 12G free (cutover margin gate MET; live DBs untouched).
+
 
 ## 0.43.12 — 2026-12-06
 
@@ -33,6 +46,7 @@
 
 - **agent-browser's bundled Chromium updated 141 -> 158** (it was 1,162 CVEs behind stable). The install ran at below-normal priority per the throttle rule and completed despite the harness wait timing out at 10 minutes — verified by the version warning disappearing on launch. Lesson: a timed-out wait is not a failed install; check the artifact's state before repeating.
 
+
 ## 0.43.11 — 2026-12-06
 
 ### Fixed (audit P2: first-paint "Loading..." lies)
@@ -42,6 +56,7 @@
 ### Verified
 
 - Suite 101/101; live check of the first-paint/open states follows this deploy.
+
 
 ## 0.43.10 — 2026-12-06
 
@@ -53,6 +68,7 @@
 
 - Suite 101/101; live CDP check of the guard follows this deploy.
 
+
 ## 0.43.9 — 2026-12-06
 
 ### Fixed (found by live CDP QA of the v0.43.8 panels)
@@ -62,6 +78,7 @@
 ### Verified
 
 - Suite 101/101. Live CDP re-verification of both panels on gated production follows this deploy.
+
 
 ## 0.43.8 — 2026-12-06
 
@@ -79,6 +96,7 @@
 - **SOAK LEDGER GAP:** the mirror ledger has day 1 (12-03, accepted after iteration) and day 4 (12-06, accepted ×4) but zero entries for days 2–3 (12-04, 12-05 — the ssh failures). The 7-day tenant-zero soak is NOT a consecutive run and the consensus gate "soak closes 2026-12-10" is invalid as stated. Pending Robert: restart the count from 12-06 (honest close ~12-13) or accept a documented 5-of-7 with the gap named.
 - Recorded two environment gotchas to L2 memory: Git-Bash `MSYS_NO_PATHCONV=1` is required for Windows CLI flags (`schtasks /query` silently became an invalid-argument error that faked a "task missing" diagnosis), and this changelog's header format drifted to `## <ver> — <date>` while release automation still targeted `## [Unreleased]` — making version-bump writes silent no-ops. Both fixed.
 
+
 ## 0.43.7 — 2026-12-06
 
 ### Added (multi-model consensus step 1 — embedder seam, FLAG-OFF)
@@ -91,6 +109,7 @@
 
 - Production cutover stays flag-gated on the tenant-zero soak close AND the 12GB disk-margin gate (the consensus dissent conditions, adopted). This release deploys flag-off code only.
 
+
 ## 0.43.6 — 2026-12-06
 
 ### Fixed (stale-client class at the source)
@@ -100,6 +119,7 @@
 ### Verified
 
 - `cache-control: no-cache` confirmed live on `app.js` and `/` (both layers emit it); backend suite 94/94 green (an initial 2-failure run was a deploy-restart race, clean re-run 0 fail).
+
 
 ## 0.43.5 — 2026-12-06
 
@@ -120,6 +140,7 @@
 
 - Repo sanitization: HyperNexus submodule corrupt-pack recovery (interrupted-fetch damage; corrupt 550MB storage archived per nondestructive policy, fresh fetch landed at the pinned `c5b11175`), nested `lumbros.me` synced to `a6dae87`.
 
+
 ## 0.43.4 — 2026-12-06
 
 ### Fixed (VM guest polish + a real build bug)
@@ -132,6 +153,7 @@
 
 - `deploy/guest-boot-verify.sh` (new — all three checks in one loop) passes end-to-end in the WSL Cloud Hypervisor stack: clean boot (marker + no warning), postgres accepting, and a guarded `reboot -f` cycle with the recovery count unchanged and the clean-stop count grown. Assertions are counts-based because CH serial files truncate per boot.
 
+
 ## 0.43.3 — 2026-12-06
 
 ### Fixed (estate keep-green — audit P2, silent-failure class)
@@ -143,6 +165,7 @@
 
 - **B2 formal close**: per-action feedback proven — success renders results inline (facts list grows, backend status renders), a forced in-page 500 shows the banner (`Request failed (500): … on /api/memory`), empty submit is blocked by native HTML5 validation. One labeled `qa-audit-test` fact remains on the demo tenant (no fact-delete API exists).
 - Submodule: HyperNexus → `c5b11175` (memory_search routes query to kernel FTS — list+filter silently missed older memories).
+
 
 ## 0.43.2 — 2026-12-06
 
@@ -160,6 +183,7 @@
 - Muse.ai cross-check (12-05 unauthenticated run, B1–B8) cross-verified against current build: B1/B5 fixed (B1 proven live by its alert() blocking automation), B4 not reproducible (placeholder-in-hidden-view artifact; authenticated per-view sweep = 0 stuck), B2/B3 addressed by v0.43.0 per-action feedback. B7/B8 absent in current build.
 - Soak day 4/7: SOAK-OK (8/8) — and the off-host ledger mirror (dead since day 1: 9 host lines, 0 mirrored) repaired and seeded with full history.
 
+
 ## 0.43.1 — 2026-12-06
 
 ### Added (A2A_EXTENSION_SPEC §12.3 #5 + #6 — the v0.2 remainder)
@@ -175,6 +199,7 @@
 
 - Soak day 4/7: SOAK-OK (8/8). The host's day-1 ledger confirms (a) traceability + (b) authorization were the real soak failures — both closed by v0.43.0's audit-row work.
 - Acceptance suite: 64/64 (incl. 3 new §12.3 #5/#6 wire tests + source proofs). Backend: 94/94.
+
 
 ## 0.43.0 — 2026-12-06
 
@@ -203,6 +228,7 @@
 
 - Acceptance suite `tests/`: 60/60 (connector-v02 14, repo-surface 11, connector 17, tenant-zero 8, interop-probe 10) in ~4s with clean self-exit. Backend suite: 94/94.
 
+
 ## 0.42.6 — 2026-12-05
 
 ### Fixed (consensus: no silent fallbacks)
@@ -211,6 +237,7 @@
 ### Added (docs)
 - **ONBOARDING.md** — the tenant-zero runbook: pay -> credentials -> provision (key custody procedure) -> workflow -> export, with the R-0/R-1/R-3/R-4 gaps tracked explicitly. Every step grounded in the 2026-12-05 rehearsal measurements (37ms login, keys-once provision, working export).
 
+
 ## 0.42.5 — 2026-12-05
 
 ### Fixed (tenant-zero rehearsal, customer path only)
@@ -218,6 +245,7 @@
 
 ### Rehearsal trail
 - Scorecard: `qa-audit-2026-12-05/REHEARSAL.md` (login 37ms, provision + export green via UI, findings R-1/R-3/R-4 recorded).
+
 
 ## 0.42.4 — 2026-12-05
 
