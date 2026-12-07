@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 0.43.20 — 2026-12-06
+
+- (Cross-lane, merged + re-verified this lane) **R-1 self-serve signup**: landing-page signup over the proven provision contract; R-1 runs pre-credential (connector/claim precedent) + an invite-only admission gate. Shipping lane claimed 67/67; re-verified green on merge (signup-selfserve suite 4/4).
+
 ## 0.43.19 — 2026-12-06
 
 - **Idempotency probe** (`deploy/idempotency-probe.mjs`) — permanent live proof of the v0.43.18 retry contract against production, with an INDEPENDENT Ed25519 implementation (proves the wire, not the library): first delivery 201, identical resubmit 200 + `duplicate:true` + same id, forged same-nonce 409, one-delivery invariant holds. **LIVE RESULT: CLEAN 4/4 on unitedbeats.net.**

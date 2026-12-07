@@ -5,7 +5,7 @@ Version source: `VERSION.md` (the backend reads it at boot; never hardcode versi
 ## Local dev (this repo)
 
 ```powershell
-npm --prefix backend test          # 53 tests (stub kernel/OpenAI/push; live-kernel checks are manual, below)
+npm --prefix backend test          # unit suites; full battery = backend/test/ + tests/ (kernel 51, connector 20, integration 29, signup 4 - all green v0.43.19+)
 npm --prefix backend start         # http://localhost:4173  (PORT env to change)
 ```
 
@@ -70,7 +70,8 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   locked tech) need a KVM-capable host - the driver contract is identical.
 - **Tenant-zero soak (production health ritual)**: a Windows scheduled task
   `TenantZero-Soak` runs `deploy/soak-daily.sh` daily at 09:00 (owner: the
-  automations lane; soak window 2026-12-03..2026-12-10). It runs the 8-criteria
+  automations lane; soak window v2 = 2026-12-06..~2026-12-13 (Robert's restart ruling 2026-12-06;
+  the v1 12-03..12-10 window is superseded). It runs the 8-criteria
   check (traceability, approval-backed tool executions, isolation spot-checks,
   durability + backup health, fault-injection status) and appends one JSON line
   per run to `soak-ledger.jsonl` on the host, mirrored off-host to
@@ -79,6 +80,17 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   Manual runs double-log — prefer waiting for the 09:00 firing.
 - **Host layout**: app /var/www/angelagent, data backend/data (SQLite),
   env /etc/angelagent.env (600), FreeLLM unit /etc/systemd/system/aimm-freellm.service.
+- **Post-deploy verification**: on the host, `node deploy/idempotency-probe.mjs`
+  proves the v0.43.18 envelope-retry contract live (expect `CLEAN (4/4)`:
+  first delivery 201, identical resubmit 200 + `duplicate:true` same-id,
+  forged same-nonce 409, one-delivery invariant). Run it after every backend
+  deploy; it is signed with an independent Ed25519 implementation so it proves
+  the wire contract, not the library agreeing with itself.
+- **Memory model cutover (post-soak, ~2026-12-13)**: the MiniLM embedder runner
+  is installed + pre-warmed at `deploy/embed-model-runner/` on the host but
+  DARK (flag off). The switch-over is mechanical per
+  `docs/MEMORY_CUTOVER_RUNBOOK.md` (flag flip + 3-probe blend acceptance +
+  24h soak + one-command rollback).
 
 ## Migration note: IronBeat -> AngelAgent rename (2026-11-30)
 
