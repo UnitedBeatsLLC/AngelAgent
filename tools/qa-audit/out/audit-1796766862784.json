@@ -1,0 +1,217 @@
+{
+  "base": "https://unitedbeats.net",
+  "cdpPort": 9222,
+  "primary9222": true,
+  "browser": "Edg/158.0.4370.61",
+  "at": "2026-12-08T21:54:22.782Z",
+  "snapshots": {
+    "/": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "console",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1586,
+      "title": "AngelAgent",
+      "hash": ""
+    },
+    "signup": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "signup",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1333,
+      "title": "AngelAgent",
+      "hash": ""
+    },
+    "console": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "console",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1586,
+      "title": "AngelAgent",
+      "hash": ""
+    },
+    "automate": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "automate",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1752,
+      "title": "AngelAgent",
+      "hash": ""
+    },
+    "memory": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "memory",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1646,
+      "title": "AngelAgent",
+      "hash": ""
+    },
+    "admin": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "admin",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 3106,
+      "title": "AngelAgent",
+      "hash": ""
+    }
+  },
+  "findings": {
+    "console": [],
+    "exceptions": [],
+    "log": [
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.945Z",
+        "level": "error",
+        "source": "network",
+        "text": "Failed to load resource: the server responded with a status of 401 ()"
+      }
+    ],
+    "netFailed": [],
+    "httpErrors": [
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "url": "https://unitedbeats.net/api/push/subscriptions?tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "url": "https://unitedbeats.net/api/tenant?tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "url": "https://unitedbeats.net/api/work-accounts?tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "url": "https://unitedbeats.net/api/stakeholders?tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.944Z",
+        "url": "https://unitedbeats.net/api/sessions?tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      },
+      {
+        "view": "/ (reload)",
+        "at": "2026-12-08T21:53:49.945Z",
+        "url": "https://unitedbeats.net/api/approvals?status=pending&tenant=demo",
+        "status": 401,
+        "mime": "application/json",
+        "type": "Fetch"
+      }
+    ],
+    "other": []
+  },
+  "traffic": {
+    "responses": 13,
+    "consoleAll": 0,
+    "pageEvents": 6
+  },
+  "counts": {
+    "console": 0,
+    "exceptions": 0,
+    "log": 6,
+    "netFailed": 0,
+    "httpErrors": 6
+  }
+}
