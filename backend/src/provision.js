@@ -112,6 +112,13 @@ export function provisionHierarchy(
 				id: agentId,
 				platform: "angelagent",
 				machine: "",
+				// Tenant attribution is load-bearing for the messaging plane: the
+				// cross-tenant send denial and per-tenant flow rules both resolve on
+				// agent.tenantId. Omitting it here put EVERY provisioned agent in
+				// "default" - which silently allowed cross-tenant sends between two
+				// different tenants' agents (found by the 2026-12-07 live probe:
+				// inventory counted 0 agents while teardown purged 2).
+				tenantId: h.tenantId,
 				role:
 					layer.kind === "owner" || layer.kind === "coordinator"
 						? "coordinator"

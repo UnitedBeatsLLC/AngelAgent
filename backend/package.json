@@ -1,6 +1,6 @@
 {
   "name": "angelagent-backend",
-  "version": "0.43.24",
+  "version": "0.43.25",
   "private": true,
   "type": "module",
   "description": "AngelAgent agentic platform backend: tenant service, agent runtime, model gateway, prompt stack, approvals, memory, sandbox interface.",

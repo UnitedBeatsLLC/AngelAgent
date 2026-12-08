@@ -9,6 +9,14 @@
 // test.skip so fixes turn them green one at a time (see matrix GAP-1/2).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { sign as cryptoSign } from "node:crypto";
+import {
+	draftEnvelope,
+	signEnvelope,
+	wrapBody,
+	KIND,
+	freshNonce,
+} from "../../connectors/extension/envelope.js";
 
 let server, base;
 const TOKEN = "iso-test-gateway-token";
@@ -376,4 +384,124 @@ test("GAP-4 (fixed): sandbox lifecycle is scoped to its owner (deny-because-scop
 		headers: { "x-user-id": "alice" },
 		body: {},
 	});
+});
+
+// 2026-12-07 live-probe finding: provision.js registered agents WITHOUT a
+// tenantId, so every provisioned agent landed in "default". The messaging
+// plane's cross-tenant denial compares agent.tenantId - two DIFFERENT tenants'
+// agents both being "default" made the 403 unreachable on real data (the
+// adversarial pack had missed it because it registered agents explicitly).
+// These tests provision through the REAL routes and attack the gap.
+// Ids are per-run unique: this pack boots against the SHARED dev store (no
+// ANGELAGENT_DB override), so fixed ids 409 on the second run - and each run
+// tears its tenants down through the R-3 route (dogfooding the exit path).
+const ISO_RUN = Date.now().toString(36);
+const ISO_A = `isot-a-${ISO_RUN}`;
+const ISO_B = `isot-b-${ISO_RUN}`;
+
+test("GAP-2 class (fixed): provisioned agents are tenant-attributed; cross-tenant sends denied", async () => {
+	const mk = async (id) => {
+		const res = await authed("/api/tenants/provision", {
+			method: "POST",
+			body: {
+				hierarchy: {
+					tenantId: id,
+					businessName: `${id} co`,
+					layers: [{ id: "owner", kind: "owner", name: "Owner" }],
+				},
+			},
+		});
+		assert.equal(res.status, 201, `provision ${id}`);
+		const out = await res.json();
+		return {
+			agentId: out.agents[0].agentId,
+			privateKeyPem: out.agents[0].privateKeyPem,
+		};
+	};
+	const a = await mk(ISO_A);
+	const b = await mk(ISO_B);
+
+	// 1. attribution: the registry record carries the provisioning tenant
+	const { store } = await import("../src/server.js");
+	assert.equal(
+		store.getAgent(a.agentId)?.tenantId,
+		ISO_A,
+		"provisioned agent is attributed to its tenant (was: default)",
+	);
+	assert.equal(store.getAgent(b.agentId)?.tenantId, ISO_B);
+
+	// 2. the enforcement that attribution feeds: a signed cross-tenant send
+	const signWith = (pem) => (bytes) =>
+		cryptoSign(null, bytes, Buffer.from(pem, "utf8"));
+	const crossDraft = draftEnvelope({
+		sender: a.agentId,
+		to: b.agentId,
+		body: wrapBody(KIND.SURFACE_OBSERVATION, { author: "probe", at: Date.now(), text: "cross" }),
+		nonce: freshNonce(),
+	});
+	const crossEnv = await signEnvelope(crossDraft, signWith(a.privateKeyPem));
+	const cross = await authed("/api/messages", {
+		method: "POST",
+		body: crossEnv,
+	});
+	assert.equal(cross.status, 403, "cross-tenant envelope send is denied");
+	assert.match((await cross.json()).error, /cross-tenant/);
+
+	// 3. same-tenant send still works (the 403 is scoped, not blanket)
+	const sameDraft = draftEnvelope({
+		sender: a.agentId,
+		to: a.agentId,
+		body: wrapBody(KIND.SURFACE_OBSERVATION, { author: "probe", at: Date.now(), text: "same" }),
+		nonce: freshNonce(),
+	});
+	const sameEnv = await signEnvelope(sameDraft, signWith(a.privateKeyPem));
+	const same = await authed("/api/messages", { method: "POST", body: sameEnv });
+	assert.equal(same.status, 201, "same-tenant envelope send passes");
+});
+
+test("GAP-1 class (fixed): /api/agents/register cannot spoof another tenant", async () => {
+	// tenant A gets a real pinned credential
+	const { store } = await import("../src/server.js");
+	const tenantA = store.getTenant(ISO_A);
+	store.putTenant({ ...tenantA, apiToken: "iso-tok-a" });
+
+	// spoof attempt: A's token claims an agent inside B -> 403 fail-closed
+	const spoof = await fetch(`${base}/api/agents/register`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			authorization: "Bearer iso-tok-a",
+		},
+		body: JSON.stringify({ id: `${ISO_B}-intruder`, tenantId: ISO_B, role: "worker", generateKey: true }),
+	});
+	assert.equal(spoof.status, 403);
+	assert.match((await spoof.json()).error, /deny-because-scoped/);
+
+	// the same caller registers INTO its own tenant (tenantId omitted: the
+	// server derives it from the pin)
+	const own = await fetch(`${base}/api/agents/register`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			authorization: "Bearer iso-tok-a",
+		},
+		body: JSON.stringify({ id: `${ISO_A}-helper`, role: "worker", generateKey: true }),
+	});
+	assert.equal(own.status, 201);
+	assert.equal(
+		store.getAgent(`${ISO_A}-helper`)?.tenantId,
+		ISO_A,
+		"registration inherits the credential's tenant pin",
+	);
+
+	// cleanup through the R-3 route: this pack must leave the shared dev
+	// store exactly as it found it (and the exit path gets exercised for real)
+	for (const id of [ISO_A, ISO_B]) {
+		const del = await authed(`/api/tenants/${id}?confirm=${id}`, {
+			method: "DELETE",
+		});
+		assert.equal(del.status, 200, `teardown ${id}`);
+	}
+	assert.equal(store.getTenant(ISO_A), null);
+	assert.equal(store.getTenant(ISO_B), null);
 });

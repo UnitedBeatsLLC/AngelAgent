@@ -644,6 +644,11 @@ const server = createServer(async (req, res) => {
 				id: b.agentId,
 				platform: "web-extension",
 				role: "worker",
+				// same attribution contract as provisioning: the pairing tenant owns
+				// this install's identity on the bus (the connector token pins to
+				// rec.tenantId - the agent record must agree or the messaging
+				// plane's cross-tenant checks see "default" and allow anything)
+				tenantId: rec.tenantId,
 				publicKeyPem: b.publicKeyPem,
 				transportId: `ext:${b.agentId}`,
 			});
@@ -792,8 +797,18 @@ const server = createServer(async (req, res) => {
 			const b = await body(req);
 			try {
 				const generated = b.generateKey ? generateIdentity() : null;
+				// GAP-1 discipline at the registry: a pinned tenant credential may
+				// only register agents INTO its own tenant. Left to the body (old
+				// shape: {...b} straight through), a tenant token could claim
+				// another tenant's id and then message its agents freely - the
+				// cross-tenant check would see matching tenantIds. Fail closed.
+				if (req.tenantPin && b.tenantId && b.tenantId !== req.tenantPin)
+					return json(res, 403, {
+						error: `deny-because-scoped: token is scoped to tenant "${req.tenantPin}"`,
+					});
 				const agent = messaging.registerAgent({
 					...b,
+					tenantId: req.tenantPin || b.tenantId || "default",
 					publicKeyPem: b.publicKeyPem || generated?.publicKeyPem,
 				});
 				store.audit("messaging", agent.id, "agent.registered", {

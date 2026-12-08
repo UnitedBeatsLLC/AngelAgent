@@ -61,6 +61,13 @@ test("connector v0.1: pairing + one signed round-trip (surface <-> coordinator)"
 			id: "coordinator",
 			platform: "desktop",
 			role: "coordinator",
+			// The coordinator serves ONE tenant, like the extension install it
+			// talks to (claim pins the extension to the pairing tenant). Before
+			// the 2026-12-07 attribution fix both sides silently shared
+			// "default"; with real attribution a default-tenant coordinator
+			// would be correctly DENIED here - the fixture now reflects the
+			// trust model instead of depending on the bug.
+			tenantId: "conn-t",
 			publicKeyPem: coord.publicKeyPem,
 		});
 
