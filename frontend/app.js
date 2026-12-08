@@ -1738,6 +1738,84 @@ async function teardownTenant(t, li) {
 	}
 }
 
+// ---- R-5: work accounts (section 12.3 service-account-address capture) ----
+// The capture surface the rehearsal recorded missing ("no service-account-
+// address capture field"). Sanctioned automations (Yvonne/Frank-style spans:
+// intake + billing + scheduling) act AS these addresses; the session mint
+// (POST /api/session) refuses unknown addresses (fail closed) and rides the
+// section 12.3 #5 account-binding semantics for paired installs.
+async function loadWorkAccounts() {
+  const out = $("#workAccountList");
+  if (!out) return;
+  try {
+    const data = await api("/api/work-accounts");
+    out.textContent = "";
+    if (!data.accounts.length) {
+      out.append(h("p", { class: "sub" }, "No work accounts captured yet — capture the service-account addresses your sanctioned automations act AS."));
+      return;
+    }
+    out.append(
+      h("ul", {}, ...data.accounts.map((a) =>
+        h("li", {},
+          h("strong", {}, a.address),
+          a.span ? ` [${a.span}]` : "",
+          a.agentId ? ` -> ${a.agentId}` : "",
+          h("button", {
+            title: "Mint a work-account session for this address (POST /api/session) — what a sanctioned automation does at start-of-shift",
+            onclick: async (e) => {
+              try {
+                const r = await api("/api/session", { method: "POST", body: JSON.stringify({ address: a.address }) });
+                e.target.textContent = `session ${r.session.id.slice(0, 8)}…`;
+                loadWorkAccounts();
+              } catch (err) { alert(err.message); }
+            },
+          }, "Mint session"),
+          h("button", {
+            title: "Remove this work account from the registry (sessions already minted stay in the audit trail)",
+            onclick: async () => {
+              try {
+                await api(`/api/work-accounts?address=${encodeURIComponent(a.address)}`, { method: "DELETE" });
+                loadWorkAccounts();
+              } catch (err) { alert(err.message); }
+            },
+          }, "Remove"),
+        ),
+      )),
+      data.sessions.length
+        ? h("details", {},
+            h("summary", {}, `Minted sessions (${data.sessions.length})`),
+            h("ul", {}, ...data.sessions.map((s) =>
+              h("li", {}, `${s.id.slice(0, 8)}… AS ${s.address}${s.agentId ? ` (${s.agentId})` : ""} via ${s.via}, expires ${String(s.expiresAt).slice(0, 16).replace("T", " ")}`),
+            )),
+          )
+        : null,
+    );
+  } catch (err) {
+    out.textContent = "work accounts unavailable: " + err.message;
+  }
+}
+$("#workAccountAddBtn").onclick = async () => {
+  const out = $("#workAccountOut");
+  const address = ($("#workAccountAddress").value || "").trim();
+  if (!address) { out.textContent = "Type the service-account address first."; return; }
+  try {
+    await api("/api/work-accounts", {
+      method: "POST",
+      body: JSON.stringify({
+        address,
+        span: ($("#workAccountSpan").value || "").trim(),
+        agentId: ($("#workAccountAgent").value || "").trim() || null,
+      }),
+    });
+    out.textContent = `captured ${address}`;
+    $("#workAccountAddress").value = "";
+    loadWorkAccounts();
+  } catch (err) {
+    out.textContent = "capture refused: " + err.message;
+  }
+};
+window.addEventListener("DOMContentLoaded", loadWorkAccounts);
+
 // ---- Admin: whitelabel identity (brand / persona / roles) -------------------
 // A2 admin CRUD: each section saves independently and reports server-side
 // validation inline (the API is fail-closed and returns the exact error list).

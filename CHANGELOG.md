@@ -1,6 +1,31 @@
 # Changelog
 
 
+## 0.43.25 — 2026-12-07
+
+- **Cross-lane divergence landing.** A parallel lane chain (v0.43.20-24)
+  reimplemented R-3/R-4 and shipped operational fixes while a second chain
+  held four unique items. This landing cherry-picks those four onto the
+  v0.43.24 tip (rescue tags preserve both chains). Landed:
+  - **R-5 work-account surface** (`POST /api/work-accounts` capture +
+    `POST /api/session` mint; section 12.3 #5 binding semantics - pin on
+    first use, binding-mismatch 403, unknown addresses fail closed 404;
+    Admin capture form + list + mint/remove; cross-tenant isolation
+    pinned; tests/work-accounts.test.js)
+  - **R-2 disconnect bureau notice** (a connection that recently went
+    quiet says so in the admin queue instead of silently degrading;
+    tests/disconnect-notice.test.js)
+  - **Heartbeat pre-warm automation** (provision runs a self-closing
+    two-leg pre-warm and reports it; the last manual pre-flight step is
+    gone) + its P1 tenant-isolation fix (tests/tenant-isolation.test.js)
+  - **`/api/agents/register` hardening** (body-spread tenantId fails
+    closed; tests/agent-register-hardening.test.js)
+- **Version-collision note (governance):** the two chains independently
+  used v0.43.22 and v0.43.23 numbers for different work. The changelog is
+  the arbiter: per-pick version bumps were dropped and this landing is
+  v0.43.25 as a whole. Rescue tags: `rescue/local-chain-v04323`,
+  `rescue/pre-rebase-5d5dcc8`.
+
 ## 0.43.24 — 2026-12-07
 
 - **R-3 tenant teardown** (ONBOARDING.md rehearsal finding): `DELETE /api/tenants/:id` with fail-closed guards — typed exact-match `confirm=<tenantId>`, GAP-1 pin semantics (cross-tenant token → 403 `deny-because-scoped`), connector tokens refused outright (a paired extension is never tenant admin), operator-only cross-tenant deletes, 404 on unknown ids. One `Store.deleteTenantCascade` purges every tenant-owned surface (sessions+messages, tasks, approvals, facts, checkpoints, connectors, agents, channels, secure messages, replay nonces, pairing codes, connector tokens, spaces, workspace tree) and leaves exactly one `tenant.deleted` audit tombstone with the counts. Sibling-prefix safety proven ("acme" teardown leaves "acme2" intact), idempotent, re-provision after teardown works (no stale 409). Admin UI: tenant inventory (`GET /api/tenants`, safe fields, pinned callers see only their own row) + Teardown action with typed confirmation and inline purged counts.

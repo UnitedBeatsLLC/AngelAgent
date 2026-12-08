@@ -13,6 +13,8 @@ export const emptyDb = () => ({
   // operator, consumed once by an extension install; connectorTokens are the
   // per-install scoped credentials the extension keeps afterwards.
   pairing: {}, connectorTokens: {},
+  // R-5 work accounts (service-account-address capture) + their sessions.
+  workAccounts: {}, workSessions: {},
 });
 
 export class Store {
@@ -223,6 +225,26 @@ export class Store {
     if (!this.db.connectors[key]) return false;
     delete this.db.connectors[key]; this.save(); return true;
   }
+
+  // ---- work accounts (R-5: the section 12.3 service-account-address capture) ----
+  // A work account is a SANCTIONED AUTOMATION's service-account address (the
+  // Yvonne/Frank-style accounts spanning intake + billing + scheduling). The
+  // capture surface records which address each span runs AS; sessions mint
+  // against these records only (fail closed on unknown addresses). Keyed like
+  // connectors; the address matches case-insensitively but stores verbatim.
+  putWorkAccount(a) { this.db.workAccounts[a.tenantId + ':' + String(a.address).toLowerCase()] = a; this.save(); return a; }
+  getWorkAccount(tenantId, address) { return this.db.workAccounts[tenantId + ':' + String(address).toLowerCase()] || null; }
+  listWorkAccounts(tenantId) { return Object.values(this.db.workAccounts).filter(a => a.tenantId === tenantId); }
+  deleteWorkAccount(tenantId, address) {
+    const key = tenantId + ':' + String(address).toLowerCase();
+    if (!this.db.workAccounts[key]) return false;
+    delete this.db.workAccounts[key]; this.save(); return true;
+  }
+  // Sessions: one per mint, expiring. The record names the work account +
+  // bound agent so which automation acts AS which account is answerable.
+  putWorkSession(s) { this.db.workSessions[s.id] = s; this.save(); return s; }
+  getWorkSession(id) { return this.db.workSessions[id] || null; }
+  listWorkSessions(tenantId) { return Object.values(this.db.workSessions).filter(s => s.tenantId === tenantId); }
 
   // ---- connector pairing (A2A_EXTENSION_SPEC §4.2) ----
   // One-time pairing codes are minted by an operator holding the gateway

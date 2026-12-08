@@ -4,6 +4,8 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## Now (v0.43.x) — Soak v2 in flight + memory cutover staged
 
+- [x] R-5 work-account surface (section 12.3): service-account-address capture + `POST /api/session` mint with fail-closed + binding semantics (v0.43.23)
+
 - [x] Deployed to Hetzner (unitedbeats.net): pm2 + SSE Nginx, FreeLLM front door (ChatGPT + OpenRouter channels), provider-agnostic tool loop (v0.34-0.35)
 - [x] Ship-gates CLOSED: interop acceptance (10/10), tenant-zero acceptance (7/7), tenant-isolation GAP list (85/85 suite) (v0.35-0.39)
 - [x] muse-style web client (v0.39) + cross-check QA fixes: error banners, 11 empty states, gated-workspace messaging (v0.39.2)

@@ -440,3 +440,125 @@ The audit cycle surfaced a CONTRADICTION worth internalizing: my six per-action 
 META-LESSON (twice this cycle): when editing VERSION/TODO history files, an edits[].oldText that matches an EXISTING entry REPLACES it - I clobbered the B2 record and the 0.43.5 header that way. For prepends, anchor oldText on the boundary ("# Changelog\n\n## <next>") and include the boundary in newText too. Repair by re-reading the file, not by guessing.
 
 Muse.ai re-check (6 verdicts) was dispatched against the fixed build; its stale client should self-correct via the new cache headers on next load. If any verdict still shows the old behavior, check the header first before suspecting the code. NEXT: collect the verdicts; soak day 5 at 09:00 (ends 12-10); waiting on Robert's Kennedy debrief confirmation + the pgvector production ruling (TODO.md).
+
+## R-3 tenant teardown — COMPLETE (v0.43.13, commit `e35f646`, pin `a69583f`) — 2026-12-07
+
+The recorded spec's exact route: `POST /api/tenants/teardown` performs a
+delete-by-registry clear (tenant record + agent registry + connectors +
+connector tokens + pairing codes). The audit entry is written BEFORE the clear
+and survives it. Workspace chat/task state is workspace-scoped and untouched.
+
+**Systemic bug found + fixed while testing:** `tenantOf()` returned `null` for
+a present-but-unknown `?tenant=` with the comment "handlers 404" — but 12+
+handlers dereferenced `t.id` directly, turning ANY unknown tenant id into a
+**500** (reading a torn-down tenant's scope crashed). Fix: `tenantOf` now
+throws its established status-error style (404), healing all 34 callers at
+once. Pinned by the test (clean 404 on a gone scope).
+
+**Gotcha recorded:** the registry seeds a `demo` tenant (`emptyDb()` is empty;
+the server boot seeds `demo`), so "tear down the last tenant" semantics are
+seed-aware: the rail fires when exactly one remains (registry never empties).
+Test asserts the invariant, not a count.
+
+Tests: `tests/tenant-teardown.test.js` 3/3 (registry clear incl. re-provision-
+after-teardown = the 409 duplicate guard is a live-tenant guard not a
+tombstone; seed-aware last-tenant 409; audit survival at the persistence layer).
+Full suite: VERIFY 95/95 + combined tests/*.test.js 71/71.
+
+Deployed (4/4 smoke) + **live loop proven on production**: created a
+`[QA-AUDIT-TEST]` tenant via the open signup → torn down via R-3
+(`{"tornDown":true}`) → clean 404 on the gone scope. Zero junk persists — the
+audit safety gate's CRUD-cleanup demand is now fully satisfiable.
+
+Ops note: ssh to the box is via the `hetzner` config alias (by IP in
+~/.ssh/config); bare `root@unitedbeats.net` fails host-key verification. The
+gateway token stays on-host; host-local curls read it without echoing.
+
+**NEXT: R-4 — agent-key capture field in onboarding** (the last pre-customer
+roadmap item): the key generation UI (prod-4) has no place to PUT generated
+keys; add a key-capture step to the onboarding panel. Then customer #2
+readiness re-check + the Kennedy send (Robert's desk).
+
+## R-4 agent-key capture — COMPLETE (v0.43.14, commit `3c589e3`, pin `701799a`) — 2026-12-07
+
+Browser-side key-custody vault: the provision flow's one-time keys now have a
+place to go (signup rows get "Save to custody"; Admin → tenants → Key custody
+lists per-tenant/per-agent with copy/show, export key file, paste recovery
+import). Keys never touch the server (it keeps public halves by design) —
+that posture is pinned by a fail-closed test scanning the custody module for
+any server call. VERIFY 95/95, spec 3/3, deployed 4/4 smoke.
+
+**MILESTONE: the pre-customer roadmap (R-1 signup / R-3 teardown / R-4 key
+capture) is COMPLETE.** Remaining gaps are post-customer-#1: R-2
+disconnect-key warnings (disconnections are SILENT), R-5 service-account-
+address capture (§12.3 brief), R-6 existing-stakeholder-import. Docs gap list
+in ONBOARDING.md is now accurate (a mid-sentence merge had dropped R-5/R-6 —
+repaired).
+
+NEXT: customer-#2 readiness re-check + the Kennedy send (Robert's desk) +
+R-2 if a real tenant's connectors begin flapping.
+
+## Pre-warm automation + P1 tenant-isolation fix (v0.43.16, commit `02f7fd6`, pin `29d6281`) — 2026-12-07
+
+**Pre-warm (runbook pre-flight #3, automated):** every provision runs a
+self-closing two-leg pre-warm — leg 1 a properly SIGNED [QA] dispatch accepted
+end-to-end (first real traffic through the send pipeline), leg 2 an expected
+reject-notice via the send-time Gate-3 flow-rule visibility gate. KEY MECHANIC:
+the FORMATION gate (createChannel) blocks unsafe topics outright, so the
+send-time "cannot fan out" gate only fires on post-formation visibility drift —
+the pre-warm engineers exactly that state (form safe -> retopic -> send) to
+prove the enforcement live at every provision. Contained at two levels (a
+pre-warm failure must NEVER fail provisioning). Outcome surfaced in the
+provision response + signup panel.
+
+**P1 tenant-isolation fix (found BY the pre-warm's channel gate):**
+provision.js + the connector-claim path called registerAgent WITHOUT tenantId
+-> registerAgent's "default" fallback put every provisioned agent OUTSIDE its
+tenant. Consequences: cross-tenant sends compared "default" !== "default" and
+let DIFFERENT CUSTOMERS' agents message each other; R-3's teardown sweep
+(a.tenantId === id) missed every provisioned agent. Both call sites pin the
+real tenant now. FOUR test suites had encoded the bug (unscoped coordinators
+vs tenant-pinned pairings: connector-v01, connector x2, interop-probe) — they
+now assert the real contract. VERIFY 95/95 + combined 79/79.
+
+**Production cleanup (done):** 25 agents were ALL pre-fix unscoped. Re-scoped
+unitedbeats-ub-* x3 -> "unitedbeats"; torn down the lingering QA tenants
+qa-audit-test-rehearsal + qa-audit-test-summit via R-3; deleted 11 QA/probe
+orphans (incl. the live-loop's qa-audit-test agents + idempotency probes).
+State: tenants [demo, unitedbeats], 14 agents (11 "default" = infrastructure:
+interop-* + ext-* + coordinator — covered by the register-hardening TODO).
+
+**OPS GOTCHA (worth carrying):** out-of-band edits to the store file while the
+server runs get CLOBBERED — the process holds the db in memory and save()s its
+stale snapshot back over external changes (observed: deleted orphans
+reappeared, re-scopes reverted). Data repair must go pm2 stop -> edit -> pm2
+start. First cleanup attempt was silently undone by this; the stop/edit/start
+window fixed it.
+
+NEXT: /api/agents/register hardening (its body spread fail-opens tenantId to
+"default"; needs a caller sweep: mobile + A2A extension) — filed on TODO.md.
+
+
+## 2026-12-07 — R-5: the section 12.3 work-account surface (v0.43.23)
+
+- Shipped the queued item's exact scope: service-account-address capture
+  (POST /api/work-accounts registry with 400/409 rails + audit) and its
+  session endpoint (`POST /api/session` — the route the runbook named and
+  which never existed). Sessions mint ONLY for captured work accounts
+  (unknown addresses fail closed, 404) and ride the section 12.3 #5
+  account-binding semantics already in the connector-token layer: a
+  paired install bound to account A cannot mint as account B (403), an
+  unbound install pins on first use. Cross-tenant isolation pinned.
+- Store: `workAccounts` + `workSessions` collections. Admin panel: capture
+  form + list + mint/remove buttons (the UI-representation rule).
+  tests/work-accounts.test.js green; full VERIFY green.
+- Honesty note: the section 12.3 BRIEF text is not in the recoverable
+  record (only references to it); requirements were reconstructed from
+  the gap-list/runbook wording. If the brief specifies more (passkey /
+  invitation-email flow), that remains operator work (by hand) + any
+  unrecovered spec — flagged in CHANGELOG + TODO.
+
+NEXT: with R-5 shipped, the queued product work is complete (R-1..R-5;
+R-2 disconnect-bureau notice shipped earlier). Remaining platform
+follow-ups on TODO.md; user-desk items unchanged (Kennedy send, $1 test,
+GitLab housekeeping).
