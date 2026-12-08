@@ -94,6 +94,19 @@
   `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
   the last manual pre-flight step. (Where does the "expected reject-notice"
   dispatch live mechanically? The publish heartbeat in the messaging bridge.)
+- [ ] **Embed-model cutover (Dec 13, when the 7-day soak closes — Robert's
+  ruling: the model stays dark until then).** Readiness COMPLETE (2026-12-07):
+  runner installed + pre-warmed LOCALLY and STAGED + WARM ON THE SERVER
+  (/var/www/angelagent/deploy/embed-model-runner — the warm cache removes
+  the first-use HuggingFace download risk; contract verified 384 dims /
+  finite / unit norm). The flip is env-only:
+  `ANGELAGENT_EMBEDDER=model`, `ANGELAGENT_EMBEDDER_BIN=node`,
+  `ANGELAGENT_EMBEDDER_ARGS=/var/www/angelagent/deploy/embed-model-runner/runner.mjs`,
+  `ANGELAGENT_EMBEDDER_TIMEOUT_MS=8000` in /etc/angelagent.env -> pm2
+  restart angelagent -> verify the UI shows the model name (not
+  'vector search OFF') + a semantic-probe sanity check. NOTE: the deploy
+  tar EXCLUDES the runner/models (v0.43.24) — re-stage manually if the
+  server is rebuilt.
 - [ ] **Verify whether `SYNC_AUTH_TOKEN` is still expected**: the old env-
   hygiene check text promised to ship it; the live `/etc/angelagent.env` has no
   such key. Either it moved or the promise rotted — settle it, then keep the
@@ -108,7 +121,7 @@
   0.43.23 honesty note). Passkey/invitation-email flow remains operator
   work (runbook: by hand).
 - [ ] R-2 disconnect-key warnings (disconnections are SILENT) — post-customer.
-- [ ] R-6 existing-stakeholder-import — post-customer.
+- [x] R-6 existing-stakeholder-import — SHIPPED v0.43.26 (CSV import + reconcile semantics; all six rehearsal gaps now closed).
 
 ## 2026-12-07 — isolation-fix follow-ups (the P1 found by the pre-warm)
 
@@ -133,4 +146,4 @@
   tests/agent-register-hardening.test.js 3/3.
 - [x] R-5 §12.3 work-account surface — shipped v0.43.23 (see above).
 - [ ] R-2 disconnect-key warnings — post-customer.
-- [ ] R-6 existing-stakeholder-import — post-customer.
+- [x] R-6 existing-stakeholder-import — SHIPPED v0.43.26 (CSV import + reconcile semantics; all six rehearsal gaps now closed).

@@ -638,3 +638,48 @@ GitLab housekeeping).
   `Emulation.setFocusEmulationEnabled` or hidden-tab throttling freezes
   fetch/timers. Version strings: VERSION.md is `**X.Y.Z**` (bold),
   CHANGELOG headings are `## X.Y.Z — YYYY-MM-DD` (em-dash).
+
+## 2026-12-07 — R-6: the section 12.3 stakeholder import (v0.43.26)
+
+- Shipped the LAST rehearsal gap: the existing-stakeholder-import step
+  ("reconcile an existing circle of stakeholders at onboarding"). CSV
+  text or items[] -> POST /api/stakeholders/import (added/reconciled/
+  rejected counts); re-imports RECONCILE by dedupe key (email else
+  name+phone) — idempotent, reconcileCount-tracked. 500-row cap;
+  nameless rows rejected+counted. Cross-tenant isolation + removal
+  scoping + unknown-tenant 404 guards pinned; full audit trail. Admin
+  CSV panel wired (UI-representation rule). VERIFY 99/99.
+- **ALL SIX REHEARSAL GAPS NOW CLOSED** (R-1..R-6). The product work the
+  rehearsal defined is complete; what remains is business-side (the
+  Kennedy send, the $1 Mercury test) plus the deferred platform items on
+  TODO.md (council DECIDE items, ONNX model install, kernel K2-K5).
+
+NEXT: Tier-1 = first-customer enablement (operator desk actions are the
+bottleneck). Tier-2 = the deferred platform list. If a Muse round runs,
+the queued question is the multi-model take on the REAL bottleneck to
+first revenue (dispatched to thread a4ee4138 + pending in the side chat).
+
+## 2026-12-07 — cutover readiness + Muse dispatch v2 (no code changes)
+
+- **Embed-model cutover readiness COMPLETE (flag stays OFF — Robert's
+  ruling: dark until the 7-day soak closes ~Dec 13).** The runner
+  (deploy/embed-model-runner, @xenova/transformers MiniLM, the CLI seam
+  embedder.js already speaks) is installed + pre-warmed locally AND
+  staged + warm on the Hetzner box (the warm ./models cache removes the
+  first-use download risk at cutover). Contract verified both sides:
+  384 dims, finite, unit norm. The Dec 13 flip is env-only (4 vars in
+  /etc/angelagent.env + pm2 restart) — exact values in TODO.md. The
+  deploy tar EXCLUDES the runner (v0.43.24) — re-stage if the server
+  rebuilds.
+- **Soak healthy:** TenantZero-Soak ran 2026-12-07 09:00 (exit 0), next
+  12-08 09:00; closes ~12-13. (HyperNexus-Soak also Ready.)
+- **Muse dispatch v2 VERIFIED POSTED** to the AngelAgent side chat
+  (thread 1d9321db): the full E2E cross-audit + multi-model consensus
+  task, with a [AGENT-AUDIT-DISPATCH 2026-12-07] marker and post-send
+  verification (markerInBody=true — the v1 lesson: a send click is not
+  proof). v1's 'misclick' message never actually posted anywhere
+  (markerInBody=false on recheck) — nothing was polluted.
+- **A2A v0.2 (channels + group chat + coordinator observation) deferred
+  with cause:** it changes the signed-envelope canon the conformance
+  suite pins (27/27) — it belongs to the extension lane + the council
+  DECIDE items (spec section 7), not a unilateral platform change.

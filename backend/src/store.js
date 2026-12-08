@@ -15,8 +15,7 @@ export const emptyDb = () => ({
   pairing: {}, connectorTokens: {},
   // R-5 work accounts (service-account-address capture) + their sessions.
   workAccounts: {}, workSessions: {},
-  // R-6 stakeholders: the business's existing circle of clients/partners/
-  // contacts, reconciled into the tenant at onboarding (import is re-runnable).
+  // R-6 stakeholder registry (the section 12.3 existing-circle import).
   stakeholders: {},
 });
 
@@ -249,25 +248,25 @@ export class Store {
   getWorkSession(id) { return this.db.workSessions[id] || null; }
   listWorkSessions(tenantId) { return Object.values(this.db.workSessions).filter(s => s.tenantId === tenantId); }
 
-  // ---- R-6 stakeholders (the section 12.3 existing-circle import) ----
-  // Reconcile semantics live in findStakeholder: the dedupe key is the email
-  // when one is provided, else name+phone (the route's contract). Re-imports
-  // therefore update in place and bump reconcileCount instead of duplicating.
+  // ---- stakeholders (R-6: the section 12.3 existing-stakeholder import) ----
+  // A stakeholder is a member of the business's EXISTING circle (a client,
+  // partner, or contact carried over from their prior CRM/rollodex). The
+  // import step reconciles that circle into the tenant at onboarding instead
+  // of starting empty. Dedupe key: email (case-insensitive) when present,
+  // else name+phone - a repeated import RECONCILES (updates) rather than
+  // duplicating, so re-running an import is safe (idempotent by design).
   putStakeholder(s) { this.db.stakeholders[s.id] = s; this.save(); return s; }
   getStakeholder(id) { return this.db.stakeholders[id] || null; }
   listStakeholders(tenantId) { return Object.values(this.db.stakeholders).filter(s => s.tenantId === tenantId); }
   findStakeholder(tenantId, email, name, phone) {
-    const rows = this.listStakeholders(tenantId);
-    if (email) {
-      const key = String(email).trim().toLowerCase();
-      return rows.find(s => s.email && String(s.email).trim().toLowerCase() === key) || null;
-    }
-    return rows.find(s => s.name === String(name || '').trim() && (s.phone || '') === String(phone || '').trim()) || null;
+    const key = email ? String(email).toLowerCase() : null;
+    return Object.values(this.db.stakeholders).find((s) => s.tenantId === tenantId &&
+      (key ? String(s.email || "").toLowerCase() === key
+           : (!s.email && s.name === name && String(s.phone || "") === String(phone || "")))) || null;
   }
   deleteStakeholder(id) {
-    const rec = this.db.stakeholders[id] || null;
-    if (rec) { delete this.db.stakeholders[id]; this.save(); }
-    return rec;
+    if (!this.db.stakeholders[id]) return false;
+    delete this.db.stakeholders[id]; this.save(); return true;
   }
 
   // ---- connector pairing (A2A_EXTENSION_SPEC §4.2) ----

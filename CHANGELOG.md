@@ -12,6 +12,31 @@
 
 
 
+## 0.43.26 — 2026-12-07
+
+- **R-6 - the section 12.3 existing-stakeholder import (the last remaining
+  rehearsal gap).** The onboarding import step reconciles a business's
+  EXISTING circle of clients/partners/contacts (from their prior CRM) into
+  the tenant: `POST /api/stakeholders/import` accepts a CSV text blob
+  (name,email,phone,role per line; header row skipped) or structured
+  items[], and reports added / reconciled / rejected counts. Re-imports
+  RECONCILE by dedupe key (email, else name+phone) instead of duplicating
+  (idempotent by design: `reconcileCount` tracks the passes; reconcile
+  fills in newly-provided fields). Rails: name required (nameless rows are
+  rejected and counted, never silently dropped), 500-row cap per request.
+  `GET /api/stakeholders` lists the circle; `DELETE /api/stakeholders?id=`
+  removes one (cross-tenant removal refuses). All routes carry the
+  unknown-tenant 404 guard (the v0.43.25 lesson) and the full audit trail
+  (`stakeholder.imported/removed` with counts + source). Admin panel: CSV
+  textarea + source field + import button + result summary + reconciled
+  list with per-row remove (the UI-representation rule).
+  tests/stakeholder-import.test.js: import -> reconcile -> isolate ->
+  remove, the rails, the fail-closed path, and the UI surface by name.
+- **Docs freshness:** the rehearsal-gap lines naming R-2/R-5 as open are
+  closed (both shipped); R-6's lines now point here. All six rehearsal
+  gaps (R-1 signup, R-2 disconnect bureau, R-3 teardown, R-4 key custody,
+  R-5 work accounts, R-6 stakeholder import) are SHIPPED.
+
 ## 0.43.25 — 2026-12-07
 
 - **SECURITY: messaging-plane tenant attribution fixed (found independently by BOTH chains; merged union).** All three `registerAgent` call sites dropped `tenantId`, so every provisioned agent landed in `"default"` — the messaging plane's cross-tenant send denial compares `agent.tenantId`, which made the 403 unreachable between two DIFFERENT tenants' agents, and per-tenant flow rules resolved against `"default"`. Fixed at the source in the merge: `provision.js` stamps the hierarchy's tenant (both chains landed the same fix — pre-warm chain's `tenant.id` + probe chain's `h.tenantId`, one survives), connector-claim stamps the pairing tenant, and `/api/agents/register` carries the UNION of both hardenings: the GAP-1 pin check (probe chain — a pinned credential can no longer spoof `tenantId` into another tenant's plane, `deny-because-scoped` 403) AND the no-silent-`default` scope resolution (pre-warm chain — body wins only for unscoped operators, else `tenantOf`, else fail closed 400). Live symptom that exposed it (probe chain): the Admin inventory counted 0 agents while teardown purged 2. Adversarial pack +2 tests (cross-tenant envelope 403 / same-tenant 201 / register-spoof 403). Connector-test fixture now attributes its coordinator to the pairing tenant (it was depending on the bug). `deploy/repair-agent-tenants.mjs` re-stamps existing registry rows on the host (dry-run default, `--apply`).
