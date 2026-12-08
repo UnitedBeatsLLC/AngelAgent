@@ -165,7 +165,14 @@ function showBanner(text, kind = "error") {
 // so even code paths we haven't audited leave a visible trace. Actions that
 // catch locally still call showBanner() themselves for better wording.
 window.addEventListener("unhandledrejection", (e) => {
-	if (e.reason?.bannered) return; // api() already showed the actionable banner
+	if (e.reason?.bannered) {
+		// api() already showed the actionable banner. preventDefault() also
+		// suppresses the BROWSER's "Uncaught (in promise)" reporting — without
+		// it every gated view logs a rejection (QA sweep 2026-12-08: 5 uncaught
+		// exceptions for a signed-out visitor across spaces/messages/config).
+		e.preventDefault();
+		return;
+	}
 	showBanner(
 		`Something failed silently until now: ${String(e.reason?.message || e.reason || "unknown error")}`,
 	);

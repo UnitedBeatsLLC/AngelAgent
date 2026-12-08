@@ -1,3 +1,9 @@
+## [0.43.38] - 2026-12-08
+
+### Fixed
+
+- **Signed-out visitors no longer generate uncaught promise rejections.** The first signed-out production browser sweep (`tools/qa-audit/prod-audit.mjs`, audit-1796762786979.json — prior sweeps all ran the local surface with a seeded demo session and reported 0 exceptions) recorded 5 uncaught `Error: gateway authentication required` rejections: every gated lazy view (spaces/messages/config) called `api()` without a session, and the `unhandledrejection` hook de-duplicated its own reporting but never called `preventDefault()` — so the browser still logged each rejection. The `bannered` branch now suppresses the browser noise (the actionable banner remains); server-side fail-closed 401s are unchanged. Pinned by `tests/frontend-failsafe.test.js`.
+
 ## [0.43.37] - 2026-12-08
 
 ### Fixed
