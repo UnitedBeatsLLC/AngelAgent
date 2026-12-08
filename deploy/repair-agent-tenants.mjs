@@ -27,6 +27,15 @@ const store =
 const tenantIds = store.listTenants().map((t) => t.id);
 const report = { restamped: [], ambiguous: [], unmatched: [], already: 0 };
 
+// Authoritative fallback map: a connector token records the pairing tenant
+// AND the agentId it minted (GAP-1 pinning). For `ext-*` agents that predate
+// the attribution fix this is the correct source of truth - better than any
+// name heuristic.
+const tokenTenantByAgent = new Map();
+for (const rec of Object.values(store.db.connectorTokens || {})) {
+	if (rec.agentId && rec.tenantId) tokenTenantByAgent.set(rec.agentId, rec.tenantId);
+}
+
 for (const agent of store.listAgents()) {
 	const current = agent.tenantId || "default";
 	if (current !== "default") {
@@ -37,10 +46,14 @@ for (const agent of store.listAgents()) {
 		(id) => String(agent.id).startsWith(`${id}-`) && id !== "default",
 	);
 	if (matches.length === 1) {
-		report.restamped.push({ id: agent.id, from: current, to: matches[0] });
+		report.restamped.push({ id: agent.id, from: current, to: matches[0], via: "id-prefix" });
 		if (APPLY) store.putAgent({ ...agent, tenantId: matches[0] });
 	} else if (matches.length > 1) {
 		report.ambiguous.push({ id: agent.id, matches });
+	} else if (tokenTenantByAgent.has(agent.id)) {
+		const to = tokenTenantByAgent.get(agent.id);
+		report.restamped.push({ id: agent.id, from: current, to, via: "connector-token-pin" });
+		if (APPLY) store.putAgent({ ...agent, tenantId: to });
 	} else {
 		report.unmatched.push({ id: agent.id });
 	}
