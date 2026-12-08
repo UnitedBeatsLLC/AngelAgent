@@ -1,3 +1,65 @@
+## [0.43.35] - 2026-12-08
+
+### Security
+
+- **P1: `/api/connector/claim`'s loopback-only gate was silently defeated in
+  production.** The route checked `req.socket.remoteAddress` alone — but nginx
+  proxies to `127.0.0.1:4173`, so EVERY proxied request (including remote
+  claimants) looked loopback and reached pairing-code validation. Proven
+  live: an unauthenticated remote POST got `404 "pairing code not found or
+  already claimed"` instead of the spec §4.2 `403`. Fixed with a proxy-aware
+  `clientIpOf()` in auth.js (X-Forwarded-For's LAST entry = the
+  proxy-appended real client, spoof-resistant by append semantics; X-Real-IP
+  fallback; BOTH peer and resolved client must be loopback, so direct remote
+  connections cannot spoof past with forged headers). The per-IP rate limiter
+  now uses the same resolution — it previously bucketed every proxied client
+  as one IP. Regression tests `backend/test/claim-loopback.test.js` (C-1..C-4).
+- **P2: duplicate conflicting security headers** (app `X-Frame-Options: DENY`
+  vs the nginx vhost's `SAMEORIGIN`). The vhost template now sends only HSTS
+  + `X-Forwarded-Proto` (the app is the security floor, covering direct
+  :4173 too) and adds `Strict-Transport-Security: max-age=31536000` at the
+  TLS terminator (was absent at every layer).
+- **P2: CSP for the SPA surface** — `script-src 'self'` real containment
+  (the app is one external script with no inline blocks; style/img/font stay
+  branding-permissive). Verified zero-breakage with the browser sweep against
+  a local CSP-enabled instance BEFORE deploy. Deliberately not applied to
+  `/spaces/:id`: user HTML keeps its own `sandbox` CSP (the spread-order
+  override trap was avoided by keeping CSP out of SECURITY_HEADERS).
+
+### Fixed
+
+- **The daily tenant-zero soak was dead**: the probe hardcoded tenantId
+  `unitedbeats`, so every rerun collided with the tenant the previous run
+  left behind (the self-serve provision correctly rejects duplicate org
+  ids — the error was right, the probe was wrong). Per-run unique tenant id
+  + self-teardown through the R-3 route restores the ritual; a pre-existing
+  tenant is never probe property and never touched.
+- **Probe robustness**: real-inference steps are bounded by an explicit
+  timeout and degrade to a FAIL with the reason (undici's default headers
+  timeout crashed the acceptance run mid-work-item on a slow channel);
+  evidence mapping nit (`agents:[null,...]`) fixed.
+
+### Added
+
+- **tools/qa-audit/** (audit directive phases 1-3): `prod-audit.mjs` — browser
+  route sweep with Runtime/Log/Network/Page telemetry listeners, per-view
+  render sanity (white screens, skeletons, broken images, interactive
+  toggles), and wire-evidence counters so zero-findings reports prove the
+  instrument was alive (the first run's silent `{}` snapshots taught that);
+  `api-sweep.mjs` — every /api/* route's unauthenticated fail-closed
+  behavior, garbage-token rejection, remote-pairing denial checks, and
+  destructive routes skipped by construction.
+
+### Testing
+
+- VERIFY green: backend **112/112**.
+- Browser sweep (prod + local-with-CSP): 5/5 views render clean, 0 console
+  errors/exceptions/log entries, 39 responses of wire evidence each.
+- API sweep: 61 fail-closed denials + 2 honest public answers; the ONE
+  anomaly (remote claimant reaching code validation) triaged by hand into
+  the P1 above and fixed.
+- On-host: idempotency probe CLEAN 4/4.
+
 ## [0.43.34] - 2026-12-08
 
 ### Added

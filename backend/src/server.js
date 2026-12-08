@@ -16,6 +16,8 @@ import {
 	rateLimited,
 	tenantPinFor,
 	tenantRateLimited,
+	clientIpOf,
+	isLoopback,
 } from "./auth.js";
 import { MessagingService, generateIdentity } from "./messaging.js";
 import { bearerToken } from "./auth.js";
@@ -88,6 +90,15 @@ const SECURITY_HEADERS = {
 	"referrer-policy": "no-referrer",
 	"x-frame-options": "DENY",
 };
+// CSP for the SPA surface (P2, 2026-12-08 audit): one external script, no
+// inline blocks, one style attribute - so script-src 'self' is real
+// containment while style/img/font stay permissive enough for tenant
+// branding. Deliberately NOT in SECURITY_HEADERS: /spaces/:id serves user
+// HTML with its own `sandbox` CSP and the spread would silently override it.
+const SPA_CSP =
+	"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src * data:; font-src * data:; connect-src 'self' https: wss:; " +
+	"frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const json = (res, code, obj) => {
 	res.writeHead(code, {
 		"content-type": "application/json",
@@ -641,8 +652,15 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/connector/claim" && req.method === "POST") {
 			// Spec §4.2: no pairing over the network - loopback only.
-			const ip = String(req.socket?.remoteAddress || "");
-			if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip))
+			// P1 AUDIT FIX (2026-12-08): checking ONLY req.socket.remoteAddress
+			// was silently defeated in production - nginx on the host proxies to
+			// 127.0.0.1:4173, so every PROXIED request (including remote
+			// claimants) looked loopback and reached code validation. The true
+			// caller comes from the proxy-aware resolution in clientIpOf; BOTH
+			// the peer and the real client must be loopback, so direct remote
+			// connections cannot spoof their way past with forged headers.
+			const { peer, ip } = clientIpOf(req);
+			if (!isLoopback(peer) || !isLoopback(ip))
 				return json(res, 403, {
 					error: "deny-because-scoped: pairing is loopback-only",
 				});
@@ -2148,6 +2166,7 @@ const server = createServer(async (req, res) => {
 			// for a tiny SPA. The service worker is network-first as the second
 			// layer; nginx also sends no-cache as the third.
 			"cache-control": "no-cache",
+			"content-security-policy": SPA_CSP,
 			...SECURITY_HEADERS,
 		});
 		return res.end(await readFile(file));

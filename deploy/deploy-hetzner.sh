@@ -124,8 +124,12 @@ server {
         chunked_transfer_encoding on;
         client_max_body_size 25m;
     }
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
+    # Header dedup (2026-12-08 audit): X-Frame-Options/X-Content-Type-Options
+    # were sent TWICE with CONFLICTING values (app: DENY + nosniff, this
+    # vhost: SAMEORIGIN + nosniff). The app is the security floor (it also
+    # covers direct :4173), so the duplicates are gone; HSTS belongs at the
+    # TLS terminator.
+    add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Forwarded-Proto \$scheme always;
     # Stale-client fix (2026-12-06): the SPA was served without cache headers,
     # so external browsers/proxies kept old app.js builds after deploys.

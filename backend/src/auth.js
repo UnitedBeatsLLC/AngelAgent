@@ -166,13 +166,35 @@ export async function requireGatewayAuth(req) {
 // Optional per-IP rate limit (gateway companion control):
 // ANGELAGENT_RATE_LIMIT_RPM = requests per minute per IP on /api routes.
 const buckets = new Map();
+// Resolve the TRUE client address. Behind the local reverse proxy (nginx ->
+// 127.0.0.1:4173) the socket PEER is always loopback, so trusting it alone
+// made every proxied request look local - the 2026-12-08 audit finding that
+// silently defeated the claim route's loopback gate. Trust rules:
+//   - forwarded headers only count when the peer is loopback (a direct
+//     remote connection - Node binds *:4173 - is refused before any header
+//     can be trusted);
+//   - X-Forwarded-For's LAST entry is the proxy-APPENDED real client (append
+//     semantics: a client can only prepend spoofed prefixes);
+//   - X-Real-IP is the nginx-set fallback (proxy_set_header from $remote_addr
+//     overwrites any client-supplied value).
+export function clientIpOf(req) {
+	const peer = String(req.socket?.remoteAddress || "");
+	const xff = String(req.headers?.["x-forwarded-for"] || "")
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean);
+	const real = String(req.headers?.["x-real-ip"] || "").trim();
+	return { peer, ip: xff.at(-1) || real || peer };
+}
+export const isLoopback = (v) =>
+	/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(String(v || ""));
 export function rateLimited(
 	req,
 	rpm = Number(process.env.ANGELAGENT_RATE_LIMIT_RPM || 0),
 	nowMs = Date.now(),
 ) {
 	if (!rpm) return false;
-	const ip = req.socket?.remoteAddress || "unknown";
+	const ip = clientIpOf(req).ip;
 	const windowStart = Math.floor(nowMs / 60000);
 	const key = `${ip}:${windowStart}`;
 	const count = (buckets.get(key) || 0) + 1;

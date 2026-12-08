@@ -42,6 +42,10 @@ const AUTH = {
 const api = async (path, opts = {}) => {
 	const r = await fetch(ANGEL + path, {
 		...opts,
+		// Real-inference steps can be slow; undici's default headers timeout
+		// crashed the whole probe mid-run (2026-12-08). Bound the call
+		// explicitly and let callers report the failure instead of dying.
+		signal: AbortSignal.timeout(Number(process.env.TZ_HTTP_TIMEOUT_MS || 240000)),
 		headers: { ...AUTH, ...(opts.headers || {}) },
 	});
 	return { status: r.status, body: await r.json().catch(() => ({})) };
@@ -126,7 +130,7 @@ accept(
 	prov.status === 201 && provider.status < 400,
 	{
 		tenant: prov.body.tenant?.id,
-		agents: (prov.body.agents || []).map((a) => a.id),
+		agents: (prov.body.agents || []).map((a) => a?.id ?? a?.agentId ?? null),
 		provider: `HTTP ${provider.status}`,
 	},
 );
@@ -142,12 +146,19 @@ const sess = await api("/api/sessions", {
 	}),
 });
 const sid = sess.body.id;
-const turn = await api(`/api/sessions/${sid}/chat/tools`, {
-	method: "POST",
-	body: JSON.stringify({
-		text: 'Use the bash tool to run exactly: sh -c "echo TENANT-ZERO-WORK-ITEM >> /tmp/ub-worklog.txt && tail -1 /tmp/ub-worklog.txt". Then state the exact last line of the file.',
-	}),
-});
+// The tool loop is the one long call: a slow/stalled inference channel must
+// surface as a FAIL with the reason, never crash the acceptance run.
+let turn = { status: 0, body: {} };
+try {
+	turn = await api(`/api/sessions/${sid}/chat/tools`, {
+		method: "POST",
+		body: JSON.stringify({
+			text: 'Use the bash tool to run exactly: sh -c "echo TENANT-ZERO-WORK-ITEM >> /tmp/ub-worklog.txt && tail -1 /tmp/ub-worklog.txt". Then state the exact last line of the file.',
+		}),
+	});
+} catch (e) {
+	turn = { status: 0, body: { error: `tool loop: ${String(e).slice(0, 140)}` } };
+}
 accept(
 	`work item: session under ${T} + tool loop entered`,
 	sess.status === 201 &&
