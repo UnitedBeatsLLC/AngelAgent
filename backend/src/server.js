@@ -432,9 +432,22 @@ const server = createServer(async (req, res) => {
 		//     script cannot destroy a customer);
 		//   - the purge itself is one cascade in Store (both backends), and the
 		//     audit tombstone is written even though every content row goes.
+		// Two transports, ONE guarded handler (cross-lane merge 2026-12-07: this
+		// lane shipped DELETE /api/tenants/:id, the parallel lane's tests and
+		// clients use POST /api/tenants/teardown with a JSON body - keeping both
+		// as alternates costs nothing and every guard applies to each):
+		//   DELETE /api/tenants/:id?confirm=<id>
+		//   POST   /api/tenants/teardown { tenantId, confirm }
 		const tenantDelMatch = p.match(/^\/api\/tenants\/([a-z0-9-]+)$/);
-		if (tenantDelMatch && req.method === "DELETE") {
-			const tenantId = tenantDelMatch[1];
+		const tenantTeardownPost =
+			p === "/api/tenants/teardown" && req.method === "POST";
+		if ((tenantDelMatch && req.method === "DELETE") || tenantTeardownPost) {
+			const b = await body(req);
+			const tenantId = tenantTeardownPost
+				? String(b.tenantId || "")
+				: tenantDelMatch
+					? tenantDelMatch[1]
+					: ""; // unreachable: the gate above requires one of the two shapes
 			// A paired extension's connector token also pins to its tenant, but its
 			// capability is observation/prompt - never tenant admin. Teardown is a
 			// human/operator action; connector credentials are refused outright.
@@ -447,8 +460,9 @@ const server = createServer(async (req, res) => {
 				return json(res, 403, {
 					error: `deny-because-scoped: token is scoped to tenant "${req.tenantPin}"`,
 				});
-			const b = await body(req);
-			const confirm = url.searchParams.get("confirm") ?? b.confirm;
+			const confirm = tenantTeardownPost
+				? b.confirm
+				: (url.searchParams.get("confirm") ?? b.confirm);
 			if (confirm !== tenantId)
 				return json(res, 400, {
 					error:

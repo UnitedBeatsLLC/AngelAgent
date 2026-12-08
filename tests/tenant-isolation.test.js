@@ -126,7 +126,9 @@ test("teardown sweeps provisioned agents (R-3 clear is real)", async () => {
 		});
 		const torn = await app.request("/api/tenants/teardown", {
 			method: "POST",
-			body: JSON.stringify({ tenantId: "doomed-llc" }),
+			// confirm is the deliberate exact-match guard on the irreversible
+			// path (both transports enforce it) - a stray request cannot destroy
+			body: JSON.stringify({ tenantId: "doomed-llc", confirm: "doomed-llc" }),
 		});
 		assert.equal(torn.status, 200);
 		const db = dbOf(app);
