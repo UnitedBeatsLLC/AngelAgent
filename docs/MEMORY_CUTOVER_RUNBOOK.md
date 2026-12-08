@@ -95,7 +95,7 @@ The three probe classes are executable as CP-4/CP-5/CP-6 in
 down — same hygiene as `deploy/tenant-zero.mjs`):
 
 ```bash
-ssh hetzner 'cd /opt/angelagent && ANGELAGENT_URL=https://unitedbeats.net node deploy/cutover-probes.mjs'
+ssh hetzner 'cd /var/www/angelagent && ANGELAGENT_URL=https://unitedbeats.net node deploy/cutover-probes.mjs'
 ```
 
 ## 4. Model-tag backfill (eager vs lazy)

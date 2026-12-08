@@ -1,3 +1,14 @@
+## [0.43.37] - 2026-12-08
+
+### Fixed
+
+- **The cutover gate passed 7/7 with the model DARK — now it is adversarial.** First on-host shakedown of `deploy/cutover-probes.mjs` exposed two self-deception classes: CP-1 compared the write against whatever tag the FLAG pointed at (flag off => the hash tag => could never fail; a tautology, not a liveness proof) and the ranking probes ran against a near-empty corpus where "top-3" meant "beat one candidate", with the fact text leaking the query's `the` through the keyword leg's substring match (`the` inside `weather`). CP-1 now asserts `minilm-onnx-v1` SPECIFICALLY with zero hash-tagged writes in the window and distinguishes "flag off" from "flag on but degraded to hash"; CP-4/5/6 run against 20 seeded `[QA-AUDIT-TEST]` decoy facts with zero keyword overlap by construction. The flag-off matrix now FAILS CP-1 + CP-4 by design (honest NO-GO, exit 2) — the gate is proven to fail closed before the ~Dec 13 window.
+
+### Changed
+
+- `docs/MEMORY_CUTOVER_RUNBOOK.md` probe command points at `/var/www/angelagent` (the `/opt/angelagent` layout is gone); `deploy/deploy-hetzner.sh` header now describes the real sync (whole-repo tar minus heavy runner artifacts — `deploy/` tools and docs DO land on the host).
+- TODO: recorded the search keyword-leg quirk (`includes()` substring matching, no stopwords) as a post-cutover scoring-review item — deliberately NOT retuned under the freeze.
+
 ## [0.43.36] - 2026-12-08
 
 ### Added

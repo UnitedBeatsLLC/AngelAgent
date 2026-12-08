@@ -6,7 +6,10 @@ set -euo pipefail
 #   HOST=hetzner PORT=4173 DEST=/var/www/angelagent ./deploy/deploy-hetzner.sh
 #
 # What it does:
-#   1. rsync backend/ + frontend/ + VERSION.md (the boot version source) to DEST
+#   1. tar-over-ssh the whole repo (minus .git/node_modules/heavy runner
+#      artifacts - see the excludes) to DEST, so deploy/ tools and docs land
+#      on the host alongside backend/ + frontend/ + VERSION.md (the boot
+#      version source)
 #   2. pm2 process 'angelagent' on 127.0.0.1:PORT with prod env
 #      (secrets are read ON the host - never from this repo)
 #   3. Nginx vhost for $DOMAIN -> the backend, SSE/stream-friendly

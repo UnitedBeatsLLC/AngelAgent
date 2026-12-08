@@ -109,6 +109,14 @@
   `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
   the last manual pre-flight step. (Where does the "expected reject-notice"
   dispatch live mechanically? The publish heartbeat in the messaging bridge.)
+- [ ] **Search keyword-leg quirk found by the cutover-gate shakedown
+  (2026-12-08)**: `store.js searchFacts()` keyword overlap uses
+  `text.includes(term)` with no stopword/length filter, so short terms match
+  INSIDE words ("the" matches "wea**the**r") and inflate keyword scores — it
+  briefly let a paraphrase probe pass against the hash embedder. Do not
+  retune during the freeze; fold into the post-cutover blend recalibration
+  (§3 of docs/MEMORY_CUTOVER_RUNBOOK.md) as a scoring-review item: either
+  word-boundary matching or a stopword list.
 - [ ] **Embed-model cutover (Dec 13, when the 7-day soak closes — Robert's
   ruling: the model stays dark until then).** Readiness COMPLETE (2026-12-07):
   runner installed + pre-warmed LOCALLY and STAGED + WARM ON THE SERVER
