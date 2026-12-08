@@ -10,6 +10,7 @@
 
 - **`docs/MEMORY_CUTOVER_RUNBOOK.md` accuracy** — §2/§3 now name the REAL embedder tags (`minilm-onnx-v1`/`fnv-hash-v1`, not the prose shorthand `model:all-MiniLM-L6-v2`/`hash-v1`), the REAL log source (pm2 `angelagent`, not `hypernexus-kernel`), and the REAL blend location (`store.js` `searchFacts()`, not the stale `memory.js` reference).
 
+## [0.43.35] - 2026-12-08
 
 ### Security
 
