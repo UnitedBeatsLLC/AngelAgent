@@ -166,3 +166,18 @@
   protocol markers (`__AGENT_DONE__`) and placeholder tokens (`<ver>`,
   `<hash>`) that lint as strong-style/inline-HTML. "Fixing" them corrupts
   technical docs - leave the content, strip only real trailing whitespace.
+
+## 2026-12-08 — tenant-scope doctrine + probe automation traps
+
+- **Tenant resolution doctrine:** every tenant-scoped write resolves through
+  `tenantFromBody(req, b)` (body > ?tenant= > pin; 403 on pin mismatch; 404 on
+  unknown). NEVER trust `b.tenantId` directly and never default to "demo" -
+  that was a P0 cross-tenant write hole in 8 routes. The helper exists at
+  backend/src/server.js near tenantOf().
+- **Test DB isolation:** any test file that boots src/server.js MUST set
+  ANGELAGENT_DB to a temp file BEFORE the import. The default store path
+  (backend/data/angelagent.json) is shared across npm test's parallel file
+  processes and interleaved saves evict each other's state (~1-in-3 flake).
+- **Probe automation:** see HANDOFF 2026-12-08 for the full trap list (innerText
+  vs display:none, view-router lazy loads, button scope matching, banner-text
+  regex false positives, global-vs-non-global replace in patch scripts).

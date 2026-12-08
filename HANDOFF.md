@@ -757,3 +757,41 @@ first revenue (dispatched to thread a4ee4138 + pending in the side chat).
   with cause:** it changes the signed-envelope canon the conformance
   suite pins (27/27) — it belongs to the extension lane + the council
   DECIDE items (spec section 7), not a unilateral platform change.
+---
+
+## 2026-12-08 cycle — silent-failure campaign CLOSED (v0.43.27 + v0.43.28)
+
+**What happened (read this if you are resuming the audit/probe work):**
+the six-behavior CDP probe campaign found a P0 under the UI defects: 8 write
+routes resolved the tenant from the request BODY (default "demo") instead of
+the authenticated scope, so every probe add landed in the wrong tenant while
+the UI cleared the form as success. Fixed fail-closed (tenantFromBody, v0.43.27,
+live-verified). Then closed the UI half: all 13 alert() calls converted to
+inline/banner feedback + explicit success banners on the add-forms (v0.43.28).
+The verify gate now also runs the repo-root tests/ suite (87 tests, was
+ungated) - VERIFY = 186.
+
+**Probe methodology lessons (hard-won, save the next agent the re-derivation):**
+- alert() is invisible feedback to ANY automation (dialogs auto-accepted). The
+  v4 probe proved 0 dialogs after the conversion.
+- innerText EXCLUDES display:none sections: opening <details> is not enough.
+  Read element .textContent to see hidden-panel content. The view ROUTER loads
+  lists lazily on nav switch (app.js view-nav handler): #facts/#tasks are empty
+  until their view opens - by design, not a bug.
+- Match buttons by SCOPE not DOM order: the composer's send is
+  #composer button[type="submit"] (text "↑"); a naive /send/i matcher hits
+  "Attempt external send" (a tool demo button) first.
+- Failure-detection regexes must not match the informational banner text
+  ("Gateway token set - calls are authenticated" contains "gateway token").
+- One-shot patch scripts: assert with a GLOBAL regex and replace globally too
+  (a non-global replace touches only match #1 - caught live, 4 of 5 sites
+  silently skipped).
+
+**Residue (by design of the no-delete API):** [QA-AUDIT-TEST] v4 fact +
+[QA-AUDIT-TEST] v4 task + [QA-VERIFY-27] on unitedbeats; earlier probe facts on
+demo. Clearly labeled; cleanup needs the missing DELETE surface.
+
+**Open at handoff:** council "1 models, 0 tokens" WARN (provider config +
+usage accounting); Muse cross-check leg not dispatched (thread identification
+pending); ROBERT-DECISION items unchanged (signup gate arming, Kennedy send,
+Mercury $1 test).
