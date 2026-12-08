@@ -1,3 +1,60 @@
+## [0.43.34] - 2026-12-08
+
+### Added
+
+- **tools/qa-rig/run-rig.mjs — the A2A connector's end-to-end DOM proof, both
+  directions:** boots a local backend (fresh store), a fake muse surface
+  (contenteditable composer + label-scan Send — the exact hardened shapes
+  that broke live), and an Edge instance on a DEDICATED CDP port (9333) with
+  a rig build of the extension; then drives the whole chain: pairing (§7.3
+  claim with fingerprints + scope), coordinator-signed `surface.prompt`
+  (§12.2 role gate), worker tick → envelope verification → adapter
+  session/account gates (§12.3 #1/#5) → trusted-input → Send click → the
+  message must APPEAR in the thread. Final state: **PASS (leg-1 PASS, leg-2
+  PASS)** — the hop that failed in the live demo (`injected:false`) is now
+  reproducible on demand, and leg-1's signed `surface.observation` is
+  asserted landing in the coordinator inbox in the same run. Every failure
+  prints the server/adapter reason (never swallowed); the extension popup
+  doubles as a diagnostics channel that survives MV3 worker suspension.
+- **tools/qa-rig/diag-ext.mjs** — one-shot extension-load diagnostic
+  (isolated the stale-worker failure below).
+- **backend/test/pgvector-composition.test.js (C-PV1..C-PV4)** — the
+  composition contract that pgvector-failsoft.test.js's scope note promised
+  "the day it is wired": a write during vector-store outage persists locally
+  (no data loss), healthy writes provably reach the vector index (stub-psql
+  SQL receipt log — composition is not decorative), search fails soft to the
+  local index (never 500), embeddings never leave the API (v0.27.1 leak
+  contract). pgvector-failsoft.test.js itself was discovered MISSING from the
+  test script and is now included; the scope note is updated.
+
+### Fixed
+
+- **connectors/extension/worker.js — surface discovery was hardcoded to
+  `https://muse.ai/*`** while the manifest is the surface list, so every
+  other matched surface (the QA rig, future adapters) was permanently
+  invisible to injection. `collectSurfaceTabs()` now derives the tab set
+  from the content-script match patterns (single source of truth; shipped
+  behavior identical since the shipped manifest matches muse.ai only).
+- **QA-rig stability fixes, each diagnosed live:** a stable unpacked path
+  kept the same extension ID so Edge reused its CACHED service-worker
+  script (run 9 executed the pre-edit worker — the stale notice text was
+  the tell; the rig now builds into a unique dir per run with a drift
+  assert); the shared :9222 port lost a race with the user's own browser
+  (the rig now owns :9333 and never touches other sessions); MV3 worker
+  targets only exist while running (the wake is an extension message from
+  the popup, then the content script).
+
+### Testing
+
+- VERIFY green: backend **108/108** (99 → 108: +4 composition, +5 failsoft
+  newly wired into the script).
+- QA-RIG: **PASS (leg-1 PASS, leg-2 PASS)** — both directions observed.
+- Known limitation (justified per the cc gate): run-rig.mjs `main()` is one
+  linear fail-closed orchestrator; the cyclomatic count is its stage count,
+  not nested logic. Split it only if the rig ever grows a second mode.
+- Deploy: not required — no backend runtime surface changed (the extension
+  ships to browsers locally; the rest is test/tooling).
+
 ## [0.43.33] - 2026-12-08
 
 ### Fixed

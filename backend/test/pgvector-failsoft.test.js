@@ -10,12 +10,13 @@
 // (b) keep health() fail-soft, (c) bound a hanging child (kill path),
 // (d) leave no poisoned state: recovery needs no restart.
 //
-// SCOPE NOTE: PgVectorStore is not yet composed into memory.js (it is the
-// env-gated, unused production target). The composition-level contract — a
-// write during vector-store outage still persists to the local store, no
-// data loss — becomes a test the day it is wired; that test belongs NEXT TO
-// THIS FILE. What is pinned here is the component contract that composition
-// will rely on.
+// SCOPE NOTE (updated 2026-12-08): PgVectorStore IS composed now - server.js
+// writes store.putFact first (authoritative) and pg.indexFact best-effort.
+// The composition-level contract promised below lives in
+// pgvector-composition.test.js right beside this file (C-PV1..C-PV4: no data
+// loss on outage, the index really receives writes, search fail-soft, no
+// embedding leak). What is pinned here is the component contract that
+// composition relies on.
 //
 // The stub psql is the module's own test seam (a `.mjs` psql path runs through
 // process.execPath — see PgVectorStore.run). Mode control file beside the stub

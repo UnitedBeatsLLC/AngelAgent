@@ -344,10 +344,27 @@ async function resolveSenderKey(sender, token) {
 // ---- adapter bridge (spec §1.2: adapters are dumb) ----------------------
 // The active muse adapter (content script) posts harvested turns up here and
 // receives inject requests down there. The worker never sees the DOM.
+// Surface discovery is MANIFEST-DRIVEN (single source of truth): the
+// content-script match patterns are exactly the origins we may inject into.
+// A hardcoded "https://muse.ai/*" here drifted from the manifest and made
+// every other matched surface (QA rig, future adapters) permanently
+// invisible. Shipped manifest = muse.ai only, so production is unchanged.
+async function collectSurfaceTabs() {
+	const patterns =
+		chrome.runtime.getManifest().content_scripts?.flatMap((cs) => cs.matches || []) || [];
+	const seen = new Map();
+	for (const pattern of patterns) {
+		for (const tab of (await chrome.tabs.query({ url: pattern }).catch(() => [])) || []) {
+			seen.set(tab.id, tab);
+		}
+	}
+	return [...seen.values()];
+}
+
 async function injectIntoSurface(parsed) {
-	const tabs = await chrome.tabs.query({ url: "https://muse.ai/*" });
+	const tabs = await collectSurfaceTabs();
 	if (!tabs.length) {
-		await notify("Reply arrived but no muse.ai tab is open - kept in the thread.");
+		await notify("Reply arrived but no surface tab is open - kept in the thread.");
 		return false;
 	}
 	// Pick the FIRST tab with a LIVE content script (tabs opened before an
