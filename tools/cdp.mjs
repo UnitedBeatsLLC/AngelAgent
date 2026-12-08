@@ -15,7 +15,17 @@
 // (trusted IME-level input — survives frameworks that filter JS key events),
 // (3) click the Send button the same way. That chain works on muse.ai,
 // ChatGPT, and Gemini (verified pattern across lanes).
+// Main-module guard (2026-12-08): importing this file used to RUN the CLI
+// dispatch and process.exit() — any script importing it died silently with
+// "usage:" on stdout. Importing is now side-effect free; the CLI still works.
+import { pathToFileURL } from "node:url";
+
 const CDP = "http://127.0.0.1:9222";
+
+// Library exports (2026-12-08): the CLI IIFE below still works unchanged, but
+// scripts like tools/muse-peek.mjs need the functions as a module. Function
+// declarations hoist, so this is valid regardless of placement.
+export { targets, ws, withPage, clickEl, post };
 
 const cmd = process.argv[2];
 const arg1 = process.argv[3];
@@ -171,9 +181,12 @@ async function post(urlSubstr, message) {
 	});
 }
 
-(async () => {
-	try {
-		if (cmd === "targets") {
+const isMain =
+	process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain)
+	(async () => {
+		try {
+			if (cmd === "targets") {
 			for (const t of await targets()) console.log(`${t.title} | ${t.url}`);
 		} else if (cmd === "open") {
 			const list = await targets();
