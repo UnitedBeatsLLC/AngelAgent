@@ -401,8 +401,15 @@ $("#subListBtn").onclick = async () => {
 // ---- Console: chat actions -------------------------------------------------
 $("#councilBtn").onclick = async () => {
 	const prompt = $("#input").value.trim();
-	if (!prompt)
-		return alert("Type the council question in the message box first.");
+	if (!prompt) {
+		// Alert-to-inline doctrine (probe fix 2026-12-08): alert() is
+		// auto-accepted by CDP automation and blocks the UI thread - it IS the
+		// silent-failure class this campaign exists to kill. The panel's status
+		// node is its voice; automation reads the same text we do.
+		$("#councilOut").textContent =
+			"Type the council question in the message box first.";
+	return;
+	}
 	$("#councilOut").textContent = "council deliberating...";
 	// Stuck-state fix (dual-agent audit 2026-12-06): on any failure this label
 	// used to stay at "council deliberating..." forever with no error.
@@ -442,7 +449,12 @@ $("#councilBtn").onclick = async () => {
 };
 $("#subagentBtn").onclick = async () => {
 	const task = $("#input").value.trim();
-	if (!task) return alert("Type the subagent task in the message box first.");
+	if (!task) {
+		// Same alert-to-inline conversion as the council button (2026-12-08).
+		$("#subagentOut").textContent =
+			"Type the subagent task in the message box first.";
+	return;
+	}
 	// The running label goes up BEFORE any await, and every failure lands
 	// inline (Bobbi CDP probe 2026-12-06: a gated click used to die as an
 	// unhandled rejection inside newChat, before the label was ever set).
@@ -601,8 +613,9 @@ $("#composer").onsubmit = async (e) => {
 					if (evt.type === "tool")
 						live.textContent += `\n[tool ${evt.name}: ${evt.status}]`;
 					if (evt.type === "approval_required")
-						alert(
+						showBanner(
 							`Approval requested for ${evt.approval.payload.toolName} - see the Approvals panel in the Console. The turn resumes when decided.`,
+							"warn",
 						);
 					if (evt.type === "error") throw new Error(evt.error);
 				}
@@ -620,8 +633,9 @@ $("#composer").onsubmit = async (e) => {
 					body: JSON.stringify({ text }),
 				});
 				if (out.status === "approval_required")
-					alert(
+					showBanner(
 						`Approval requested for ${out.approval.payload.toolName} - see the Approvals panel in the Console.`,
+						"warn",
 					);
 			} catch (err2) {
 				// The fallback failed too - report inline in the thread, not just a
@@ -669,10 +683,11 @@ document.querySelectorAll("#demoTools [data-tool]").forEach(
 						summary: "Demo attempt from web UI",
 					}),
 				});
-				alert(
+				showBanner(
 					r.status === "approval_required"
 						? "Approval requested - see the Approvals panel in the Console."
 						: `Tool result: ${r.status}${r.reason ? " (" + r.reason + ")" : ""}`,
+					r.status === "approval_required" ? "warn" : "info",
 				);
 			} catch (err) {
 				showBanner(
@@ -812,8 +827,9 @@ async function loadSandbox() {
 										onclick: () =>
 											sel.value
 												? run("rollback", { snapshot: sel.value })
-												: alert(
+												: showBanner(
 														"No snapshot selected - take a snapshot first.",
+														"warn",
 													),
 										title:
 											"Roll back to the selected snapshot (VM: shutdown -> restore -> resume)",
@@ -952,6 +968,9 @@ $("#taskForm").onsubmit = async (e) => {
 	}
 	$("#taskTitle").value = "";
 	$("#taskEvery").value = "";
+	// Positive feedback (probe fix 2026-12-08): the reloaded list was the only
+	// success signal - invisible until you notice a new row. Say it out loud.
+	showBanner("Task added.", "info");
 	loadTasks();
 };
 // Shared by the Automate button AND the bureau-notice restore button (R-2):
@@ -1003,7 +1022,9 @@ $("#objRunBtn").onclick = async () => {
 		inlineFail("#objectives", "Run objectives", err);
 		return;
 	}
-	alert(`Objectives ran: ${out.ran.length}`);
+// Success feedback, alert-free (probe fix 2026-12-08): banners are
+	// non-blocking and automation-visible where alert() was neither.
+	showBanner(`Objectives ran: ${out.ran.length}`, "info");
 	loadObjectives();
 };
 async function loadSpaces() {
@@ -1114,6 +1135,8 @@ $("#factForm").onsubmit = async (e) => {
 	}
 	$("#factKey").value = "";
 	$("#factValue").value = "";
+	// Positive feedback, same doctrine as Add task (2026-12-08).
+	showBanner("Fact added.", "info");
 	loadMemory();
 };
 $("#memSearchForm").onsubmit = async (e) => {
@@ -1265,7 +1288,7 @@ async function loadMessages() {
 										});
 										loadMessages();
 									} catch (err) {
-										alert(err.message);
+										showBanner(err.message);
 									}
 								},
 								title: "Refresh this agent's heartbeat so it does not go stale",
@@ -1312,7 +1335,12 @@ async function loadMessages() {
 							{
 								onclick: async () => {
 									const me2 = loadMe();
-									if (!me2) return alert("Register this device first.");
+									if (!me2) {
+										// Alert-to-inline conversion (2026-12-08): a gate that only speaks
+										// through a modal is invisible to automation and blocks the thread.
+										showBanner("Register this device first.", "warn");
+										return;
+									}
 									try {
 										await api(`/api/channels/${c.id}/join`, {
 											method: "POST",
@@ -1320,7 +1348,7 @@ async function loadMessages() {
 										});
 										loadMessages();
 									} catch (err) {
-										alert(err.message);
+										showBanner(err.message);
 									}
 								},
 								title: "Add this device's agent to this channel",
@@ -1446,7 +1474,7 @@ $("#msgForm").onsubmit = async (e) => {
 		$("#msgBody").value = "";
 		loadMessages();
 	} catch (err) {
-		alert(err.message + " (Ed25519 signing needs a current Edge/Chrome)");
+		showBanner(err.message + " (Ed25519 signing needs a current Edge/Chrome)");
 	}
 };
 
@@ -1813,7 +1841,7 @@ async function loadWorkAccounts() {
                 const r = await api("/api/session", { method: "POST", body: JSON.stringify({ address: a.address }) });
                 e.target.textContent = `session ${r.session.id.slice(0, 8)}…`;
                 loadWorkAccounts();
-              } catch (err) { alert(err.message); }
+              } catch (err) { showBanner(err.message); }
             },
           }, "Mint session"),
           h("button", {
@@ -1822,7 +1850,7 @@ async function loadWorkAccounts() {
               try {
                 await api(`/api/work-accounts?address=${encodeURIComponent(a.address)}`, { method: "DELETE" });
                 loadWorkAccounts();
-              } catch (err) { alert(err.message); }
+              } catch (err) { showBanner(err.message); }
             },
           }, "Remove"),
         ),
@@ -1892,7 +1920,7 @@ async function loadStakeholders() {
                 try {
                   await api(`/api/stakeholders?id=${encodeURIComponent(s.id)}`, { method: "DELETE" });
                   loadStakeholders();
-                } catch (err) { alert(err.message); }
+                } catch (err) { showBanner(err.message); }
               },
             }, "Remove"),
           ),
@@ -2416,7 +2444,7 @@ $("#tenantSave").onclick = () => {
 	// "demo" is how you ask for demo; absence of input is not consent.
 	const raw = $("#cfgTenant").value.trim();
 	if (!raw) {
-		alert("Enter a tenant id to switch to (e.g. unitedbeats).");
+		showBanner("Enter a tenant id to switch to (e.g. unitedbeats).", "warn");
 		return;
 	}
 	// Unsent-draft guard (audit P2): the switch reloads, which silently ate a

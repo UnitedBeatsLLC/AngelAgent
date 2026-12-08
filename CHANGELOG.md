@@ -1,3 +1,30 @@
+## [0.43.28] - 2026-12-08
+
+### Fixed
+
+- **Alert-to-inline conversion (13 sites, frontend/app.js):** every `alert()`
+  on core actions is now `inlineFail`/panel-status or `showBanner` (non-blocking,
+  automation-visible). The six-behavior CDP probe suite proved alert() is a
+  silent failure in this SPA: probes auto-accept dialogs, so a click that
+  "responded" only with an alert() looked like a dead no-op. Converted: council
+  + subagent empty-input validation (now the panels' own status text), both
+  approval_required notices, the manual tool-run result, sandbox
+  rollback-without-snapshot, objectives-run success, five per-action catch
+  failures (`alert(err.message)`), the device-register gate, Ed25519 signing
+  failures, and the tenant-switch prompt.
+- **Positive feedback on the add forms:** Add fact / Add task now announce
+  "Fact added." / "Task added." via banner - the list reload alone was the only
+  success signal. (This was the UI half of the silent probe finding; the backend
+  half was the v0.43.27 tenant-scope P0.)
+
+### Changed
+
+- **Verify gate extended to the repo-root `tests/` suite** (15 files, 87 tests,
+  previously run ad hoc and ungated): `tools/verify.mjs` now runs both suites
+  sequentially and asserts both. VERIFY = 99 + 87 = 186 tests.
+- Tracked `tests/tenant-write-scope.test.js` (P0 regression pin for the
+  v0.43.27 tenant-scope fix; was sitting untracked).
+
 ## [0.43.27] - 2026-12-08
 
 ### Fixed

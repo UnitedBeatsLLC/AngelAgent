@@ -1,38 +1,70 @@
 #!/usr/bin/env node
-// Repo verify gate: runs the full suite and prints the COMPLETE test counts.
-// Exits nonzero unless tests>0 and fail==0. The point of this script is that
-// nobody (human or agent) can claim green from a truncated tail ever again:
-// the counts are parsed, printed, and asserted here.
+// Repo verify gate: runs the full suites and prints the COMPLETE test counts.
+// Exits nonzero unless tests>0 and fail==0 per suite. The point of this script
+// is that nobody (human or agent) can claim green from a truncated tail ever
+// again: the counts are parsed, printed, and asserted here.
+//
+// 2026-12-08: extended to the repo-root tests/ suite (15 files, 87 tests) which
+// had been running ad hoc and was NOT gated - a green there could rot without
+// blocking any deploy. Two suites run SEQUENTIALLY (their files each boot real
+// servers on ephemeral ports; sequential keeps the two suites off each other's
+// CPU while files within a suite stay node-test-runner parallel).
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
-const testDir = process.argv[2] || 'game';
-const r = spawnSync('npm', ['test'], { cwd: testDir, encoding: 'utf8', shell: true });
-const outRaw = (r.stdout || '') + (r.stderr || '');
 // Strip ANSI SGR codes FIRST: the reporter decorates `tests 32` with color/dim
 // escapes when it thinks it has a TTY, and decoration between the key and the
 // number silently defeats the match (caught 2026-12-06 as a flaky VERIFY FAILED
 // on a green suite). Parsing must see bare text.
-const out = outRaw.replace(/\u001b\[[0-9;]*m/g, '');
 // Accept both classic TAP comments (`# tests 70`) and Node 24+ default spec
-// reporter (`ℹ tests 70`) — Node 22 -> 24 changed the non-TTY default format and
+// reporter (`ℹ tests 70`) - Node 22 -> 24 changed the non-TTY default format and
 // broke this gate on 70/70-passing suites. Parse must never depend on one
 // reporter's decoration again.
-const grab = (key) => {
-  const m = out.match(new RegExp(`^[^a-zA-Z0-9]*${key}\\s+(\\d+)`, 'm'));
-  return m ? Number(m[1]) : null;
+const parseCounts = (outRaw) => {
+  const out = outRaw.replace(/\u001b\[[0-9;]*m/g, '');
+  const grab = (key) => {
+    const m = out.match(new RegExp(`^[^a-zA-Z0-9]*${key}\\s+(\\d+)`, 'm'));
+    return m ? Number(m[1]) : null;
+  };
+  return { out, tests: grab('tests'), pass: grab('pass'), fail: grab('fail') };
 };
-const tests = grab('tests');
-const pass = grab('pass');
-const fail = grab('fail');
-if (tests === null || pass === null || fail === null) {
-  console.error(out.slice(-2000));
-  console.error('VERIFY: could not parse test summary - treating as failure');
-  process.exit(2);
+
+const runSuite = (label, cmd, args, cwd) => {
+  // maxBuffer: the tests/ suite prints ~50KB of boot noise; the old 1MB default
+  // silently truncates (and spawnSync then throws) on a verbose reporter run.
+  const r = spawnSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    shell: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const outRaw = (r.stdout || '') + (r.stderr || '');
+  const { out, tests, pass, fail } = parseCounts(outRaw);
+  if (tests === null || pass === null || fail === null) {
+    console.error(out.slice(-2000));
+    console.error(`VERIFY ${label}: could not parse test summary - treating as failure`);
+    process.exit(2);
+  }
+  console.log(`VERIFY ${label}: tests=${tests} pass=${pass} fail=${fail}`);
+  if (tests === 0 || fail !== 0 || pass !== tests) {
+    console.error(out.slice(-3000));
+    console.error(`VERIFY FAILED (${label})`);
+    process.exit(1);
+  }
+};
+
+// Suite 1: backend (npm test in testDir) - the original gate surface.
+const testDir = process.argv[2] || 'game';
+runSuite(testDir, 'npm', ['test'], testDir);
+
+// Suite 2: repo-root tests/ - enumerated explicitly (shell-independent: cmd
+// does not glob, and `node --test tests/` mis-parses the bare directory).
+const rootTests = readdirSync('tests')
+  .filter((f) => f.endsWith('.test.js'))
+  .map((f) => join('tests', f));
+if (rootTests.length > 0) {
+  runSuite('tests/', 'node', ['--test', ...rootTests], '.');
 }
-console.log(`VERIFY ${testDir}: tests=${tests} pass=${pass} fail=${fail}`);
-if (tests === 0 || fail !== 0 || pass !== tests) {
-  console.error(out.slice(-3000));
-  console.error('VERIFY FAILED');
-  process.exit(1);
-}
+
 console.log('VERIFY OK');
