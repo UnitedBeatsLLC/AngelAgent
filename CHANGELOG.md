@@ -1,3 +1,24 @@
+## [0.43.30] - 2026-12-08
+
+### Fixed
+
+- **Verify gate's stale default suite name (tools/verify.mjs):** a bare
+  `node tools/verify.mjs` defaulted to a nonexistent `'game'` suite (template
+  leftover) and reported a parse failure that looked like a test regression -
+  it even misled an agent triage run this session. Default is now `'backend'`
+  (the real suite); explicit dir args still work. Bare invocation verified
+  green: backend 99/99 + tests/ 87/87.
+
+### Notes
+
+- One transient backend suite failure observed at session start (1/99, R-3
+  region, not recurring in three subsequent full runs). Same class as the
+  v0.43.27 verify-gate flake (parallel-file DB contention); watching rather
+  than guessing a fix without a repro.
+- Connector envelope idempotent re-delivery confirmed landed (minimal
+  duplicate-ack for identical retries, mismatched replays still 409) - a
+  suspected leg-2 injection blocker now closed at the messaging layer.
+
 ## [0.43.29] - 2026-12-08
 
 ### Fixed

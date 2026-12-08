@@ -55,7 +55,12 @@ const runSuite = (label, cmd, args, cwd) => {
 };
 
 // Suite 1: backend (npm test in testDir) - the original gate surface.
-const testDir = process.argv[2] || 'game';
+// Default 'backend' (2026-12-08): the old 'game' default was a stale
+// template leftover - a bare `node tools/verify.mjs` searched for a
+// nonexistent game suite and reported a parse failure that looked like a
+// test regression. The real suite name is the honest default; passing an
+// explicit dir still works for other checkouts.
+const testDir = process.argv[2] || 'backend';
 runSuite(testDir, 'npm', ['test'], testDir);
 
 // Suite 2: repo-root tests/ - enumerated explicitly (shell-independent: cmd
