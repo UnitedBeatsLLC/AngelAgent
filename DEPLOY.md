@@ -80,6 +80,22 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   Manual runs double-log — prefer waiting for the 09:00 firing.
 - **Host layout**: app /var/www/angelagent, data backend/data (SQLite),
   env /etc/angelagent.env (600), FreeLLM unit /etc/systemd/system/aimm-freellm.service.
+  NOTE the deploy tar EXCLUDES `deploy/embed-model-runner/{node_modules,models}`
+  (they are heavy and host-staged) - after a host rebuild, re-stage the runner
+  manually or the cutover will find no model (v0.43.24 lesson).
+- **Env inventory** (`/etc/angelagent.env` + process env; keep this list honest
+  when adding keys):
+
+  | Key | Purpose | Set where |
+  |---|---|---|
+  | `ANGELAGENT_AUTH_TOKEN` | gateway bearer for every `/api` call | host env file |
+  | `ANGELAGENT_SANDBOX_DRIVER` | `workspace` on this KVM-less host | host env file |
+  | `ANGELAGENT_PG*` | Postgres placement/fail-soft config | host env file |
+  | `ANGELAGENT_EMBEDDER` | `model` flips the MiniLM path ON (default off) | host env file (cutover) |
+  | `ANGELAGENT_EMBEDDER_BIN/_ARGS/_TIMEOUT_MS` | runner spawn contract (`node …/runner.mjs`, 8000ms) | host env file (cutover) |
+  | `ANGELAGENT_MEMORY_BLEND` | search weights `"vector/keyword"` (e.g. `"0.7/0.3"`; default `0.5/0.5`) | host env file (cutover) |
+  | `FREELLM`/LiteLLM keys | inference channels | systemd unit `aimm-freellm.service` (never in the repo) |
+  | gateway token | deployment auth | `/root/.angelagent-gateway-token` (600, minted on first deploy) |
 - **Post-deploy verification**: on the host, `node deploy/idempotency-probe.mjs`
   proves the v0.43.18 envelope-retry contract live (expect `CLEAN (4/4)`:
   first delivery 201, identical resubmit 200 + `duplicate:true` same-id,
@@ -89,8 +105,15 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
 - **Memory model cutover (post-soak, ~2026-12-13)**: the MiniLM embedder runner
   is installed + pre-warmed at `deploy/embed-model-runner/` on the host but
   DARK (flag off). The switch-over is mechanical per
-  `docs/MEMORY_CUTOVER_RUNBOOK.md` (flag flip + 3-probe blend acceptance +
-  24h soak + one-command rollback).
+  `docs/MEMORY_CUTOVER_RUNBOOK.md` (flag flip + blend recalibration + 24h
+  soak + one-command rollback). The acceptance is EXECUTABLE: on the host,
+  `node deploy/cutover-probes.mjs` is the GO/NO-GO (CP-1 model-path liveness
+  via `/api/memory/backend`'s `embedder` block - `flagModel` intent vs
+  `factsByModel` runtime truth - CP-2 latency, CP-3 fallback-log absence,
+  CP-4/5/6 the runbook's three ranking classes against a seeded 20-decoy
+  corpus, CP-7 no-leak). It is adversarial by design (v0.43.37): flag-off
+  fails CP-1 + CP-4 with a deliberate NO-GO, so a green verdict cannot be
+  obtained with the model dark.
 
 ## Migration note: IronBeat -> AngelAgent rename (2026-11-30)
 
