@@ -5,11 +5,16 @@
 # warning in soak-daily.sh is exactly why the fixture gets its own task and
 # its own ledger rather than a hook bolted onto the soak).
 #
-# Runs tools/qa-fixture.mjs on the host (api-sweep + prod-audit, the fixture
-# entry point landed 2026-12-08), appends the fixture's JSON summary line to
-# the off-host mirror so the laptop holds a record of every nightly verdict,
-# and tees everything to logs/fixture-daily.log (the 12-04/12-05 silent-ssh
-# lesson applies here too: "it ran" and "it worked" must both be checkable).
+# Runs tools/qa-fixture.mjs LOCALLY against the live URL (api-sweep +
+# prod-audit, the fixture entry point landed 2026-12-08). Deliberately NOT
+# ssh'd to the host: the fixture is a CLIENT-side probe suite - prod-audit
+# needs a browser/CDP and the server has none (proven 2026-12-08: the host
+# run recorded FAIL 1/2, api-sweep PASS + prod-audit FAIL "no CDP endpoint" -
+# honest, but the workstation with Edge is the fixture's natural home).
+# Appends the fixture's JSON summary line to the off-host mirror so the
+# laptop holds a record of every nightly verdict, and tees everything to
+# logs/fixture-daily.log (the 12-04/12-05 silent-ssh lesson applies here
+# too: "it ran" and "it worked" must both be checkable).
 #
 # Retries: 3 attempts with backoff - the wake-time network race that once
 # cost a whole soak day would otherwise cost a whole fixture night.
@@ -22,8 +27,8 @@ mkdir -p "$ROOT/logs"
 	echo "==== fixture-daily run $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	OUT=""
 	for i in 1 2 3; do
-		OUT=$(ssh -n -o BatchMode=yes -o ConnectTimeout=20 hetzner 'cd /var/www/angelagent && node tools/qa-fixture.mjs https://unitedbeats.net --label nightly 2>&1') && [ -n "$OUT" ] && break
-		echo "ssh attempt $i failed; backing off $((i * 20))s (wake-time network race is the known cause)"
+		OUT=$(cd "$ROOT" && node tools/qa-fixture.mjs https://unitedbeats.net --label nightly 2>&1) && [ -n "$OUT" ] && break
+		echo "fixture attempt $i failed; backing off $((i * 20))s"
 		sleep $((i * 20))
 	done
 	echo "$OUT" | grep -E "^\[fixture\]" | tail -6
