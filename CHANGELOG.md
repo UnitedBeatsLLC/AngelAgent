@@ -12,11 +12,18 @@
   contract (5/5 FAILED on production, diagnosed live):** the probe predated
   the v0.43.17 "no silent default filing" hardening - it registered with no
   tenant scope, the route correctly FAILS CLOSED (400 "tenant scope
-  required"), and every unregistered delivery then 403'd. The probe now
-  registers into the demo tenant with explicit `?tenant=` + `body.tenantId`,
-  labels all payloads `[QA-AUDIT-TEST]` per the safety gate, and reads the
-  inbox scoped. The failure itself was a positive security finding: the
-  tenant-scope gates hold on production.
+  required"), and every unregistered delivery then 403'd. Iterating live
+  (register -> send -> read the denial body each round) surfaced the full
+  modern contract: explicit tenant scope on every route AND a same-tenant
+  recipient (the probe hardcoded `to: coordinator`, whose agent lives in the
+  deployment's own tenant - the cross-tenant gate at messaging.js:345
+  correctly denied it). The probe is now self-contained (probe->probe in the
+  demo tenant), labels all payloads `[QA-AUDIT-TEST]`, and prints the
+  server's error body whenever a check fails. Final state on production:
+  **CLEAN (4/4)** - first delivery 201 + id, identical resubmit 200 +
+  duplicate:true + SAME id, same-nonce-different-body 409, exactly one
+  inbox row per nonce. The failures along the way were positive security
+  findings: every tenant gate held.
 
 ### Testing
 

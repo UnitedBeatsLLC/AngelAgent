@@ -1,5 +1,64 @@
 # AngelAgent — Handoff Log
 
+## 2026-12-08 (cycle 2) — prod contract proof CLEAN 4/4, the CDP default-profile wall, and the health-version bug that shipped every release
+
+**The live contract proof (deploy/idempotency-probe.mjs) is CLEAN on production:**
+first delivery 201 + id -> identical resubmit 200 + duplicate:true + SAME id ->
+same-nonce-different-body 409 -> exactly one inbox row per nonce. Getting there
+took three live iterations, each pinned by reading the denial BODY (the probe
+now prints error bodies on failed checks - a probe that hides the reason wastes
+a round trip per mystery):
+1. Registration 400: v0.43.17 no-silent-default-filing requires explicit tenant
+   scope (`?tenant=` / body.tenantId) - the probe predated it.
+2. Delivery 403 cross-tenant: sends need the same tenant scope.
+3. Delivery 403 again: `to: coordinator` is ANOTHER TENET'S agent on a real
+   deployment (messaging.js:345 compares recipient.tenantId vs sender's).
+   Idempotency is about delivery, not routing - the probe is now self-contained
+   (probe->probe in the demo tenant).
+Every failure along the way was a POSITIVE security finding: the tenant gates
+(all fail-closed) held against an operator-token caller.
+
+**The CDP wall (Chromium 136+): `--remote-debugging-port` is IGNORED on the
+default profile, by design.** Two launch attempts silently dropped the flag.
+The unlock: a throwaway `--user-data-dir` profile gives full CDP (Edg/158
+verified on :9222). Consequences for future audits:
+- Local PRIMARY audit (Phases 1-3): fully doable via tools/cdp-audit.cjs against
+  the CDP profile - today: totalFindings 0, auth 200, 4/4 SPA areas render,
+  178 tooltips. AA_TOKEN_FILE pattern: fetch /root/.angelagent-gateway-token
+  to a 0700 temp file, run, DELETE it after (secret hygiene).
+- The DEFAULT profile (where the connector extension + muse.ai session live)
+  can NEVER expose CDP while running. Leg-2 DOM landing + Muse coordination
+  (Phase 4) therefore need either the user's eyes, or a QA-rig extension copy
+  (`--load-extension` into the CDP profile + a manifest copy whose matches
+  include a local fake-muse page). The QA-rig is the next unlock to build.
+- Edge relaunch etiquette learned: main process runs `--no-startup-window`
+  (background mode) so CloseMainWindow only hits windowed procs; taskkill in
+  Git Bash mangles `/IM` into a path (MSYS) - use `//IM` or PowerShell.
+
+**The health-version bug (v0.43.33): /api/health reported version 0.0.0 for
+EVERY release ever deployed.** backend/src/version.js matched ONLY the bold
+`**x.y.z**` form while every lane writes VERSION.md plain - the regex never
+hit and the fallback lied. Reader now takes the first semver-shaped token
+regardless of styling (live-boot check: readVersion() -> 0.43.32 at fix time).
+
+**Version collision #2 this day:** the lane took 0.43.32 while mine was in
+flight; rule applied again (unpushed side renumbers -> 0.43.33, the pushed
+release keeps its number, both CHANGELOG sections preserved). This WILL recur
+while lanes share VERSION.md - the renumber rule is now established twice.
+
+**Still owed / next:**
+- QA-rig extension copy + fake-muse page -> full leg-2 DOM proof under CDP
+  (unit-proof + transport-proof are both in; the composer landing is the only
+  unobserved hop).
+- Muse.ai Phase-4 dispatch/collect (queued thread 1d9321db) needs a reachable
+  Muse surface - blocked on the same CDP wall unless the user opens muse in a
+  CDP-enabled profile.
+- pgvector composition contract test (writes persist to local store during
+  vector outage) - still the last named deferred test.
+- Memory cutover dry-run after the security soak closes.
+
+# AngelAgent — Handoff Log
+
 ## 2026-12-08 — leg-2 injection unblocked (v0.43.30/31): the two real demo bugs + the coverage gap that hid them
 
 **Root causes of the live-demo `injected:false` (both found this session, both fixed):**
