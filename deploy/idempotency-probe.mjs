@@ -16,6 +16,15 @@
 //   node deploy/idempotency-probe.mjs
 // Exit 0 = all four checks pass; non-zero = contract broken (do not demo).
 //
+// Contract note (2026-12-08): registration is TENANT-SCOPED since the
+// v0.43.17 "no silent default filing" hardening - an operator caller must
+// say which tenant it registers into (?tenant= / body.tenantId), and with
+// neither the route FAILS CLOSED (400). This probe registers into the demo
+// tenant and labels every artifact [QA-AUDIT-TEST]. There is no agent-delete
+// route (tenant teardown is intentionally nuclear), so each run leaves one
+// ephemeral registered agent + one message row behind - small, labeled, and
+// the price of a live contract proof.
+//
 // Signing mirrors interop-proof.mjs exactly (spec §2 wire: canonical string
 // + raw Ed25519 sign) - an INDEPENDENT implementation, so this probe proves
 // the wire contract rather than the library agreeing with itself.
@@ -68,10 +77,12 @@ const check = (ok, label, detail) => {
 
 const id = identity();
 const sender = `idempotency-probe-${Date.now()}`;
-const reg = await angel("/api/agents/register", {
+const TENANT = "demo"; // labeled probe artifacts live in the demo tenant
+const reg = await angel(`/api/agents/register?tenant=${TENANT}`, {
 	method: "POST",
 	body: JSON.stringify({
 		id: sender,
+		tenantId: TENANT,
 		platform: "probe",
 		role: "worker",
 		publicKeyPem: id.publicKeyPem,
@@ -87,7 +98,7 @@ const env = {
 	nonce: `probe-${Date.now()}`,
 	body: JSON.stringify({
 		kind: "surface.observation",
-		text: "idempotency probe delivery #1",
+		text: "[QA-AUDIT-TEST] idempotency probe delivery #1",
 	}),
 };
 
@@ -112,7 +123,10 @@ check(
 // 3) same nonce, DIFFERENT payload = replay/tamper -> hard 409
 const forged = {
 	...env,
-	body: JSON.stringify({ kind: "surface.observation", text: "FORGED payload" }),
+	body: JSON.stringify({
+		kind: "surface.observation",
+		text: "[QA-AUDIT-TEST] FORGED payload",
+	}),
 };
 const r3 = await angel("/api/messages", {
 	method: "POST",
@@ -121,7 +135,7 @@ const r3 = await angel("/api/messages", {
 check(r3.status === 409, "same nonce + different body -> 409", `status ${r3.status}`);
 
 // 4) the invariant: exactly one row for the nonce despite double submission
-const inbox = await angel(`/api/messages/inbox?agent=coordinator`);
+const inbox = await angel(`/api/messages/inbox?agent=coordinator&tenant=${TENANT}`);
 const mine = (inbox.body || []).filter((m) => m.nonce === env.nonce);
 check(mine.length === 1, "one envelope, one delivery, ever", `rows=${mine.length}`);
 

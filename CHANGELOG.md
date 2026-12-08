@@ -1,3 +1,31 @@
+## [0.43.33] - 2026-12-08
+
+### Fixed
+
+- **`/api/health` reported `version: "0.0.0"` for every release ever deployed
+  (backend/src/version.js):** the reader regex matched ONLY the bold form
+  `**x.y.z**` while every lane writes `VERSION.md` as a plain token, so the
+  match always fell through to the fallback. It now takes the first
+  semver-shaped token however it is styled; live-boot verification:
+  `readVersion() -> 0.43.32`.
+- **deploy/idempotency-probe.mjs broke against the hardened registration
+  contract (5/5 FAILED on production, diagnosed live):** the probe predated
+  the v0.43.17 "no silent default filing" hardening - it registered with no
+  tenant scope, the route correctly FAILS CLOSED (400 "tenant scope
+  required"), and every unregistered delivery then 403'd. The probe now
+  registers into the demo tenant with explicit `?tenant=` + `body.tenantId`,
+  labels all payloads `[QA-AUDIT-TEST]` per the safety gate, and reads the
+  inbox scoped. The failure itself was a positive security finding: the
+  tenant-scope gates hold on production.
+
+### Testing
+
+- VERIFY green: backend 99/99 + tests/ 100/100 (199 tests).
+- Prod CDP audit (tools/cdp-audit.cjs, Edg/158 on :9222 via a throwaway
+  profile - the default profile cannot expose CDP since Chromium 136):
+  totalFindings 0, auth 200, all four SPA areas render (178 tooltips),
+  memoryBackend local-store / vectorSearch=false (expected pre-cutover).
+
 ## [0.43.32] - 2026-12-08
 
 ### Added
