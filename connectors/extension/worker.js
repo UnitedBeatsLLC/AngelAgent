@@ -277,7 +277,11 @@ async function pullFromBus() {
 			if (res.reason) await notify(`Rejected envelope: ${res.reason}`);
 			continue;
 		}
-		const full = await fetchAcceptedEnvelope(res.id, connector.token);
+		const full = await fetchAcceptedEnvelope(
+			res.id,
+			connector.agentId,
+			connector.token,
+		);
 		if (full) candidates.push(full);
 	}
 
@@ -307,12 +311,20 @@ async function pullFromBus() {
 	await chrome.storage.local.set({ seenIds: [...seen].slice(-500) });
 }
 
-async function fetchAcceptedEnvelope(id, token) {
+async function fetchAcceptedEnvelope(id, agentId, token) {
 	// The signed envelope is authoritative in the platform store; ask for our
 	// own inbox listing (message bodies for OUR transport) and find it.
-	const r = await fetch(`${API}/api/messages/inbox?agent=${encodeURIComponent(id)}`, {
-		headers: { authorization: `Bearer ${token}` },
-	}).catch(() => null);
+	// BUGFIX (2026-12-08): this used the ENVELOPE id as the inbox agent filter
+	// (`?agent=<message-id>`), so the cross-machine bus leg never resolved the
+	// envelope body and every bus-delivered surface.prompt silently died before
+	// injection (leg-2 stuck at injected:false for anything not delivered via
+	// the local mailbox). The filter must be OUR OWN agent id.
+	const r = await fetch(
+		`${API}/api/messages/inbox?agent=${encodeURIComponent(agentId)}`,
+		{
+			headers: { authorization: `Bearer ${token}` },
+		},
+	).catch(() => null);
 	if (!r?.ok) return null;
 	const body = await r.json().catch(() => null);
 	const list = Array.isArray(body) ? body : body?.messages || [];
@@ -364,8 +376,9 @@ async function injectIntoSurface(parsed) {
 		if (res?.verified) return true;
 		// composer-not-found means WRONG TAB (a thread-less muse page also
 		// matches the URL pattern) - keep looking; anything else is a real
-		// adapter failure worth reporting.
-		if (res?.reason === "composer-not-found") continue;
+		// adapter failure worth reporting. Reasons carry actionable hints after
+		// the code (2026-12-08), so match on the code prefix, not equality.
+		if (res?.reason?.startsWith("composer-not-found")) continue;
 		await notify(`Inject verification failed (adapter): ${res?.reason || "unknown"}`);
 		return false;
 	}

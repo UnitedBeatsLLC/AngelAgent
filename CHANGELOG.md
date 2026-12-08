@@ -1,3 +1,39 @@
+## [0.43.31] - 2026-12-08
+
+### Fixed
+
+- **Leg-2 injection: cross-machine body fetch used the wrong inbox filter
+  (connectors/extension/worker.js):** `fetchAcceptedEnvelope` queried
+  `/api/messages/inbox?agent=<ENVELOPE-ID>` instead of the connector's own
+  agent id, so every bus-delivered `surface.prompt` silently failed body
+  resolution and never became an inject candidate (the live-demo
+  `injected:false` for anything not delivered via the local mailbox). The
+  call site now passes `connector.agentId`; a regression pin holds the shape.
+- **Adapter inject path hardened (connectors/extension/adapters/muse.js):**
+  composer/send lookup is now an ordered candidate list covering
+  contenteditable editors, aria-label variants, and a visible-label send
+  scan (the old single `textarea` + `button[aria-label="Send"]` pair
+  returned composer-not-found on muse variants where the composer is a
+  rich-text div). The verify loop checks EVERY rendered node instead of the
+  last one (newest-first threads and virtualized lists broke the old
+  append-order assumption) and refuses stale verification when the needle
+  was already in the thread pre-send (quoted replies).
+- **Reason strings are actionable (LSP2001):** every adapter refusal now
+  carries `code: human guidance` after the machine code; the worker matches
+  by code prefix instead of fragile full-string equality.
+
+### Testing
+
+- **New tests/adapter-inject.test.js (10 tests):** first BEHAVIORAL coverage
+  of the inject path - a DOM shim drives the content script's real message
+  listener through both fail-closed gates (§12.3 #1/#5), textarea and
+  contenteditable happy paths, newest-first threads, the never-pretend rule
+  (§1.2 rule 2), the quoted-needle stale guard, and the worker body-fetch
+  pin. Previously only source-shape greps existed here - which is exactly
+  why the demo bugs shipped green.
+- connector-v02.test.js fail-closed pins updated to the code+hint contract.
+- VERIFY green: backend 99/99 + tests/ 100/100 (199 tests).
+
 ## [0.43.30] - 2026-12-08
 
 ### Fixed

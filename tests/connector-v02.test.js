@@ -161,8 +161,12 @@ test("§12.3 #1 session binding: observations carry their session, replies fail 
 		"observations carry the stable session id",
 	);
 	assert.ok(
-		adapterSrc.includes('reason: "session-mismatch"'),
+		/"session-mismatch/.test(adapterSrc),
 		"a reply aimed at another session is refused (fail closed)",
+	);
+	assert.ok(
+		/session-mismatch: [a-z]/.test(adapterSrc),
+		"the refusal reason stays actionable (code + hint), not a bare enum",
 	);
 	assert.ok(
 		workerSrc.includes("targetSession: parsed.payload"),
@@ -187,8 +191,12 @@ test("§12.3 #5/#6 multi-account binding + per-adapter host scoping", () => {
 		"observations carry the account identity they were made under",
 	);
 	assert.ok(
-		adapterSrc.includes('reason: "account-mismatch"'),
+		/"account-mismatch/.test(adapterSrc),
 		"a reply aimed at another account is refused (fail closed)",
+	);
+	assert.ok(
+		/account-mismatch: [a-z]/.test(adapterSrc),
+		"the refusal reason stays actionable (code + hint), not a bare enum",
 	);
 	assert.ok(
 		workerSrc.includes("account binding mismatch: the surface account changed"),

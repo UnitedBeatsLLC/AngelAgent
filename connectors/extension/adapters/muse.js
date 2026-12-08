@@ -15,8 +15,28 @@ const SELECTORS = {
 	message: ".message-card, [data-message]",
 	author: ".msg-name, [data-author]",
 	timestamp: ".msg-time, time",
-	composer: "textarea",
-	sendButton: 'button[aria-label="Send"], form button[type="submit"]',
+	// Composer/send candidates are ORDERED most-specific-first: the generic
+	// `textarea` fallback is LAST because a page-level search box otherwise
+	// wins querySelector. contenteditable entries cover rich-text composers
+	// (2026-12-08 demo: muse.ai variants where the composer is not a textarea
+	// at all - those failed with composer-not-found and stalled leg-2).
+	composerCandidates: [
+		'[data-testid="composer"] textarea',
+		'textarea[aria-label*="message" i]',
+		'textarea[aria-label*="reply" i]',
+		'[contenteditable="true"][role="textbox"]',
+		'div[contenteditable="true"]',
+		"textarea",
+	],
+	sendCandidates: [
+		'[data-testid="send"]',
+		'button[aria-label*="send" i]',
+		'form button[type="submit"]',
+		'button[type="submit"]',
+	],
+	// SPA send buttons often carry no aria-label or form semantics - the last
+	// resort is a visible-label scan.
+	sendLabels: /^(send|↑|➤|→)$/i,
 };
 
 // ---- account identity (§12.3 #5 multi-account collision) ------------------
@@ -68,7 +88,7 @@ function reportNewTurns() {
 				text: turn.text,
 				// §12.3 #1 session-identity binding: observations carry the
 				// stable session id so the receiver can prove WHICH session
-				hey came from.
+				// they came from.
 				session: location.pathname,
 				// §12.3 #5: and WHICH account they were made under.
 				account: getAccountKey(),
@@ -83,6 +103,55 @@ observer.observe(document.body, { childList: true, subtree: true });
 reportNewTurns(); // initial harvest of visible history
 
 // ---- inject (verified) ---------------------------------------------------
+// First-match helper over the ordered candidate lists. A visible match beats
+// a hidden one (a display:none template textarea must never swallow the
+// text), but layout is not always observable - so fall back to any enabled
+// match rather than failing closed on a layout quirk.
+function findComposer() {
+	const cands = SELECTORS.composerCandidates;
+	for (const sel of cands) {
+		const el = document.querySelector(sel);
+		if (el && !el.disabled && el.offsetParent != null) return el;
+	}
+	for (const sel of cands) {
+		const el = document.querySelector(sel);
+		if (el && !el.disabled) return el;
+	}
+	return null;
+}
+function findSend() {
+	for (const sel of SELECTORS.sendCandidates) {
+		const el = document.querySelector(sel);
+		if (el && !el.disabled) return el;
+	}
+	for (const el of document.querySelectorAll("button, [role=button]")) {
+		if (el && !el.disabled && SELECTORS.sendLabels.test((el.textContent || "").trim()))
+			return el;
+	}
+	return null;
+}
+
+// trusted-input path: native setter + input event for textarea (React/Vue
+// see it), textContent + InputEvent for contenteditable editors. No innerHTML
+// anywhere in this file.
+function typeInto(el, text) {
+	const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+	if (
+		proto?.set &&
+		(el instanceof HTMLTextAreaElement || el.tagName === "TEXTAREA")
+	) {
+		proto.set.call(el, text);
+		el.dispatchEvent(new Event("input", { bubbles: true }));
+		return;
+	}
+	el.textContent = text;
+	el.dispatchEvent(
+		typeof InputEvent === "function"
+			? new InputEvent("input", { bubbles: true, data: text })
+			: new Event("input", { bubbles: true }),
+	);
+}
+
 async function injectReply(text, targetSession, targetAccount) {
 	// §12.3 #1 session-identity binding: a reply aimed at another session must
 	// NEVER land in this one (version skew delivers session A's message into
@@ -93,7 +162,11 @@ async function injectReply(text, targetSession, targetAccount) {
 		typeof targetSession === "string" &&
 		targetSession !== location.pathname
 	)
-		return { verified: false, reason: "session-mismatch" };
+		return {
+			verified: false,
+			reason:
+				"session-mismatch: this page is a different session - open the target session tab before injecting",
+		};
 	// §12.3 #5 multi-account collision: same fail-closed rule for the account
 	// - a reply must never post AS an account the install is not bound to.
 	if (
@@ -101,35 +174,47 @@ async function injectReply(text, targetSession, targetAccount) {
 		typeof targetAccount === "string" &&
 		targetAccount !== getAccountKey()
 	)
-		return { verified: false, reason: "account-mismatch" };
-	const composer =
-		document.querySelector(SELECTORS.composer) ||
-		document.querySelector("textarea[aria-label='Message']");
-	const send =
-		document.querySelector(SELECTORS.sendButton) ||
-		document.querySelector("form button[type='submit']");
-	if (!composer || !send) return { verified: false, reason: "composer-not-found" };
+		return {
+			verified: false,
+			reason:
+				"account-mismatch: sign in to the bound account before injecting (this page shows a different account)",
+		};
+	const composer = findComposer();
+	const send = findSend();
+	if (!composer || !send)
+		return {
+			verified: false,
+			reason:
+				"composer-not-found: open a muse thread with a visible composer (a thread-less page matches the tab URL)",
+		};
 
-	const before = document.querySelectorAll(SELECTORS.message).length;
+	const needle = text.slice(0, 40);
+	const beforeNodes = [...document.querySelectorAll(SELECTORS.message)];
+	const before = beforeNodes.length;
+	// If the needle already sits in the thread (a quoted reply), node-count
+	// growth is the only acceptable proof - a bare text hit would be stale.
+	const hadNeedleBefore = beforeNodes.some((n) =>
+		(n.textContent || "").includes(needle),
+	);
+
 	composer.focus();
-	// trusted-input path: native setter + input event (React/Vue see it),
-	// then a real click on the send control. No innerHTML anywhere.
-	const setter = Object.getOwnPropertyDescriptor(
-		HTMLTextAreaElement.prototype,
-		"value",
-	).set;
-	setter.call(composer, `↪ ${text}`);
-	composer.dispatchEvent(new Event("input", { bubbles: true }));
+	typeInto(composer, `↪ ${text}`);
 	send.click();
 
-	// verification: the message must APPEAR in the thread (spec §1.2 rule 2)
+	// verification: the message must APPEAR in the thread (spec §1.2 rule 2).
+	// Check EVERY rendered node - a last-node check assumes append order and
+	// breaks on newest-first threads and virtualized lists (2026-12-08 demo).
 	for (let i = 0; i < 20; i++) {
 		await new Promise((r) => setTimeout(r, 250));
-		const nodes = document.querySelectorAll(SELECTORS.message);
-		if (nodes.length > before && nodes[nodes.length - 1].textContent.includes(text.slice(0, 40)))
-			return { verified: true };
+		const nodes = [...document.querySelectorAll(SELECTORS.message)];
+		const hit = nodes.some((n) => (n.textContent || "").includes(needle));
+		if (hit && (nodes.length > before || !hadNeedleBefore)) return { verified: true };
 	}
-	return { verified: false, reason: "message-did-not-appear" };
+	return {
+		verified: false,
+		reason:
+			"message-did-not-appear: the send did not land in the thread - the reply stays queued for retry",
+	};
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
