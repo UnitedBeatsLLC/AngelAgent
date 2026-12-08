@@ -1,4 +1,42 @@
-# AngelAgent — Handoff Log
+# AngelAgent - Handoff Log
+
+## 2026-12-08 (cycle 3) — QA-RIG: both A2A legs proven end-to-end, the stale-worker gotcha, and the pgvector composition contract (v0.43.34, backend 108/108)
+
+**QA-RIG (tools/qa-rig/run-rig.mjs) is PASS (leg-1 PASS, leg-2 PASS)** — the
+leg-2 DOM injection that failed in the live demo (`injected:false`) is now
+proven on demand: pairing (§7.3 claim) -> coordinator-signed `surface.prompt`
+(§12.2 role gate) -> worker tick -> envelope verification -> adapter
+session/account gates (§12.3 #1/#5) -> trusted-input -> Send -> the message
+CARD must appear in the thread. Leg-1 (signed `surface.observation` ->
+coordinator inbox) is asserted in the same run. Run it after ANY extension
+change: it is the ONLY coverage the injectReply path has.
+
+**Gotchas that cost rounds (all encoded in the rig):** MV3 stale-worker cache
+(stable unpacked path = same extension ID = Edge reuses the cached SW script —
+unique build dir per run + drift assert); :9222 belongs to the USER'S Edge
+(rig owns :9333, kills only AA-CDP-Profile processes); MV3 SW targets only
+exist while running (wake = extension message from the popup, which doubles
+as the diagnostics channel reading `chrome.storage.lastNotice` — the SW dies
+mid-run, the popup page never does); `chrome.tabs.query` was hardcoded to
+muse.ai in worker.js while the manifest is the surface list —
+`collectSurfaceTabs()` now derives it from the manifest (single source of
+truth). Payload contract reminder: the adapter compares `targetSession`
+against `location.pathname` — send the PATHNAME, not a URL.
+
+**pgvector composition contract pinned** (C-PV1..C-PV4,
+backend/test/pgvector-composition.test.js): write during vector-store outage
+persists locally (no data loss), healthy writes provably reach the index
+(stub-psql SQL receipt log), search fails soft (never 500), embeddings never
+leave the API. pgvector-failsoft.test.js was MISSING from the test script —
+it's included now. Backend suite: 99/99 -> **108/108**.
+
+**Next agent:** the coordinator id convention matters — the adapter's default
+harvest target is the literal `"coordinator"`; register exactly that id or
+leg-1 observations 404 into the outbox. Extension fixes need no prod deploy
+(the extension is loaded per-browser locally); backend changes do. Pending
+still: leg-2 live-muse demo re-run (rig proves the chain; the real surface
+needs the same shapes), memory-model cutover probes ~2026-12-13, and Robert's
+signup-gate decision.
 
 ## 2026-12-08 (cycle 2) — prod contract proof CLEAN 4/4, the CDP default-profile wall, and the health-version bug that shipped every release
 
