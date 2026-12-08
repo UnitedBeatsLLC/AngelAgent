@@ -74,8 +74,9 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   the v1 12-03..12-10 window is superseded). It runs the 8-criteria
   check (traceability, approval-backed tool executions, isolation spot-checks,
   durability + backup health, fault-injection status) and appends one JSON line
-  per run to `soak-ledger.jsonl` on the host, mirrored off-host to
-  `J:\backups\hetzner-\`. Verify with `tail -2 <ledger>` (verdict `SOAK-OK`,
+  per run to `deploy/soak-ledger.jsonl` on the host (mirrored off-host to
+  `J:\backups\hetzner-\soak-ledger.jsonl`). Verify with
+  `tail -2 /var/www/angelagent/deploy/soak-ledger.jsonl` (verdict `SOAK-OK`,
   `passed:8/8`) or Task Scheduler status (`schtasks /query /tn TenantZero-Soak`).
   Manual runs double-log — prefer waiting for the 09:00 firing.
 - **Host layout**: app /var/www/angelagent, data backend/data (SQLite),
