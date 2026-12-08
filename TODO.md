@@ -81,6 +81,14 @@
 
 ## 2026-12-07 — customer-#2 readiness re-check follow-ups
 
+- [x] Branch sweep (2026-12-07): clean — zero mergeable work stranded across
+  unitedcore/AngelAgent/coreconsole/HyperNexus/HyperNexus2old (details in
+  HANDOFF.md; the HyperNexus2old remote branches are pre-rewrite snapshots
+  held per the Protocol Sync Guardrail). E2E audit of v0.43.25: pristine
+  (zero console/network findings; R-5 + R-2 surfaces verified live).
+  OPEN: the Muse.ai cross-audit + multi-model consensus round — the task
+  posted to a fresh Muse thread (a4ee4138) but the AngelAgent side-chat
+  pointer never landed (tab reassigned); re-dispatch when the tab returns.
 - [ ] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
   #3): dispatch one expected reject-notice per new agent inside
   `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
