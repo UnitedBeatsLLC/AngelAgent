@@ -34,3 +34,8 @@ logs/
 boot-probe.txt
 tests-last-run.txt
 *.probe.txt
+
+# Embed model runner artifacts (deploy/embed-model-runner): install output +
+# downloaded model cache are built state, never source
+deploy/embed-model-runner/.warmup.out
+deploy/embed-model-runner/models/
