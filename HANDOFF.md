@@ -1013,3 +1013,12 @@ the happy-path test is what caught it; version collided with the parallel
 lane's own v0.43.31 AGAIN (renumbered to 0.43.32 mid-rebase, changelog-as-
 arbiter). Lane's v0.43.31 leg-2 injection fixes merged in clean (their 10
 adapter-inject tests + my 3 = tests/ 103; VERIFY 202/202).
+
+## v0.43.36 — Embedder cutover acceptance gate (2026-12-08)
+- **State**: deployed + verified (health 0.43.36; `/api/memory/backend` `embedder` block live on the host). Backend suite 115/115 green (3 new `memory-blend` tests).
+- **The ~Dec 13 cutover is now a measured decision, not a vibe**: `deploy/cutover-probes.mjs` is the executable GO/NO-GO — CP-1 model-path liveness (write a fact, watch the MODEL tag's count move — "do not trust the flag alone"), CP-2 latency, CP-3 fallback-log absence (pm2 `angelagent`), CP-4/5/6 the runbook's three ranking classes (paraphrase top-3 / exact-token top-1 / unrelated under 0.4 cosine-equivalent vs the REPORTED blend), CP-7 no-leak. Provisions + tears down a clean `cp-<ts>` tenant per run. Verdict mapping matches the runbook's decision table (CP-5 regression => KEEP blend 0.5/0.5).
+- **Blend recalibration is a config flip**: `ANGELAGENT_MEMORY_BLEND="0.7/0.3"` (default 0.5/0.5 byte-identical; invalid values warn loudly). Observability: `/api/memory/backend` `embedder: { flag, flagModel, factsByModel, blend }` — tag COUNTS only; vectors still never leave the API (v0.27.1 no-leak intact).
+- **Runbook accuracy fixed**: real tags `minilm-onnx-v1`/`fnv-hash-v1` (NOT the prose shorthand `model:all-MiniLM-L6-v2`/`hash-v1`), real log source pm2 `angelagent` (NOT `hypernexus-kernel`), real blend location `store.js searchFacts()` (NOT the stale `memory.js`).
+- **Lesson (bites twice now)**: editing the CHANGELOG's newest heading in place dropped the 0.43.35 heading and welded its body into the new entry (the exact release-tooling header-drift class). Fix-forward `59b91cf`; ALWAYS insert a new entry with its OWN heading line, never rewrite the previous heading's line.
+- **Deploy gotcha**: `/var/www/angelagent` is a TAR-deployed tree, NOT a git checkout (`git pull` fails there) — always `bash deploy/deploy-hetzner.sh`.
+- **Open**: soak close ~Dec 13 -> cutover (flag flip + ANGELAGENT_MEMORY_BLEND=0.7/0.3 + run the probes gate); then leg-2 connector demo (blocked on Robert's one-time "allow site access" click); Dan Kennedy debrief pending.
