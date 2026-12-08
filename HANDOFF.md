@@ -1,5 +1,32 @@
 # AngelAgent — Handoff Log
 
+## 2026-12-08 — portfolio branch sweep (Executive Protocol Step 2): ZERO stranded work
+
+Scanned every git repo in the parent workspace (30+) for unmerged local/remote
+feature branches, with the Protocol Sync Guardrail checks (unique-commit count
++ tree-health top-level ratio) BEFORE any merge attempt. Verdict: the entire
+portfolio is already reconciled — nothing mergeable is stranded:
+
+- Named feature branches (superdawmcp x3, multimousergy netmux, ksm-v2 sdvx,
+  bobsgameonlinejava x3): all unique:0 = already merged, EXCEPT superdawmcp
+  `dynamic-schemas-submodules` (1 unique commit = a Nov-16 Protocol #305
+  REVERSE-merge artifact). Diffed against main: main is strictly RICHER (the
+  branch would DELETE main's package-lock/useMcp/evolved PluginScreen) — the
+  branch is STALE-SUPERSEDED, not ahead. Left as a historical pointer; merged
+  nothing (the protocol's "pick the superior implementation" = main's).
+- hermes-agent `refresh/20261206` LOOKS 67,630 commits unique — but that is a
+  LINEAGE ARTIFACT of a tree-adopt merge (main's 927169bc "refresh adopted as
+  main's tree"). LESSON: ancestry counts mislead on tree-adopt refreshes; the
+  adoption commit message + backup/pre-refresh-* tag are the real evidence.
+  hermes-agent is reconciled and correct.
+- jules-/dependabot- auto branches + frozen repos (bobsgameonlinejava): kept
+  as-is per the freeze + retention rule (no empty-tree deletions).
+
+Muse.ai audit of the v0.43.26 new surfaces: dispatched on thread 1d9321db,
+still QUEUED behind two other lanes' multi-model consensus requests (bobfilez,
+bob_and_lum_sitcom) at last poll. Request is labeled + preserved in-thread;
+collect the five-item verdict when its slot lands.
+
 ## 2026-12-07 — v0.43.26 cross-lane capture + finish (merge c3c2289)
 
 **The hazard (new class — read this first):** the parallel lane DEPLOYED its
