@@ -1186,16 +1186,56 @@ async function loadMessages() {
 		? `This device: ${me.agent.id} (${me.agent.platform})`
 		: "This device is not registered yet.";
 	const agents = await api("/api/agents");
+	// R-2 bureau notice: "disconnects are SILENT" was a recorded gap — the
+	// staleness flag existed but as a buried "(stale)" text suffix. Surface a
+	// workspace-level notice naming each disconnected integration and since
+	// when, so a stopped integration is impossible to miss (the anti-silent
+	// rule applied to liveness).
+	const disconnected = agents.filter((a) => a.stale);
+	const notice = $("#bureauNotice");
+	if (notice) {
+		notice.textContent = "";
+		if (disconnected.length) {
+			notice.append(
+				h(
+					"strong",
+					{ class: "warning" },
+					`⚠ ${disconnected.length} integration${disconnected.length > 1 ? "s" : ""} disconnected`,
+				),
+				h(
+					"ul",
+					{},
+					...disconnected.map((a) =>
+						h(
+							"li",
+							{},
+							`${a.id} — silent since ${String(a.lastSeen || "unknown").slice(0, 10)} (no heartbeat; press Heartbeat to restore)`,
+						),
+					),
+				),
+			);
+		}
+	}
 	fill(
 		"#agentList",
 		agents.length
 			? agents.map((a) =>
+				h(
+					"li",
+					{},
+					h("strong", {}, a.id),
+					` [${a.role}/${a.platform}${a.machine ? "@" + a.machine : ""}] `,
+					a.stale
+						? h(
+								"strong",
+								{
+									class: "warning",
+									title: "This integration stopped sending heartbeats — it has been silent since the date shown. Press Heartbeat to restore it.",
+								},
+								`DISCONNECTED since ${String(a.lastSeen || "unknown").slice(0, 10)}`,
+							)
+						: "",
 					h(
-						"li",
-						{},
-						h("strong", {}, a.id),
-						` [${a.role}/${a.platform}${a.machine ? "@" + a.machine : ""}]${a.stale ? " (stale)" : ""} `,
-						h(
 							"button",
 							{
 								onclick: async () => {

@@ -598,6 +598,15 @@
             verified inbox.
           </p>
           <div id="agentMe" class="status"></div>
+          <!-- R-2 bureau notice: workspace-level disconnect warning. Silent
+               integrations were a recorded gap ("disconnections are SILENT");
+               this block names every disconnected integration and since when.
+               Rendered empty when everything is healthy. -->
+          <div
+            id="bureauNotice"
+            class="warning"
+            title="Integrations that stopped sending heartbeats - a stopped integration is a failure you cannot see unless it announces itself here"
+          ></div>
           <form id="agentForm" class="row">
             <input
               id="agentId"
