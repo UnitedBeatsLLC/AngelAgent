@@ -162,6 +162,17 @@ test("R-5: capture -> mint -> binding -> isolation -> removal", async (t) => {
 	assert.equal(rm2.status, 404, "removing an unknown account is 404");
 	assert.ok(store.db.audit.filter((e) => e.tenantId === "acme-1").some((e) => e.action === "workaccount.removed"), "removal is audited");
 
+	// ---- unknown TENANT fails closed too (the live-deploy 500 catch: their
+	// tree's tenantOf returns null; the routes must 404, never deref t.id) ----
+	const unknownTenant = await request("/api/work-accounts", { headers: { "x-tenant-for": "no-such-tenant" } });
+	assert.equal(unknownTenant.status, 404, "unknown tenant list is 404 (not 500)");
+	const unknownTenantMint = await request("/api/session", {
+		method: "POST",
+		headers: { "x-tenant-for": "no-such-tenant" },
+		body: JSON.stringify({ address: "yvonne@acme-1.test" }),
+	});
+	assert.equal(unknownTenantMint.status, 404, "unknown tenant mint is 404 (not 500)");
+
 	// ---- the capture FIELD itself (the recorded gap's literal name) ----
 	const html = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
 	assert.match(html, /id="workAccountAddress"/, "the service-account-address capture field exists");

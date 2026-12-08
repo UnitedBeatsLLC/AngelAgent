@@ -799,6 +799,7 @@ const server = createServer(async (req, res) => {
 		// against these records only (unknown addresses fail closed).
 		if (p === "/api/work-accounts" && req.method === "GET") {
 			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			return json(res, 200, {
 				accounts: store.listWorkAccounts(t.id),
 				sessions: store.listWorkSessions(t.id),
@@ -806,6 +807,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/work-accounts" && req.method === "POST") {
 			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			const b = await body(req);
 			const address = String(b.address || "").trim();
 			if (!address || address.length > 160)
@@ -831,6 +833,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/work-accounts" && req.method === "DELETE") {
 			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			const address = String(url.searchParams.get("address") || "").trim();
 			if (!address) return json(res, 400, { error: "address required" });
 			if (!store.deleteWorkAccount(t.id, address))
@@ -846,6 +849,7 @@ const server = createServer(async (req, res) => {
 		// cannot be forged without voiding the token).
 		if (p === "/api/session" && req.method === "POST") {
 			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			const b = await body(req);
 			const address = String(b.address || "").trim();
 			if (!address) return json(res, 400, { error: "address required" });
