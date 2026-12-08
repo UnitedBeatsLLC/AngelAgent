@@ -15,6 +15,8 @@ export const emptyDb = () => ({
   pairing: {}, connectorTokens: {},
   // R-5 work accounts (service-account-address capture) + their sessions.
   workAccounts: {}, workSessions: {},
+  // R-6 stakeholder registry (the section 12.3 existing-circle import).
+  stakeholders: {},
 });
 
 export class Store {
@@ -245,6 +247,27 @@ export class Store {
   putWorkSession(s) { this.db.workSessions[s.id] = s; this.save(); return s; }
   getWorkSession(id) { return this.db.workSessions[id] || null; }
   listWorkSessions(tenantId) { return Object.values(this.db.workSessions).filter(s => s.tenantId === tenantId); }
+
+  // ---- stakeholders (R-6: the section 12.3 existing-stakeholder import) ----
+  // A stakeholder is a member of the business's EXISTING circle (a client,
+  // partner, or contact carried over from their prior CRM/rollodex). The
+  // import step reconciles that circle into the tenant at onboarding instead
+  // of starting empty. Dedupe key: email (case-insensitive) when present,
+  // else name+phone - a repeated import RECONCILES (updates) rather than
+  // duplicating, so re-running an import is safe (idempotent by design).
+  putStakeholder(s) { this.db.stakeholders[s.id] = s; this.save(); return s; }
+  getStakeholder(id) { return this.db.stakeholders[id] || null; }
+  listStakeholders(tenantId) { return Object.values(this.db.stakeholders).filter(s => s.tenantId === tenantId); }
+  findStakeholder(tenantId, email, name, phone) {
+    const key = email ? String(email).toLowerCase() : null;
+    return Object.values(this.db.stakeholders).find((s) => s.tenantId === tenantId &&
+      (key ? String(s.email || "").toLowerCase() === key
+           : (!s.email && s.name === name && String(s.phone || "") === String(phone || "")))) || null;
+  }
+  deleteStakeholder(id) {
+    if (!this.db.stakeholders[id]) return false;
+    delete this.db.stakeholders[id]; this.save(); return true;
+  }
 
   // ---- connector pairing (A2A_EXTENSION_SPEC §4.2) ----
   // One-time pairing codes are minted by an operator holding the gateway

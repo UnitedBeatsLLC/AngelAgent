@@ -108,7 +108,7 @@
   0.43.23 honesty note). Passkey/invitation-email flow remains operator
   work (runbook: by hand).
 - [ ] R-2 disconnect-key warnings (disconnections are SILENT) — post-customer.
-- [ ] R-6 existing-stakeholder-import — post-customer.
+- [x] R-6 existing-stakeholder-import — SHIPPED v0.43.26 (CSV import + reconcile semantics; all six rehearsal gaps now closed).
 
 ## 2026-12-07 — isolation-fix follow-ups (the P1 found by the pre-warm)
 
@@ -133,4 +133,4 @@
   tests/agent-register-hardening.test.js 3/3.
 - [x] R-5 §12.3 work-account surface — shipped v0.43.23 (see above).
 - [ ] R-2 disconnect-key warnings — post-customer.
-- [ ] R-6 existing-stakeholder-import — post-customer.
+- [x] R-6 existing-stakeholder-import — SHIPPED v0.43.26 (CSV import + reconcile semantics; all six rehearsal gaps now closed).

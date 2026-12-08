@@ -909,6 +909,68 @@ const server = createServer(async (req, res) => {
 			});
 			return json(res, 201, { session });
 		}
+		// ---- R-6: the section 12.3 existing-stakeholder import ----
+		// Reconciles a business's EXISTING circle of stakeholders (clients,
+		// partners, contacts from their prior CRM) into the tenant at onboarding.
+		// Accepts either structured items[] or a raw CSV text blob (name,email,
+		// phone,role per line; a "name" header row is skipped). Re-imports
+		// RECONCILE by dedupe key (email, else name+phone) instead of duplicating,
+		// so the import step is safe to re-run.
+		if (p === "/api/stakeholders" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, { stakeholders: store.listStakeholders(t.id) });
+		}
+		if (p === "/api/stakeholders/import" && req.method === "POST") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const b = await body(req);
+			// Normalize the input: items[] rows or a CSV text blob.
+			let rows = Array.isArray(b.items) ? b.items : [];
+			if (typeof b.text === "string" && b.text.trim()) {
+				const lines = b.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+				rows = rows.concat(lines.map((line, i) => {
+					const cells = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+					// Skip an optional header row.
+					if (i === 0 && cells[0] && cells[0].toLowerCase() === "name") return null;
+					return { name: cells[0] || "", email: cells[1] || "", phone: cells[2] || "", role: cells[3] || "" };
+				}).filter(Boolean));
+			}
+			const limit = 500;
+			if (!rows.length) return json(res, 400, { error: "nothing to import: provide items[] or a text CSV blob" });
+			if (rows.length > limit) return json(res, 400, { error: `import refused: ${rows.length} rows exceeds the ${limit}-row cap per request` });
+			const out = { added: 0, reconciled: 0, rejected: 0, rejectedRows: [] };
+			for (let i = 0; i < rows.length; i++) {
+				const r = rows[i] || {};
+				const name = String(r.name || "").trim().slice(0, 160);
+				if (!name) { out.rejected++; if (out.rejectedRows.length < 5) out.rejectedRows.push({ row: i + 1, reason: "name required" }); continue; }
+				const email = String(r.email || "").trim().slice(0, 160);
+				const phone = String(r.phone || "").trim().slice(0, 60);
+				const role = String(r.role || "").trim().slice(0, 120);
+				const existing = store.findStakeholder(t.id, email, name, phone);
+				if (existing) {
+					// Reconcile: fill in any newly-provided fields; count it.
+					store.putStakeholder({ ...existing, name, email: email || existing.email, phone: phone || existing.phone, role: role || existing.role, reconciledAt: new Date().toISOString(), reconcileCount: (existing.reconcileCount || 0) + 1 });
+					out.reconciled++;
+				} else {
+					store.putStakeholder({ id: crypto.randomUUID(), tenantId: t.id, name, email, phone, role, source: String(b.source || "").slice(0, 80), createdAt: new Date().toISOString() });
+					out.added++;
+				}
+			}
+			store.audit(t.id, b.by || "owner", "stakeholder.imported", { added: out.added, reconciled: out.reconciled, rejected: out.rejected, source: String(b.source || "").slice(0, 80) });
+			return json(res, 201, out);
+		}
+		if (p === "/api/stakeholders" && req.method === "DELETE") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const id = String(url.searchParams.get("id") || "").trim();
+			if (!id) return json(res, 400, { error: "id required" });
+			const rec = store.getStakeholder(id);
+			if (!rec || rec.tenantId !== t.id) return json(res, 404, { error: "stakeholder not found" });
+			store.deleteStakeholder(id);
+			store.audit(t.id, "owner", "stakeholder.removed", { id, name: rec.name });
+			return json(res, 200, { removed: true, id });
+		}
 		if (p === "/api/tools") return json(res, 200, { tools: TOOL_REGISTRY });
 		// ---- secure agent messaging (docs/MESSAGING.md) ----
 		if (p === "/api/agents/register" && req.method === "POST") {

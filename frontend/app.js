@@ -1854,6 +1854,68 @@ $("#workAccountAddBtn").onclick = async () => {
 };
 window.addEventListener("DOMContentLoaded", loadWorkAccounts);
 
+// ---- R-6: stakeholder import (the section 12.3 existing-circle step) ----
+// Reconciles the business's existing circle of clients/partners/contacts into
+// the tenant at onboarding (the rehearsal gap: "no existing-stakeholder-import
+// step"). Paste CSV rows -> import; re-imports reconcile (safe to re-run).
+async function loadStakeholders() {
+  const out = $("#stakeholderList");
+  if (!out) return;
+  try {
+    const data = await api("/api/stakeholders");
+    out.textContent = "";
+    if (!data.stakeholders.length) {
+      out.append(h("p", { class: "sub" }, "No stakeholders yet — paste the business's existing circle (CSV: name,email,phone,role) above to reconcile it in."));
+      return;
+    }
+    out.append(
+      h("details", { open: true },
+        h("summary", {}, `Stakeholders (${data.stakeholders.length})`),
+        h("ul", {}, ...data.stakeholders.map((s) =>
+          h("li", {},
+            h("strong", {}, s.name),
+            s.email ? ` · ${s.email}` : "",
+            s.phone ? ` · ${s.phone}` : "",
+            s.role ? ` [${s.role}]` : "",
+            s.reconcileCount ? ` (reconciled ${s.reconcileCount}x)` : "",
+            h("button", {
+              title: "Remove this stakeholder from the registry (the audit trail keeps the record)",
+              onclick: async () => {
+                try {
+                  await api(`/api/stakeholders?id=${encodeURIComponent(s.id)}`, { method: "DELETE" });
+                  loadStakeholders();
+                } catch (err) { alert(err.message); }
+              },
+            }, "Remove"),
+          ),
+        )),
+      ),
+    );
+  } catch (err) {
+    out.textContent = "stakeholders unavailable: " + err.message;
+  }
+}
+$("#stakeholderImportBtn").onclick = async () => {
+  const out = $("#stakeholderOut");
+  const text = ($("#stakeholderCsv").value || "").trim();
+  if (!text) { out.textContent = "Paste CSV rows first (name,email,phone,role)."; return; }
+  try {
+    const r = await api("/api/stakeholders/import", {
+      method: "POST",
+      body: JSON.stringify({ text, source: ($("#stakeholderSource").value || "").trim() }),
+    });
+    out.textContent = `added ${r.added} · reconciled ${r.reconciled} · rejected ${r.rejected}`;
+    if (r.rejected && r.rejectedRows?.length) {
+      out.textContent += ` (first: row ${r.rejectedRows[0].row} — ${r.rejectedRows[0].reason})`;
+    }
+    $("#stakeholderCsv").value = "";
+    loadStakeholders();
+  } catch (err) {
+    out.textContent = "import refused: " + err.message;
+  }
+};
+window.addEventListener("DOMContentLoaded", loadStakeholders);
+
 // ---- Admin: whitelabel identity (brand / persona / roles) -------------------
 // A2 admin CRUD: each section saves independently and reports server-side
 // validation inline (the API is fail-closed and returns the exact error list).

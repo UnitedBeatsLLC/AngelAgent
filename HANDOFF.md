@@ -638,3 +638,23 @@ GitLab housekeeping).
   `Emulation.setFocusEmulationEnabled` or hidden-tab throttling freezes
   fetch/timers. Version strings: VERSION.md is `**X.Y.Z**` (bold),
   CHANGELOG headings are `## X.Y.Z — YYYY-MM-DD` (em-dash).
+
+## 2026-12-07 — R-6: the section 12.3 stakeholder import (v0.43.26)
+
+- Shipped the LAST rehearsal gap: the existing-stakeholder-import step
+  ("reconcile an existing circle of stakeholders at onboarding"). CSV
+  text or items[] -> POST /api/stakeholders/import (added/reconciled/
+  rejected counts); re-imports RECONCILE by dedupe key (email else
+  name+phone) — idempotent, reconcileCount-tracked. 500-row cap;
+  nameless rows rejected+counted. Cross-tenant isolation + removal
+  scoping + unknown-tenant 404 guards pinned; full audit trail. Admin
+  CSV panel wired (UI-representation rule). VERIFY 99/99.
+- **ALL SIX REHEARSAL GAPS NOW CLOSED** (R-1..R-6). The product work the
+  rehearsal defined is complete; what remains is business-side (the
+  Kennedy send, the $1 Mercury test) plus the deferred platform items on
+  TODO.md (council DECIDE items, ONNX model install, kernel K2-K5).
+
+NEXT: Tier-1 = first-customer enablement (operator desk actions are the
+bottleneck). Tier-2 = the deferred platform list. If a Muse round runs,
+the queued question is the multi-model take on the REAL bottleneck to
+first revenue (dispatched to thread a4ee4138 + pending in the side chat).

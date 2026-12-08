@@ -873,6 +873,46 @@
             </div>
             <div id="workAccountList"></div>
           </details>
+
+          <!-- R-6: the section 12.3 existing-stakeholder import. Reconciles
+               the business's existing circle of clients/partners/contacts
+               (from their prior CRM) into the tenant at onboarding. Paste
+               CSV lines (name,email,phone,role) or type rows; re-imports
+               reconcile instead of duplicating. -->
+          <details
+            title="Import stakeholders (section 12.3): reconcile the business's existing circle of clients/partners/contacts into this tenant at onboarding"
+          >
+            <summary>Import stakeholders (section 12.3)</summary>
+            <div
+              class="row"
+              title="Paste CSV lines: name,email,phone,role (one per line; a 'name' header row is skipped). Re-importing reconciles duplicates instead of creating them."
+            >
+              <textarea
+                id="stakeholderCsv"
+                rows="4"
+                cols="72"
+                placeholder="name,email,phone,role&#10;Dana Client,dana@client.test,555-0101,client&#10;Sam Partner,sam@partner.test,555-0102,partner"
+                title="CSV rows to import: name (required), email, phone, role. Rows without a name are rejected and counted."
+              ></textarea>
+            </div>
+            <div class="row" title="Import the pasted rows; the result summary reports added / reconciled / rejected counts">
+              <input
+                id="stakeholderSource"
+                placeholder="source (e.g. old CRM export)"
+                size="28"
+                title="Where this circle came from — recorded in the audit trail"
+              />
+              <button
+                id="stakeholderImportBtn"
+                type="button"
+                title="Import these stakeholders into the tenant registry (audited; safe to re-run — duplicates reconcile)"
+              >
+                Import stakeholders
+              </button>
+              <span id="stakeholderOut" class="status"></span>
+            </div>
+            <div id="stakeholderList"></div>
+          </details>
         </div>
         <div class="panel">
           <h2
