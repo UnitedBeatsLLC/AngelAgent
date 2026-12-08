@@ -1817,11 +1817,34 @@ const server = createServer(async (req, res) => {
 		}
 		const taskMatch = p.match(/^\/api\/tasks\/([\w-]+)$/);
 		if (taskMatch && req.method === "PATCH") {
+			// Fail-closed tenant scope (v0.43.31, same doctrine as the
+			// tenant-write-scope P0): an id-addressed WRITE must still resolve
+			// WHO is writing - this route used to let any tenant mutate any
+			// task by id (tests never PATCHed, so it hid).
+			const t = needTenant(req, res);
+			if (!t) return;
+			const task = store.getTask(taskMatch[1]);
+			if (!task || task.tenantId !== t.id)
+				return json(res, 404, { error: "task not found" });
 			const b = await body(req);
-			const t = store.updateTask(taskMatch[1], b);
-			return t
-				? json(res, 200, t)
+			const updated = store.updateTask(taskMatch[1], b);
+			return updated
+				? json(res, 200, updated)
 				: json(res, 404, { error: "task not found" });
+		}
+		if (taskMatch && req.method === "DELETE") {
+			// Single-row task removal (v0.43.31). Scoped like PATCH above.
+			const t = needTenant(req, res);
+			if (!t) return;
+			const task = store.getTask(taskMatch[1]);
+			if (!task || task.tenantId !== t.id)
+				return json(res, 404, { error: "task not found" });
+			store.deleteTask(taskMatch[1]);
+			store.audit(t.id, "owner", "task.delete", {
+				taskId: taskMatch[1],
+				title: task.title,
+			});
+			return json(res, 200, { ok: true, deleted: taskMatch[1] });
 		}
 		if (p === "/api/approvals" && req.method === "GET") {
 			const t = needTenant(req, res);
@@ -1952,6 +1975,23 @@ const server = createServer(async (req, res) => {
 			// response echoed the full 384-dim vector back to the client.
 			const { embedding, embeddingModel, ...safeFact } = fact;
 			return json(res, 201, safeFact);
+		}
+		// Single-row fact removal (v0.43.31): facts had NO delete surface
+		// (GET/POST only) - QA residue piled up with no way out short of a full
+		// tenant teardown, and earlier cycle records wrongly claimed purge.
+		const memMatch = p.match(/^\/api\/memory\/([\w-]+)$/);
+		if (memMatch && req.method === "DELETE") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const fact = store.getFact(memMatch[1]);
+			if (!fact || fact.tenantId !== t.id)
+				return json(res, 404, { error: "fact not found" });
+			store.deleteFact(memMatch[1]);
+			store.audit(t.id, "owner", "memory.delete", {
+				factId: memMatch[1],
+				key: fact.key,
+			});
+			return json(res, 200, { ok: true, deleted: memMatch[1] });
 		}
 		if (
 			(p === "/api/heartbeat" || p === "/api/scheduler/run") &&

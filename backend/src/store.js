@@ -115,6 +115,9 @@ export class Store {
     const t = this.db.tasks[id]; if (!t) return null;
     Object.assign(t, patch, { updatedAt: this.now() }); this.save(); return t;
   }
+  // Single-row removal (v0.43.31): the delete-class twin of updateTask. The
+  // teardown cascade stays the bulk path; this is the targeted one.
+  deleteTask(id) { if (!this.db.tasks[id]) return false; delete this.db.tasks[id]; this.save(); return true; }
 
   // ---- approval gates (send/purchase/delete class) ----
   createApproval({ tenantId, sessionId, kind, summary, payload = {} }) {
@@ -331,6 +334,17 @@ export class Store {
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)
       .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
+  }
+  // FACTS ARE KEYED BY ${tenantId}:${role}:${key}, not by id (putFact) -
+  // id lookups must SCAN (caught live: id-keyed deletes 404'd on a fresh
+  // create; the fail-closed tests couldn't tell route-miss from not-found).
+  getFact(id) { return Object.values(this.db.facts).find(f => f.id === id) || null; }
+  // Single-row removal (v0.43.31): facts had no delete surface at all - QA
+  // residue piled up with no way out short of a full tenant teardown.
+  deleteFact(id) {
+    for (const [k, f] of Object.entries(this.db.facts))
+      if (f.id === id) { delete this.db.facts[k]; this.save(); return true; }
+    return false;
   }
 
   // ---- tenant teardown (ONBOARDING.md finding R-3) ----

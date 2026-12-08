@@ -894,6 +894,28 @@ $("#sandboxForm").onsubmit = async (e) => {
 $("#sandboxRefresh").onclick = loadSandbox;
 
 // ---- Automate: tasks, objectives, spaces -----------------------------------
+// Remove handlers (v0.43.31): wired to the new DELETE surfaces. Feedback is
+// banner-first (the alert-free doctrine), failures land inline in the panel.
+const removeFact = (id) => async () => {
+	try {
+		await api(`/api/memory/${id}`, { method: "DELETE" });
+	} catch (err) {
+		inlineFail("#facts", "Remove fact", err);
+		return;
+	}
+	showBanner("Fact removed.", "info");
+	loadMemory();
+};
+const removeTask = (id) => async () => {
+	try {
+		await api(`/api/tasks/${id}`, { method: "DELETE" });
+	} catch (err) {
+		inlineFail("#tasks", "Remove task", err);
+		return;
+	}
+	showBanner("Task removed.", "info");
+	loadTasks();
+};
 async function loadTasks() {
 	const list = await api("/api/tasks");
 	const set = (id, status) => async () => {
@@ -925,6 +947,14 @@ async function loadTasks() {
 									{ onclick: set(t.id, "todo"), title: "Reopen this task" },
 									"Reopen",
 								),
+						h(
+							"button",
+							{
+								onclick: removeTask(t.id),
+								title: "Remove this task entirely - it stops running and leaves the list",
+							},
+							"×",
+						),
 					),
 				)
 			: [h("li", {}, "No tasks.")],
@@ -1097,7 +1127,20 @@ async function loadMemory() {
 		"#facts",
 		list.length
 			? list.map((f) =>
-					h("li", {}, h("strong", {}, f.key), ` [${f.role}]: ${f.value}`),
+					h(
+						"li",
+						{},
+						h("strong", {}, f.key),
+						` [${f.role}]: ${f.value} `,
+						h(
+							"button",
+							{
+								onclick: removeFact(f.id),
+								title: "Remove this fact from the tenant memory",
+							},
+							"×",
+						),
+					),
 				)
 			: [h("li", {}, "No facts yet.")],
 	);

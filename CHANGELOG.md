@@ -1,3 +1,25 @@
+## [0.43.32] - 2026-12-08
+
+### Added
+
+- **Single-row delete surfaces for facts and tasks** (`DELETE /api/memory/:id`,
+  `DELETE /api/tasks/:id`) with UI remove buttons (tooltips, banner feedback
+  "Fact removed." / "Task removed."). Facts/tasks previously had NO delete
+  surface (GET/POST only) - QA residue piled up with no way out short of a full
+  tenant teardown, and earlier cycle records wrongly claimed purge (those
+  DELETEs 404'd silently). Both routes are fail-closed tenant-scoped (404 on
+  cross-tenant and unknown ids) and audit `memory.delete` / `task.delete`.
+  Store got `getFact`/`deleteFact`/`deleteTask` - note facts are keyed by
+  `${tenantId}:${role}:${key}` (putFact), so id lookups scan (caught live:
+  id-keyed deletes 404'd on a fresh create).
+
+### Fixed
+
+- **PATCH /api/tasks/:id was an unscoped id-addressed write**: any tenant could
+  mutate any task by id (tests never PATCHed, so it hid). Now fail-closed
+  tenant-scoped like the rest of the write surface (the tenant-write-scope
+  doctrine). Regression pack tests/delete-surfaces.test.js 3/3.
+
 ## [0.43.31] - 2026-12-08
 
 ### Fixed
