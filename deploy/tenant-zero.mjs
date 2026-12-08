@@ -55,10 +55,17 @@ const accept = (name, pass, evidence) => {
 	);
 };
 
-// ---- 1. PROVISION: United Beats as tenant zero -----------------------------
+// ---- 1. PROVISION: a fresh tenant per run -------------------------------
+// Per-run tenant id (2026-12-08 audit fix): the probe hardcoded
+// "unitedbeats" and every rerun collided with the tenant left by the
+// previous run (the self-serve provision correctly REJECTS duplicate org
+// ids) - which is exactly how the daily soak died. A unique id per run can
+// never collide, and the run tears its own tenant down at the end. It must
+// NEVER target a pre-existing tenant: that one is not probe property.
 const stamp = Date.now();
+const T = `ub0-${stamp.toString(36)}`;
 const hierarchy = {
-	tenantId: "unitedbeats",
+	tenantId: T,
 	businessName: "United Beats",
 	brand: { color: "#7c3aed", domain: "unitedbeats.net" },
 	layers: [
@@ -100,12 +107,12 @@ const prov = await api("/api/tenants/provision", {
 	body: JSON.stringify({ hierarchy, generateIdentities: true }),
 });
 if (prov.status !== 201) {
-	accept("provision: unitedbeats tenant", false, prov.body);
+	accept(`provision: fresh tenant ${T}`, false, prov.body);
 	console.log("\nREJECTED: provisioning failed");
 	process.exit(2);
 }
 // real inference (the FreeLLM front door; ChatGPT + OpenRouter channels)
-const provider = await api("/api/tenant/provider?tenant=unitedbeats", {
+const provider = await api(`/api/tenant/provider?tenant=${T}`, {
 	method: "PUT",
 	body: JSON.stringify({
 		provider: {
@@ -128,7 +135,7 @@ accept(
 const sess = await api("/api/sessions", {
 	method: "POST",
 	body: JSON.stringify({
-		tenantId: "unitedbeats",
+		tenantId: T,
 		userId: "robert",
 		role: "ub-owner",
 		title: `Tenant-zero acceptance work item ${stamp}`,
@@ -142,9 +149,9 @@ const turn = await api(`/api/sessions/${sid}/chat/tools`, {
 	}),
 });
 accept(
-	"work item: session under unitedbeats + tool loop entered",
+	`work item: session under ${T} + tool loop entered`,
 	sess.status === 201 &&
-		sess.body.tenantId === "unitedbeats" &&
+		sess.body.tenantId === T &&
 		turn.status === 200,
 	{
 		session: sid,
@@ -154,7 +161,7 @@ accept(
 );
 // approval chain: find the pending approval for THIS session and approve it
 // (the approvals API is tenant-scoped - ask for the tenant explicitly)
-const approvals = await api("/api/approvals?tenant=unitedbeats");
+const approvals = await api(`/api/approvals?tenant=${T}`);
 const pending = (
 	Array.isArray(approvals.body)
 		? approvals.body
@@ -165,7 +172,7 @@ const pending = (
 let resumed = null;
 if (pending) {
 	const dec = await api(
-		`/api/approvals/${pending.id}/decide?tenant=unitedbeats`,
+		`/api/approvals/${pending.id}/decide?tenant=${T}`,
 		{
 			method: "POST",
 			body: JSON.stringify({
@@ -190,14 +197,14 @@ accept(
 const mem = await api("/api/memory", {
 	method: "POST",
 	body: JSON.stringify({
-		tenantId: "unitedbeats",
+		tenantId: T,
 		role: "*",
 		key: `tenant-zero/proof/${stamp}`,
 		value:
 			"United Beats ran its first work item on the platform; acceptance evidence in the audit trail.",
 	}),
 });
-const memList = await api("/api/memory?tenant=unitedbeats");
+const memList = await api(`/api/memory?tenant=${T}`);
 const memFound = JSON.stringify(memList.body).includes(
 	`tenant-zero/proof/${stamp}`,
 );
@@ -208,7 +215,7 @@ accept(
 );
 
 // ---- 4. BINARY ACCEPTANCE: reconstruct everything from the audit alone ----
-const audit = await api("/api/audit?tenant=unitedbeats");
+const audit = await api(`/api/audit?tenant=${T}`);
 const rows = Array.isArray(audit.body)
 	? audit.body
 	: audit.body.audit || audit.body.entries || audit.body.rows || [];
@@ -217,7 +224,7 @@ const ownRows = rows.filter((r) =>
 	JSON.stringify(r.detail || {}).includes(sid),
 );
 const hasTenantWork =
-	rows.some((r) => r.tenantId === "unitedbeats") && ownRows.length > 0;
+	rows.some((r) => r.tenantId === T) && ownRows.length > 0;
 const chain = {
 	requested: ownRows.some((r) => r.action === "tool.approval_requested"),
 	approved: ownRows.some((r) => r.action === "approval.approved"),
@@ -225,7 +232,7 @@ const chain = {
 };
 const memoryAudit = rows.some((r) => /fact|memory/.test(r.action)) || memFound;
 accept(
-	"ACCEPT (a): audit shows the work ran under unitedbeats",
+	`ACCEPT (a): audit shows the work ran under ${T}`,
 	hasTenantWork,
 	`audit rows=${rows.length} ownRows=${ownRows.length} session=${sid}`,
 );
@@ -241,6 +248,12 @@ accept(
 );
 
 const failed = checks.filter((c) => !c.pass);
+// Best-effort self-cleanup: tear down THIS run's tenant so probes leave no
+// residue (R-3 teardown route). Never touches pre-existing tenants - T is
+// always this run's own id. A failed cleanup is residue, not a failure:
+// the next run uses a fresh id anyway.
+const cleanup = await api(`/api/tenants/${T}?confirm=${T}`, { method: "DELETE" });
+console.log(`cleanup: teardown ${T} -> HTTP ${cleanup.status}`);
 console.log(
 	`\n${checks.length - failed.length}/${checks.length} acceptance criteria met`,
 );
