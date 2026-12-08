@@ -32,9 +32,22 @@ export class Store {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
     // Atomic replace: a crash mid-write must not truncate the only copy.
+    // Windows transiently holds the destination during AV/indexer scans, so
+    // the rename gets a bounded retry (seen as EPERM on tmp->db in tests and
+    // on the dev host). After the budget, the error surfaces honestly.
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.db, null, 2));
-    renameSync(tmp, this.file);
+    for (let attempt = 0; ; attempt++) {
+      try { renameSync(tmp, this.file); break; }
+      catch (err) {
+        const transient = err && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'EBUSY');
+        if (!transient || attempt >= 5) throw err;
+        // tiny synchronous backoff - saves are infrequent and correctness
+        // (single writer) matters more than microseconds here
+        const until = Date.now() + 20 * (attempt + 1);
+        while (Date.now() < until) { /* spin briefly */ }
+      }
+    }
   }
   id() { return randomUUID(); }
   now() { return new Date().toISOString(); }
@@ -272,6 +285,95 @@ export class Store {
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)
       .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
+  }
+
+  // ---- tenant teardown (ONBOARDING.md finding R-3) ----
+  // One cascade for BOTH store backends (SqliteStore subclasses this and
+  // persists the same document), so teardown can never half-purge a tenant on
+  // one backend and fully purge it on the other. Every tenant-owned row goes:
+  // sessions(+messages), tasks, approvals, facts, checkpoints, connectors,
+  // agents, channels, secure messages, replay nonces, pairing codes, connector
+  // tokens, spaces, and finally the tenant record itself. The ONLY survivor is
+  // one tombstone audit row - the deletion itself must stay reconstructable
+  // from the audit trail (same acceptance bar as the tenant-zero proof).
+  //
+  // Belt-and-braces matching: rows are matched by .tenantId OR by the
+  // provision id convention `${tenantId}-${layerId}` (agents/nonces/older
+  // secure messages predate their tenantId field), so a legacy row cannot leak
+  // past a teardown.
+  deleteTenantCascade(tenantId, actor = 'owner') {
+    const t = this.db.tenants[tenantId];
+    if (!t) return null;
+    const idPrefix = `${tenantId}-`;
+    const byTenant = (r) => r && (r.tenantId === tenantId || String(r.id || '').startsWith(idPrefix));
+    // sweep(): one deletion shape for every keyed table - keeps the cascade a
+    // declarative inventory instead of eleven hand-rolled loops
+    const sweep = (table, drop = byTenant) => {
+      let n = 0;
+      for (const [k, v] of Object.entries(table)) if (drop(v, k)) { delete table[k]; n++; }
+      return n;
+    };
+    const purged = {};
+
+    // sessions own their message arrays - drop both
+    const sessionIds = Object.values(this.db.sessions).filter(byTenant).map(s => s.id);
+    purged.sessions = sessionIds.length;
+    purged.messages = sessionIds.reduce((n, id) => n + (this.db.messages[id]?.length || 0), 0);
+    for (const id of sessionIds) { delete this.db.sessions[id]; delete this.db.messages[id]; }
+    // orphan message arrays (session row missing) keyed to purged sessions
+    for (const key of Object.keys(this.db.messages)) {
+      if (!this.db.sessions[key]) { purged.messages += this.db.messages[key].length; delete this.db.messages[key]; }
+    }
+
+    purged.tasks = sweep(this.db.tasks);
+    purged.approvals = sweep(this.db.approvals);
+    purged.facts = sweep(this.db.facts);
+    purged.checkpoints = sweep(this.db.checkpoints);
+    // connectors are keyed `${tenantId}:${name}` - prefix match also catches
+    // records whose tenantId field drifted
+    purged.connectors = sweep(this.db.connectors, (v, k) => k.startsWith(`${tenantId}:`) || byTenant(v));
+    const purgedAgentIds = new Set();
+    purged.agents = sweep(this.db.agents, (v, k) => {
+      if (!byTenant(v)) return false;
+      purgedAgentIds.add(k);
+      return true;
+    });
+    purged.channels = sweep(this.db.channels);
+    purged.secureMessages = 0;
+    this.db.secureMessages = this.db.secureMessages.filter(m => {
+      const drop = byTenant(m) || String(m.sender || '').startsWith(idPrefix);
+      if (drop) purged.secureMessages++;
+      return !drop;
+    });
+    // replay nonces are keyed `${sender}:${nonce}` where sender is an agent id.
+    // Match the exact purged agent ids plus the dashed provision prefix - a
+    // bare tenantId prefix would cross-purge a sibling tenant named
+    // "acme2" when tearing down "acme".
+    purged.nonces = sweep(this.db.nonces, (_v, k) => {
+      const sender = k.slice(0, k.lastIndexOf(':'));
+      return purgedAgentIds.has(sender) || sender.startsWith(idPrefix);
+    });
+    purged.pairing = sweep(this.db.pairing);
+    purged.connectorTokens = sweep(this.db.connectorTokens);
+    purged.spaces = sweep(this.db.spaces);
+
+    // audit rows for the tenant go too (they can carry content detail); the
+    // tombstone below is the retained evidence of the deletion itself
+    purged.audit = 0;
+    this.db.audit = this.db.audit.filter(a => {
+      const drop = a.tenantId === tenantId;
+      if (drop) purged.audit++;
+      return !drop;
+    });
+    delete this.db.tenants[tenantId];
+    // tombstone: written after the purge so it cannot purge itself
+    this.db.audit.push({
+      id: this.id(), ts: this.now(), tenantId, actor,
+      action: 'tenant.deleted',
+      detail: { name: t.name || null, purged },
+    });
+    this.save();
+    return purged;
   }
 }
 

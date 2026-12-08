@@ -397,6 +397,84 @@ const server = createServer(async (req, res) => {
 				store.putTenant({ createdAt: new Date().toISOString(), ...t }),
 			);
 		}
+		// Tenant inventory for the Admin console's teardown surface (R-3) and
+		// the same discretion rule as every aggregate: a pinned tenant credential
+		// sees ONLY its own row; the unscoped operator sees all. Safe fields only
+		// - apiToken/provider config/roles stay out of this payload entirely.
+		if (p === "/api/tenants" && req.method === "GET") {
+			const rows = store
+				.listTenants()
+				.filter((t) => !req.tenantPin || t.id === req.tenantPin)
+				.map((t) => ({
+					id: t.id,
+					name: t.name || null,
+					displayName: t.brand?.displayName || t.name || t.id,
+					providerKind: t.provider?.kind || "mock",
+					createdAt: t.createdAt || null,
+					counts: {
+						sessions: store.listSessions(t.id).length,
+						agents: store.listAgents().filter((a) => a.tenantId === t.id).length,
+						facts: store.getFacts(t.id).length,
+					},
+				}));
+			return json(res, 200, { tenants: rows });
+		}
+		// Tenant teardown (ONBOARDING.md finding R-3): the exit path a customer
+		// can request. Irreversible, so it fails closed on every axis:
+		//   - a pinned tenant credential may only tear down ITS OWN tenant
+		//     (GAP-1 semantics: deny-because-scoped, same wording as the gate);
+		//   - an unscoped gateway-auth caller is the operator (the only role that
+		//     may remove any tenant);
+		//   - confirm must equal the tenant id exactly (the approval-gate
+		//     exact-match discipline - a stray DELETE or a half-typed id in a
+		//     script cannot destroy a customer);
+		//   - the purge itself is one cascade in Store (both backends), and the
+		//     audit tombstone is written even though every content row goes.
+		const tenantDelMatch = p.match(/^\/api\/tenants\/([a-z0-9-]+)$/);
+		if (tenantDelMatch && req.method === "DELETE") {
+			const tenantId = tenantDelMatch[1];
+			// A paired extension's connector token also pins to its tenant, but its
+			// capability is observation/prompt - never tenant admin. Teardown is a
+			// human/operator action; connector credentials are refused outright.
+			if (req.connector)
+				return json(res, 403, {
+					error:
+						"deny-because-scoped: connector tokens cannot perform tenant teardown",
+				});
+			if (req.tenantPin && req.tenantPin !== tenantId)
+				return json(res, 403, {
+					error: `deny-because-scoped: token is scoped to tenant "${req.tenantPin}"`,
+				});
+			const b = await body(req);
+			const confirm = url.searchParams.get("confirm") ?? b.confirm;
+			if (confirm !== tenantId)
+				return json(res, 400, {
+					error:
+						"teardown requires confirmation: send confirm=<tenantId> (exact match)",
+				});
+			const existing = store.getTenant(tenantId);
+			if (!existing) return json(res, 404, { error: "tenant not found" });
+			const actor = b.by || (req.tenantPin ? "tenant-owner" : "operator");
+			const purged = store.deleteTenantCascade(tenantId, actor);
+			// Workspace config tree is on-disk, outside the store: best-effort with
+			// an honest report (removeTenant is escape-guarded and nulls when the
+			// tree never existed).
+			let workspaceRemoved = null;
+			try {
+				workspaceRemoved = workspace.removeTenant(tenantId);
+			} catch (err) {
+				workspaceRemoved = `error: ${String(err?.message || err)}`;
+			}
+			return json(res, 200, {
+				deleted: true,
+				tenantId,
+				name: existing.name || null,
+				purged,
+				workspaceRemoved,
+				note:
+					"Agent private keys were never stored server-side; sandbox sessions are user-scoped (not tenant-scoped) and are not removed by teardown.",
+			});
+		}
 		if (p === "/api/prompt" && req.method === "GET") {
 			const t = tenantOf(req);
 			if (!t) return json(res, 404, { error: "tenant not found" });

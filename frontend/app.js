@@ -1555,12 +1555,148 @@ $("#provisionBtn").onclick = async () => {
 			method: "POST",
 			body: JSON.stringify({ hierarchy }),
 		});
-		$("#provisionOut").textContent =
-			`provisioned ${out.tenant.id} with ${out.agents.length} layer identities (private keys returned once - check the network response to store them)`;
+		$("#provisionOut").textContent = `provisioned ${out.tenant.id} with ${out.agents.length} layer identities`;
+		// R-4 (rehearsal finding): keys used to exist only in the network
+		// response. Render the credentials-once capture panel here - same shape
+		// as the signup flow, plus a vault-ready download for the operator.
+		renderProvisionKeys(out);
 	} catch (err) {
 		$("#provisionOut").textContent = err.message;
 	}
 };
+
+// Credentials-once panel (R-4). Keys are inserted as text nodes (the h()
+// builder - no innerHTML anywhere), copy per layer, show-on-demand, and one
+// JSON download so the operator can vault them without touching DevTools.
+function renderProvisionKeys(out) {
+	const box = $("#provisionKeys");
+	if (!box) return;
+	const agents = out.agents || [];
+	const download = () => {
+		const doc = {
+			tenantId: out.tenant?.id || null,
+			exportedAt: new Date().toISOString(),
+			warning: "Private keys are shown once and never stored server-side. Vault this file.",
+			agents: agents.map((a) => ({
+				agentId: a.agentId,
+				layerId: a.layerId,
+				publicKeyPem: a.publicKeyPem || null,
+				privateKeyPem: a.privateKeyPem,
+			})),
+		};
+		const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+		const a = h("a", {
+			href: URL.createObjectURL(blob),
+			download: `${out.tenant?.id || "tenant"}-agent-keys.json`,
+		});
+		a.click();
+		URL.revokeObjectURL(a.href);
+	};
+	box.textContent = "";
+	box.append(
+		h("h3", { title: "These private keys exist only in this response - capture them now" }, "One-time agent keys — capture now"),
+		h("p", { class: "warning" }, out.warning || "Agent private keys are returned once; store them with each agent/layer."),
+		h(
+			"div",
+			{ class: "row" },
+			h("button", {
+				type: "button",
+				title: "Download every key as one JSON file for your vault or password manager (shown once - the server cannot recover them)",
+				onclick: download,
+			}, "Download all keys (.json)"),
+		),
+		h(
+			"ul",
+			{},
+			...agents.map((a) =>
+				h(
+					"li",
+					{},
+					h("strong", {}, `${a.layerId || "layer"} · ${a.agentId}`),
+					h("button", {
+						type: "button",
+						title: "Copy this layer's private key to your clipboard (shown once)",
+						onclick: () => navigator.clipboard?.writeText(a.privateKeyPem),
+					}, "Copy key"),
+					h("details", {}, h("summary", {}, "Show key"), h("pre", {}, a.privateKeyPem)),
+				),
+			),
+		),
+	);
+}
+
+// ---- Admin: tenant inventory + teardown (R-3) -------------------------------
+// Teardown is irreversible, so the UI mirrors the server's exact-match
+// discipline: the operator must type the tenant id itself before the DELETE
+// goes out. Results (purged counts) render inline instead of a bare alert.
+$("#loadTenantsBtn")?.addEventListener("click", loadTenants);
+async function loadTenants() {
+	const out = $("#tenantListOut");
+	try {
+		const res = await api("/api/tenants");
+		const rows = res.tenants || [];
+		out.textContent = rows.length
+			? `${rows.length} tenant${rows.length === 1 ? "" : "s"}`
+			: "No tenants yet.";
+		fill(
+			"#tenantList",
+			rows.map((t) =>
+				h(
+					"li",
+					{},
+					h(
+						"div",
+						{ class: "row" },
+						h("strong", { title: `Created ${t.createdAt || "unknown"}` }, t.id),
+						h("span", {}, ` ${t.displayName} · ${t.providerKind}`),
+						h(
+							"span",
+							{ title: "Sessions, agents and memory facts owned by this tenant" },
+							` · ${t.counts.sessions} sessions · ${t.counts.agents} agents · ${t.counts.facts} facts`,
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								title: `Irreversibly delete tenant ${t.id} and ALL its data (sessions, memory, keys, audit). You will be asked to type the exact id.`,
+								onclick: (e) => teardownTenant(t, e.target.closest("li")),
+							},
+							"Teardown…",
+						),
+					),
+					h("span", { class: "status" }),
+				),
+			),
+		);
+	} catch (err) {
+		out.textContent = err.message;
+	}
+}
+async function teardownTenant(t, li) {
+	// Typed confirmation: paste/typos must fail, exactly like the API guard.
+	const typed = window.prompt(
+		`TEARDOWN IS IRREVERSIBLE.\n\nDeleting "${t.id}" removes its sessions, memory facts, agent keys, audit history and workspace files.\n\nType the exact tenant id to confirm:`,
+		"",
+	);
+	if (typed === null) return; // cancelled
+	const status = li?.querySelector(".status");
+	try {
+		const res = await api(`/api/tenants/${encodeURIComponent(t.id)}?confirm=${encodeURIComponent(typed)}`, {
+			method: "DELETE",
+		});
+		const p = res.purged || {};
+		const summary = Object.entries(p)
+			.filter(([, n]) => n > 0)
+			.map(([k, n]) => `${n} ${k}`)
+			.join(", ");
+		if (status) status.textContent = `deleted — purged ${summary || "nothing"}`;
+		// Refresh the inventory so the row disappears instead of lingering.
+		setTimeout(loadTenants, 600);
+	} catch (err) {
+		// 400 (confirm mismatch), 403 (deny-because-scoped), 404 - all inline.
+		if (status) status.textContent = `teardown refused: ${err.message}`;
+	}
+}
 
 // ---- Admin: whitelabel identity (brand / persona / roles) -------------------
 // A2 admin CRUD: each section saves independently and reports server-side

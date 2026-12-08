@@ -1,12 +1,12 @@
 {
   "name": "angelagent-backend",
-  "version": "0.43.20",
+  "version": "0.43.24",
   "private": true,
   "type": "module",
   "description": "AngelAgent agentic platform backend: tenant service, agent runtime, model gateway, prompt stack, approvals, memory, sandbox interface.",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test --test-reporter=tap test/server.test.js test/kernel.test.js test/mcp.test.js test/tenant-isolation.test.js test/fault-injection.test.js test/connector-v01.test.js"
+    "test": "node --test --test-reporter=tap test/server.test.js test/kernel.test.js test/mcp.test.js test/tenant-isolation.test.js test/fault-injection.test.js test/connector-v01.test.js test/tenant-teardown.test.js"
   },
   "engines": { "node": ">=22" }
 }

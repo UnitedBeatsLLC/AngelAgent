@@ -59,25 +59,32 @@ Layer kinds: `owner`, `coordinator`, `role-agent`, `contractor-lane`
 human approver - templates are rejected.
 
 **KEY CUSTODY (important):** agent private keys are returned exactly ONCE, in
-the HTTP response of the provision call - the UI does not show them again and
-there is no download button (rehearsal finding R-4). Capture them from the
-Network tab of DevTools (or a scripted `curl -X POST /api/tenants/provision`),
-then store each layer's key in the password manager entry for that customer.
-Lose them = re-provision (and the old identities are orphaned - see R-3).
+the HTTP response of the provision call. As of v0.43.24 the Admin provision
+path renders the credentials-once panel (finding R-4 fixed): copy each layer's
+key, show it on demand, or use **Download all keys (.json)** to vault the set
+in one file - no DevTools spelunking needed. The landing-page signup flow has
+the same panel. Lose them = re-provision (and the old identities are orphaned -
+see R-3).
 
 ## 4. Run the named workflow
 This is the step the **$150 consult defines**: one page, one workflow - what
 goes in, what comes out, what it saves. Until a customer's workflow is named,
 rehearse with the Summit Realty import (demo kit) as the stand-in.
 
-## 5. Export / exit (manual teardown - R-3)
+## 5. Export / exit (teardown - R-3 fixed v0.43.24)
 - **Export works**: Admin -> Download export produces the tenant bundle
   (verified: `exported tenant demo v0.42.4`).
-- **There is no tenant teardown** - no DELETE route exists for tenants
-  (finding R-3). To fully remove a customer's data: remove the tenant record +
-  its memory/session data from the server store manually (SSH to the host),
-  and note it in the exit checklist. File R-3 as a product gap before any
-  customer asks for GDPR-style deletion.
+- **Teardown ships (v0.43.24)**: `DELETE /api/tenants/:id` (Admin -> Tenants ->
+  "Load tenants" -> "Teardown…", or `curl -X DELETE`). Irreversible and
+  fail-closed: the caller must send `confirm=<tenantId>` (exact match), a
+  tenant token can only tear down its OWN tenant, connector tokens can never
+  tear down anything, and the operator (gateway token) can delete any. The
+  purge covers every tenant-owned surface (sessions, memory facts, tasks,
+  approvals, agent keys registry, channels, secure messages, replay nonces,
+  pairing codes, connector tokens, spaces, workspace files) and leaves ONE
+  audit tombstone (`tenant.deleted` with the purged counts) so the deletion is
+  reconstructable from the paper trail. The tenant id becomes free to
+  provision again afterwards.
 
 ## 6. Onboarding checklist (copy per customer)
 - [ ] $1 test payment landed (amount, date, receipt id)
@@ -92,7 +99,7 @@ rehearse with the Summit Realty import (demo kit) as the stand-in.
 ## Known gaps (track, don't paper over)
 | ID | Gap | Impact |
 |----|-----|--------|
-| R-1 | No self-serve signup/request-access | Manual issuance only (OK for tenant-zero) |
-| R-3 | No tenant teardown route | Exit is manual; risk if deletion is requested |
-| R-4 | Agent keys only in provision response | Custody procedure mandatory (step 3) |
+| R-1 | Self-serve signup SHIPPED (v0.43.23); invite gate built but unarmed | Open signup on production is a live ROBERT DECISION (open funnel vs `ANGELAGENT_ADMISSION_TOKEN`) |
+| R-3 | ~~No tenant teardown route~~ FIXED v0.43.24 | Exit is a supported, audited, fail-closed flow |
+| R-4 | ~~Agent keys only in provision response~~ FIXED v0.43.24 | Credentials-once panel + vault download in the Admin path |
 | R-0 | Pay path untested end-to-end | $1 test pay is the first checklist item for a reason |

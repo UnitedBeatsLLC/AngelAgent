@@ -801,7 +801,28 @@
               </button>
               <span id="provisionOut" class="status"></span>
             </div>
+            <!-- R-4: the credentials-once capture panel (rehearsal finding:
+                 keys were only in the network response). Rendered after
+                 provisioning with copy/show/download actions; keys live in
+                 the DOM as text nodes only. -->
+            <div id="provisionKeys"></div>
           </details>
+          <!-- R-3: tenant inventory + teardown (exact-id confirmation) -->
+          <div class="row" style="margin-top: 0.6em">
+            <button
+              id="loadTenantsBtn"
+              type="button"
+              title="List every tenant with its size and open the teardown path. Teardown is irreversible and asks you to type the exact tenant id."
+            >
+              Load tenants
+            </button>
+            <span id="tenantListOut" class="status"></span>
+          </div>
+          <ul
+            id="tenantList"
+            title="Tenant inventory - each row shows size and offers teardown with exact-id confirmation"
+            data-empty="No tenants loaded yet — press “Load tenants” to read the inventory."
+          ></ul>
         </div>
         <div class="panel">
           <h2

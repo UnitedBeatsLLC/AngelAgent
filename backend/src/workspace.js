@@ -11,6 +11,7 @@ import {
 	readFileSync,
 	writeFileSync,
 	readdirSync,
+	rmSync,
 } from "node:fs";
 import { join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,6 +63,20 @@ export class WorkspaceConfig {
 
 	dirFor(tenantId) {
 		return join(this.base, tenantId);
+	}
+
+	// Teardown (R-3): remove the tenant's whole config tree. The tenantId is
+	// resolved through the same normalize guard as safePath so a crafted id
+	// (../../..) cannot turn teardown into a recursive delete outside base.
+	// Returns the removed path or null when there was nothing (or the id
+	// escapes) - the caller reports the outcome honestly instead of assuming.
+	removeTenant(tenantId) {
+		const dir = normalize(join(this.base, String(tenantId)));
+		if (!dir.startsWith(normalize(this.base)) || dir === normalize(this.base))
+			return null;
+		if (!existsSync(dir)) return null;
+		rmSync(dir, { recursive: true, force: true });
+		return dir;
 	}
 
 	ensure(tenantId) {

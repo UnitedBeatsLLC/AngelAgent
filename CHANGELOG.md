@@ -1,6 +1,13 @@
 # Changelog
 
 
+## 0.43.24 — 2026-12-07
+
+- **R-3 tenant teardown** (ONBOARDING.md rehearsal finding): `DELETE /api/tenants/:id` with fail-closed guards — typed exact-match `confirm=<tenantId>`, GAP-1 pin semantics (cross-tenant token → 403 `deny-because-scoped`), connector tokens refused outright (a paired extension is never tenant admin), operator-only cross-tenant deletes, 404 on unknown ids. One `Store.deleteTenantCascade` purges every tenant-owned surface (sessions+messages, tasks, approvals, facts, checkpoints, connectors, agents, channels, secure messages, replay nonces, pairing codes, connector tokens, spaces, workspace tree) and leaves exactly one `tenant.deleted` audit tombstone with the counts. Sibling-prefix safety proven ("acme" teardown leaves "acme2" intact), idempotent, re-provision after teardown works (no stale 409). Admin UI: tenant inventory (`GET /api/tenants`, safe fields, pinned callers see only their own row) + Teardown action with typed confirmation and inline purged counts.
+- **R-4 agent-key capture UI**: the Admin provision path no longer says "check the network response" — provisioning now renders the credentials-once panel (copy per layer, show-on-demand, and a vault-ready Download-all-keys .json) with keys as text nodes only (h()/fill(), no innerHTML).
+- `Store.save()` atomic replace gains a bounded retry on Windows transient-lock errors (EPERM/EACCES/EBUSY on tmp→db rename — hit in tests and on the dev host; after 5 attempts the error surfaces honestly).
+- Suite 97/97 (was 95) — `backend/test/tenant-teardown.test.js` (2 tests: cascade unit + live route guards) wired into the suite runner and the verify gate. VERSION.md was drifting (0.43.12 while commits said 0.43.23; runtime reads it via version.js) — resynced, backend/package.json follows.
+
 ## 0.43.20 — 2026-12-06
 
 - (Cross-lane, merged + re-verified this lane) **R-1 self-serve signup**: landing-page signup over the proven provision contract; R-1 runs pre-credential (connector/claim precedent) + an invite-only admission gate. Shipping lane claimed 67/67; re-verified green on merge (signup-selfserve suite 4/4).
