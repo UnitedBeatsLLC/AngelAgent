@@ -40,13 +40,24 @@ to any model vendor.
    384-dim vector search (pgvector-ready Postgres). Per-topic information-flow
    rules are *shown to employees* — privacy that people can read, not policies
    buried in ToS.
+   Vectors are *model-tagged* (no-mix rule): facts embedded by different models
+   never blend in one search, so an embedder cutover is a safe, reversible flag
+   flip instead of a re-index gamble.
 6. **Signed agent identity.** Ed25519 identities, signed envelopes, replay
    rejection, hierarchical observation (coordinators see descendants; DMs are
    never third-party observable). Agents can discover and message each other
    across machines and harnesses.
+   Browser surfaces join the same trust fabric through a connector web
+   extension whose key custody never leaves its service worker (the signed
+   envelope is the interop baseline; extensions are *harness connectors*, never
+   core).
 7. **Portability.** Secret-free tenant export/import; per-tenant workspace
    config files (AGENTS/SOUL/IDENTITY/USER/MEMORY/HEARTBEAT/TOOLS-style layers);
    config is data, not code.
+   The proving path is a real *tenant-zero* rehearsal: onboard a real business
+   with its real hierarchy and drive it through a full week of real work before
+   the first dollar is taken. The demo is the dress rehearsal; the customer is
+   the show.
 8. **Honesty surfaces.** Every status view reports what is actually true
    (`/api/memory/backend` says which store answered; sandbox capabilities state
    the driver's real limits). The system never claims capability it lacks.
