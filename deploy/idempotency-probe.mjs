@@ -84,22 +84,32 @@ const peek = (label, r) => {
 
 const id = identity();
 const sender = `idempotency-probe-${Date.now()}`;
+const recipient = `idempotency-probe-recv-${Date.now()}`;
 const TENANT = "demo"; // labeled probe artifacts live in the demo tenant
-const reg = await angel(`/api/agents/register?tenant=${TENANT}`, {
-	method: "POST",
-	body: JSON.stringify({
-		id: sender,
-		tenantId: TENANT,
-		platform: "probe",
-		role: "worker",
-		publicKeyPem: id.publicKeyPem,
-	}),
-});
-check(reg.status === 201 || reg.status === 200, "agent registered", `status ${reg.status}`);
+// Register BOTH ends. The probe proves DELIVERY IDEMPOTENCY - the recipient
+// is incidental - and the real `coordinator` agent lives in whatever tenant
+// the deployment chose (cross-tenant sends are correctly denied, which is
+// exactly what a probe hardcoded to `to: coordinator` hit on 2026-12-08).
+for (const [aid, role] of [
+	[sender, "worker"],
+	[recipient, "coordinator"],
+]) {
+	const reg = await angel(`/api/agents/register?tenant=${TENANT}`, {
+		method: "POST",
+		body: JSON.stringify({
+			id: aid,
+			tenantId: TENANT,
+			platform: "probe",
+			role,
+			publicKeyPem: id.publicKeyPem,
+		}),
+	});
+	check(reg.status === 201 || reg.status === 200, `agent registered: ${aid}`, `status ${reg.status}`);
+}
 
 const env = {
 	sender,
-	to: "coordinator",
+	to: recipient,
 	channelId: "",
 	ts: Date.now(),
 	nonce: `probe-${Date.now()}`,
@@ -145,7 +155,7 @@ peek("r3", r3);
 check(r3.status === 409, "same nonce + different body -> 409", `status ${r3.status}`);
 
 // 4) the invariant: exactly one row for the nonce despite double submission
-const inbox = await angel(`/api/messages/inbox?agent=coordinator&tenant=${TENANT}`);
+const inbox = await angel(`/api/messages/inbox?agent=${recipient}&tenant=${TENANT}`);
 const mine = (inbox.body || []).filter((m) => m.nonce === env.nonce);
 check(mine.length === 1, "one envelope, one delivery, ever", `rows=${mine.length}`);
 
