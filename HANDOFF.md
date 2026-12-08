@@ -863,3 +863,17 @@ reconciled). Live-verified: 3 catalog models answered with real usage + synthesi
 Residual WARN resolved enough to close: "1 models, 0 tokens" gone. Remaining
 open items unchanged (QA-residue DELETE surface, Muse thread identification,
 soak day ~2/7, Robert desk items).
+
+---
+
+## 2026-12-08 cycle 3 - delete surfaces + residue cleanup (v0.43.32)
+
+Shipped the missing DELETE surfaces (facts + tasks, scoped/audited/UI-wired) and
+the PATCH /api/tasks/:id tenant guard, then cleaned ALL QA residue from
+production live (7 artifacts, 0 remaining). Gotchas earned this cycle:
+facts are keyed by ${tenantId}:${role}:${key} not id (id lookups must scan);
+the fail-closed 404 tests could NOT distinguish route-miss from not-found -
+the happy-path test is what caught it; version collided with the parallel
+lane's own v0.43.31 AGAIN (renumbered to 0.43.32 mid-rebase, changelog-as-
+arbiter). Lane's v0.43.31 leg-2 injection fixes merged in clean (their 10
+adapter-inject tests + my 3 = tests/ 103; VERIFY 202/202).
