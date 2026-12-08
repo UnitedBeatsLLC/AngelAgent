@@ -1,5 +1,44 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-08 (cycle 4) — production audit: P1 claim-gate hole (proxy-defeated loopback) found + fixed live, CSP/HSTS landed, tenant-zero soak unblocked (v0.43.35)
+
+**The P1 (fix + regression tests in `backend/test/claim-loopback.test.js`):
+`/api/connector/claim`'s loopback-only gate checked `req.socket.remoteAddress`
+alone — behind the host's nginx (`proxy_pass 127.0.0.1:4173`) EVERY proxied
+request looks loopback, so remote claimants reached pairing-code validation
+(proven live: remote POST -> 404 code-not-found instead of the 403). Fixed
+with proxy-aware `clientIpOf()` (XFF LAST entry = proxy-appended real client;
+X-Real-IP fallback; peer AND resolved client must be loopback). The per-IP
+rate limiter had the same blind spot and now shares the helper. Re-probed
+live: 403 `deny-because-scoped: pairing is loopback-only`.**
+
+Also landed: SPA CSP (`script-src 'self'`, zero-breakage proven before
+deploy — deliberately NOT in SECURITY_HEADERS because /spaces/:id's sandbox
+CSP would be silently overridden by the spread), HSTS at the vhost, and the
+duplicate X-Frame-Options (DENY vs SAMEORIGIN) dedup. Browser sweep clean
+under CSP: 5/5 views, 0 findings, wire-evidence counters on (an empty
+snapshot is not a clean page — the first run taught that).
+
+**The daily tenant-zero soak was dead on a probe bug**: hardcoded tenant id
+`unitedbeats` collided with the previous run's tenant every rerun (the
+self-serve provision was RIGHT to reject). Per-run unique id + self-teardown
+(R-3) fixes it; a pre-existing tenant is never probe property. Inference
+steps now bound their HTTP time and FAIL with the reason (undici's default
+headers timeout crashed the run mid-work-item).
+
+**Muse leg: BLOCKED** (documented in docs/QA-AUDIT-2026-12-08.md §6): the
+user's Edge has no CDP (Chromium 136+ default-profile wall) and must not be
+relaunched. Exit conditions: automation-designated profile with muse.ai
+signed in, or the A2A connector extension paired in the user's browser
+(the v0.43.34 rig proves that chain).
+
+**Next agent:** audit tools live in `tools/qa-audit/` (prod-audit.mjs browser
+sweep + api-sweep.mjs fail-closed sweep) — re-run both after any deploy;
+they are the standing audit legs. Audit report:
+`docs/QA-AUDIT-2026-12-08.md`. Pending: tenant-zero final ACCEPT line (was
+mid-inference at handoff), memory-model cutover probes ~2026-12-13, and
+Robert's signup-gate decision.
+
 ## 2026-12-08 (cycle 3) — QA-RIG: both A2A legs proven end-to-end, the stale-worker gotcha, and the pgvector composition contract (v0.43.34, backend 108/108)
 
 **QA-RIG (tools/qa-rig/run-rig.mjs) is PASS (leg-1 PASS, leg-2 PASS)** — the
