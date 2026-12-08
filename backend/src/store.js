@@ -331,6 +331,19 @@ export class Store {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
   }
+  // Aggregate embedder-tag counts (METADATA, not vector data - the no-leak
+  // contract strips embeddings from every API surface; these counts are how
+  // the cutover probe proves the model path is actually live without
+  // trusting the flag: write a fact, watch the model tag's count move.
+  // MEMORY_CUTOVER_RUNBOOK §2.
+  factsByModel() {
+    const counts = {};
+    for (const f of Object.values(this.db.facts)) {
+      const tag = f.embeddingModel || EMBED_HASH;
+      counts[tag] = (counts[tag] || 0) + 1;
+    }
+    return counts;
+  }
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)
       .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
@@ -446,9 +459,29 @@ import { embedTextAsync, hashEmbed, EMBED_HASH } from "./embedder.js";
 
 // Search blend weights (original 50/50; consensus step 4 recalibrates these
 // on a real baseline corpus once the model embedder is live - do not "tune"
-// them by feel before that).
-const BLEND_KEYWORD = 0.5;
-const BLEND_VECTOR = 0.5;
+// them by feel before that). Env-configurable for the cutover (runbook §3:
+// measured basis on a real model is vector 0.7 / keyword 0.3) via
+// ANGELAGENT_MEMORY_BLEND="vector/keyword" (e.g. "0.7/0.3"); the DEFAULT
+// stays 0.5/0.5 so flag-off behavior is byte-identical. Invalid values warn
+// loudly and use the default - this codebase does not silently accept
+// garbage config (no-silent-fallbacks), and a mis-tuned blend is degradation
+// anyway, never data loss.
+export function readBlend(spec = process.env.ANGELAGENT_MEMORY_BLEND || "") {
+  const s = String(spec).trim();
+  const m = s.match(/^(\d(?:\.\d+)?)\/(\d(?:\.\d+)?)$/);
+  if (!m) {
+    if (s) console.warn(`[memory] ANGELAGENT_MEMORY_BLEND="${s}" is not "vector/keyword" (e.g. 0.7/0.3) - using 0.5/0.5`);
+    return { vector: 0.5, keyword: 0.5 };
+  }
+  const vector = Number(m[1]);
+  const keyword = Number(m[2]);
+  if (vector <= 0 || keyword <= 0 || vector > 1 || keyword > 1) {
+    console.warn(`[memory] ANGELAGENT_MEMORY_BLEND="${s}" out of range (each 0..1, > 0) - using 0.5/0.5`);
+    return { vector: 0.5, keyword: 0.5 };
+  }
+  return { vector, keyword };
+}
+const { vector: BLEND_VECTOR, keyword: BLEND_KEYWORD } = readBlend();
 
 export function embedText(text) {
   return hashEmbed(text);

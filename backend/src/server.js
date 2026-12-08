@@ -6,7 +6,8 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store } from "./store.js";
+import { Store, readBlend } from "./store.js";
+import { flagModel } from "./embedder.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { WorkspaceConfig, visibleForScope } from "./workspace.js";
 import { DEFAULT_FLOW_RULES } from "./tenant.js";
@@ -1900,10 +1901,23 @@ const server = createServer(async (req, res) => {
 			return json(res, 200, a);
 		}
 		if (p === "/api/memory/backend" && req.method === "GET") {
+			// Embedder observability (cutover runbook §2: "do not trust the flag
+			// alone"): flagModel is what the flag INTENDS; factsByModel is the
+			// runtime truth of what actually produced vectors; blend is the
+			// active search weighting (cutover recalibration lives there). Tag
+			// counts are aggregate metadata - embedding VECTORS still never
+			// leave the API (the v0.27.1 no-leak contract).
+			const embedder = {
+				flag: process.env.ANGELAGENT_EMBEDDER || "off",
+				flagModel: flagModel(),
+				factsByModel: store.factsByModel(),
+				blend: readBlend(),
+			};
 			return json(
 				res,
 				200,
-				pg
+				{
+					(pg
 					? {
 							// Honest label: when the psql transport runs inside the user's
 							// VM (per-VM Postgres placement), say so — the dashboard and

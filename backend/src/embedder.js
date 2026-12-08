@@ -90,6 +90,15 @@ function modelEmbed(text) {
 // tag records WHICH embedder produced the vector, so a degraded write is
 // discoverable (facts tagged fnv-hash-v1 while the flag says model = the
 // model was down at write time).
+//
+// flagModel() answers "what does the flag INTEND for new writes" without
+// spawning the runner (a health check must not cost a 666ms model load).
+// The runtime truth lives in the per-fact tags - /api/memory/backend reports
+// both so the cutover probe can verify the path is actually live
+// ("do not trust the flag alone", MEMORY_CUTOVER_RUNBOOK §2).
+export function flagModel() {
+  return modelEnabled() ? EMBED_MODEL : EMBED_HASH;
+}
 export async function embedTextAsync(text) {
   if (modelEnabled()) {
     try {
