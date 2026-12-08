@@ -7,6 +7,7 @@
 - **R-4 agent-key capture UI**: the Admin provision path no longer says "check the network response" — provisioning now renders the credentials-once panel (copy per layer, show-on-demand, and a vault-ready Download-all-keys .json) with keys as text nodes only (h()/fill(), no innerHTML).
 - `Store.save()` atomic replace gains a bounded retry on Windows transient-lock errors (EPERM/EACCES/EBUSY on tmp→db rename — hit in tests and on the dev host; after 5 attempts the error surfaces honestly).
 - Suite 97/97 (was 95) — `backend/test/tenant-teardown.test.js` (2 tests: cascade unit + live route guards) wired into the suite runner and the verify gate. VERSION.md was drifting (0.43.12 while commits said 0.43.23; runtime reads it via version.js) — resynced, backend/package.json follows.
+- Flake killed: `kernel.test.js`'s MCP stdio test slept a fixed 1200ms before asserting on responses — a contended box boots mcp-server.js slower and failed with `serverInfo.name undefined`. Now waits for the last response (id 3) with a 15s deadline. VERIFY OK x2.
 
 ## 0.43.20 — 2026-12-06
 
