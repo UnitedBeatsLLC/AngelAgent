@@ -141,7 +141,12 @@ async function main() {
 	});
 	report.phases.push({ phase: "shell", result: shell.result?.value });
 
-	// 3. inject the gateway token (if provided) and reload to cross the gate
+	// 3. inject the gateway token (if provided) and reload to cross the gate.
+	// Verification is a REAL authed call, not a word-match on the page: the
+	// product's status banner legitimately says "gated" on a gated DEPLOYMENT
+	// even when the visitor holds a valid token (deployment-gated vs
+	// visitor-locked-out are different states - the old includes('gated')
+	// check could not tell them apart and reported false positives).
 	if (TOKEN_FILE && fs.existsSync(TOKEN_FILE)) {
 		const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
 		await send("Runtime.evaluate", {
@@ -150,8 +155,15 @@ async function main() {
 		await send("Page.reload", { ignoreCache: true });
 		await sleep(3500);
 		const after = await send("Runtime.evaluate", {
-			expression: `(() => ({ gated: document.body.innerText.includes('gated') }))()`,
+			expression: `(async () => {
+				const t = localStorage.getItem('angelagent-gateway-token') || '';
+				if (!t) return { tokenStored: false, authenticated: false };
+				const r = await fetch('/api/tenants', { headers: { authorization: 'Bearer ' + t } });
+				const body = await r.json().catch(() => ({}));
+				return { tokenStored: true, authenticated: r.status === 200 && Array.isArray(body.tenants), status: r.status };
+			})()`,
 			returnByValue: true,
+			awaitPromise: true,
 		});
 		report.phases.push({ phase: "auth", result: after.result?.value });
 	}

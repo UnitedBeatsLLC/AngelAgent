@@ -2411,11 +2411,21 @@ async function renderPushSubs() {
 // name the mode and the expected header so a 401 is never a mystery. Public
 // (ungated) tenants stay silent: no banner to hide behind. Advisory-only:
 // a failure here must never block boot.
+// Honesty fix (dual-agent audit 2026-12-07): the banner used to say "Workspace
+// is gated" even for a visitor who had ALREADY pasted the token - conflating
+// "the deployment requires auth" with "you are locked out". Now it reads the
+// browser's own token and names the visitor's actual state.
 async function authStatusBanner() {
 	try {
 		const st = await api("/api/auth/status");
 		if (st?.required) {
-			showBanner(`Workspace is gated (${st.mode}). Calls need ${st.header}.`, "info");
+			const hasToken = Boolean(localStorage.getItem("angelagent-gateway-token"));
+			showBanner(
+				hasToken
+					? `Gateway token set — calls are authenticated (${st.mode}); header: ${st.header}.`
+					: `Workspace is gated (${st.mode}). Calls need ${st.header}.`,
+				hasToken ? "ok" : "info",
+			);
 		}
 	} catch { /* advisory-only */ }
 }
