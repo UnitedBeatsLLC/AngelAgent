@@ -795,3 +795,20 @@ demo. Clearly labeled; cleanup needs the missing DELETE surface.
 usage accounting); Muse cross-check leg not dispatched (thread identification
 pending); ROBERT-DECISION items unchanged (signup gate arming, Kennedy send,
 Mercury $1 test).
+
+---
+
+## 2026-12-08 cycle 2 - council resurrection (v0.43.29)
+
+The multi-model council was silently DEAD in production (curl-proof: models
+[None], answers all "kernel 404", empty synthesis under the "1 models, 0 tokens"
+success label). The probe campaign's "council ambiguous" WARN was this defect.
+Fixed by routing council answers through the tenant's real provider (the chat
+path) instead of the kernel TOOL host, with a tolerant model-discovery chain and
+honest 502s (all-failed / no-models) replacing silently empty results.
+Gateway.complete gained strict mode (mock fallback suppressed where answers get
+reconciled). Live-verified: 3 catalog models answered with real usage + synthesis.
+
+Residual WARN resolved enough to close: "1 models, 0 tokens" gone. Remaining
+open items unchanged (QA-residue DELETE surface, Muse thread identification,
+soak day ~2/7, Robert desk items).
