@@ -122,7 +122,7 @@
   'vector search OFF') + a semantic-probe sanity check. NOTE: the deploy
   tar EXCLUDES the runner/models (v0.43.24) — re-stage manually if the
   server is rebuilt.
-- [ ] **Verify whether `SYNC_AUTH_TOKEN` is still expected**: the old env-
+- [x] CLOSED as stale (2026-12-08): SYNC_AUTH_TOKEN and the sync_protocol_* scripts it guarded exist nowhere in the active tree (AngelAgent, unitedbeats, super-repo root all searched) - that tooling was cleaned up in the repo sanitization. No live code references the token; nothing to verify.
   hygiene check text promised to ship it; the live `/etc/angelagent.env` has no
   such key. Either it moved or the promise rotted — settle it, then keep the
   env inventory in DEPLOY.md accurate.
