@@ -1,0 +1,125 @@
+{
+  "base": "https://unitedbeats.net",
+  "cdpPort": 9333,
+  "primary9222": false,
+  "browser": "Edg/158.0.4370.61",
+  "at": "2026-12-08T16:54:04.675Z",
+  "snapshots": {
+    "/": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "console",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 2034,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    },
+    "signup": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "signup",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 1579,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    },
+    "console": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "console",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 2034,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    },
+    "automate": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "automate",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 2370,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    },
+    "memory": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "memory",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 5495,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    },
+    "admin": {
+      "visibleViews": [
+        "signup",
+        "console",
+        "automate",
+        "memory",
+        "admin",
+        "console"
+      ],
+      "activeView": "admin",
+      "skeletons": 0,
+      "brokenImages": [],
+      "bodyTextLen": 4921,
+      "title": "Demo Business - AngelAgent",
+      "hash": ""
+    }
+  },
+  "findings": {
+    "console": [],
+    "exceptions": [],
+    "log": [],
+    "netFailed": [],
+    "httpErrors": [],
+    "other": []
+  },
+  "traffic": {
+    "responses": 39,
+    "consoleAll": 0,
+    "pageEvents": 6
+  },
+  "counts": {
+    "console": 0,
+    "exceptions": 0,
+    "log": 0,
+    "netFailed": 0,
+    "httpErrors": 0
+  }
+}
