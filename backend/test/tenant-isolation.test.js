@@ -10,6 +10,9 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { sign as cryptoSign } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	draftEnvelope,
 	signEnvelope,
@@ -63,6 +66,16 @@ before(async () => {
 	process.env.ANGELAGENT_AUTH_TOKEN = TOKEN;
 	process.env.ANGELAGENT_SANDBOX_DRIVER =
 		process.env.ANGELAGENT_SANDBOX_DRIVER || "workspace";
+	// Isolate the store: the server module falls back to the shared
+	// backend/data/angelagent.json when ANGELAGENT_DB is unset, and npm test runs
+	// files in PARALLEL processes - kernel.test.js wrote that same file and the
+	// interleaved saves evicted our tenants mid-run (the "tenant not found" flake
+	// behind tools/stream, 2026-12-08). Set before the server import below so the
+	// store is constructed on this file's own temp DB.
+	process.env.ANGELAGENT_DB = join(
+		mkdtempSync(join(tmpdir(), "tenant-isolation-")),
+		"db.json",
+	);
 	({ server } = await import("../src/server.js"));
 	await new Promise((r) => server.listen(0, r));
 	base = `http://localhost:${server.address().port}`;

@@ -4,6 +4,17 @@ import { createServer } from "node:http";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Isolate this file's store: without ANGELAGENT_DB the server module falls
+// back to backend/data/angelagent.json - SHARED by every test process npm test
+// runs in parallel, so one file's writes clobber another's in-memory tenants
+// (the intermittent "tenant not found" behind the tools/stream flake,
+// 2026-12-08). server.js is dynamically imported inside the tests below, so
+// setting the env here lands before its store is constructed.
+process.env.ANGELAGENT_DB = join(
+	mkdtempSync(join(tmpdir(), "kernel-test-")),
+	"db.json",
+);
 import { KernelClient } from "../src/kernel.js";
 
 // Stub TormentNexus kernel: Anthropic-style /v1/messages (JSON + SSE), /health.

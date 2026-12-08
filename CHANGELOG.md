@@ -1,3 +1,26 @@
+## [0.43.27] - 2026-12-08
+
+### Fixed
+
+- **Tenant-scope P0 (cross-tenant write hole):** eight POST/PUT handlers resolved
+  the tenant from the request body's `tenantId` first (`store.getTenant(b.tenantId ||
+  "demo")` at the tasks/memory writes; six more `(b.tenantId && ...) || tenantOf(req)`
+  body-first sites at flow-rules/manifest/connectors/spaces/objectives). The UI never
+  sends `tenantId`, so every probe add silently landed in tenant `"demo"` while the
+  UI cleared the form as if it had succeeded - the backend twin of the silent UI
+  failures, and a real tenant-isolation breach for any caller that supplied a foreign
+  id. All eight now use the fail-closed `tenantFromBody(req, b)` contract (body >
+  query > pin, 403 on pin mismatch, 404 on unknown tenant). Live round-trip verified
+  (fact persists in the pinned tenant, `"demo"` gains nothing). Probe key purged from
+  production.
+- **Verify-gate flake (intermittent "tenant not found" behind `tools/stream`):**
+  `backend/test/kernel.test.js` and `backend/test/tenant-isolation.test.js` booted
+  the real server without `ANGELAGENT_DB`, so they shared the default
+  `backend/data/angelagent.json` with each other while `npm test` ran the files in
+  parallel processes - interleaved saves evicted each other's in-memory tenants
+  mid-run (~1-in-3 VERIFY failures). Both now isolate their store on a temp DB before
+  the server import. VERIFY OK x3 (99/99).
+
 # Changelog
 ## 0.43.26 — 2026-12-07
 

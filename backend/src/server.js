@@ -258,7 +258,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/flow-rules" && req.method === "PUT") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			// A topic's rule may only change after the change is shown to employees.
 			if (b.notifyEmployees !== true)
@@ -617,7 +617,7 @@ const server = createServer(async (req, res) => {
 		// one tenant (the GAP-1 pin model reuses the request gate).
 		if (p === "/api/connector/pair" && req.method === "POST") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			const code = randomBytes(9).toString("base64url"); // 12 chars, unguessable
 			const rec = {
@@ -755,7 +755,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/connectors" && req.method === "POST") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			const errors = validateConnector(b);
 			if (errors.length) return json(res, 400, { error: errors.join("; ") });
 			const c = store.putConnector(normalizeConnector(t.id, b));
@@ -1588,7 +1588,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/spaces" && req.method === "POST") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			if (!b.name || !b.html)
 				return json(res, 400, { error: "name and html required" });
 			if (String(b.html).length > 200_000)
@@ -1625,7 +1625,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/council" && req.method === "POST") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			if (!b.prompt) return json(res, 400, { error: "prompt required" });
 			const session = b.sessionId ? store.getSession(b.sessionId) : null;
@@ -1657,7 +1657,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/objectives" && req.method === "POST") {
 			const b = await body(req);
-			const t = (b.tenantId && store.getTenant(b.tenantId)) || tenantOf(req);
+			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
 			if (!b.title || !b.prompt)
 				return json(res, 400, { error: "title and prompt required" });
@@ -1802,7 +1802,8 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/tasks" && req.method === "POST") {
 			const b = await body(req);
-			const t = store.getTenant(b.tenantId || "demo");
+			const t = tenantFromBody(req, b);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			return json(
 				res,
 				201,
@@ -1929,7 +1930,8 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === "/api/memory" && req.method === "POST") {
 			const b = await body(req);
-			const t = store.getTenant(b.tenantId || "demo");
+			const t = tenantFromBody(req, b);
+			if (!t) return json(res, 404, { error: "tenant not found" });
 			const fact = await store.putFact({
 				tenantId: t.id,
 				role: b.role || "*",
