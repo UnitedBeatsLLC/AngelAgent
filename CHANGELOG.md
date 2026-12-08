@@ -1,3 +1,26 @@
+## [0.43.29] - 2026-12-08
+
+### Fixed
+
+- **Council was 100% dead on production (live curl diagnosis):** `POST /api/council`
+  returned `models: [None]`, every answer `ok=false "kernel 404"`, and an EMPTY
+  synthesis - while the UI rendered "1 models, 0 tokens" as if resolved. Root
+  causes: (1) model discovery probed only `${kernel.baseUrl}/v1/models` (the
+  kernel 404s it) and fell back to `[kernel.model]`, which is undefined for the
+  ambient client; the `!id.includes("/")` filter also gutted legitimate
+  namespaced ids; (2) answers went through `KernelClient` `/v1/messages` (also
+  404) instead of the tenant's actual provider - chat always worked because it
+  routes via `gateway.complete(tenant, ...)`. Now: discovery is a tolerant chain
+  (explicit models > tenant.provider.models > provider/kernel catalogs at
+  `/models` and `/v1/models` > configured model), the roster never holds falsy
+  ids, answers route through the tenant's provider with a per-model override
+  (kernel-kind tenants keep the per-model KernelClient contract pinned by
+  kernel.test.js), usage is summed per answer, an all-failed council THROWS 502
+  with per-model errors, and `Gateway.complete` gained `strict` (no mock
+  fallback for deliberation surfaces). Regression pack:
+  tests/council-routing.test.js 3/3 (catalog discovery with slash ids, usage
+  summed 15/21, 502 on all-failed, 502 on no-working-model).
+
 ## [0.43.28] - 2026-12-08
 
 ### Fixed

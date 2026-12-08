@@ -244,31 +244,84 @@ export class AgentRuntime {
 		if (!prompt)
 			throw Object.assign(new Error("prompt required"), { status: 400 });
 		const kernel = this.kernelFor(tenant);
-		let modelIds = models?.length ? models : null;
-		if (!modelIds) {
-			try {
-				const res = await fetch(`${kernel.baseUrl}/v1/models`, {
-					signal: AbortSignal.timeout(4000),
-				});
-				const data = await res.json();
-				const ids = (data.data || [])
-					.map((m) => m.id)
-					.filter((id) => !id.includes("/"));
-				modelIds = [...new Set(ids)].slice(0, 3);
-			} catch {
-				modelIds = [kernel.model];
+		// Model roster (2026-12-08 live fix): the old code probed ONLY
+		// `${kernel.baseUrl}/v1/models` and fell back to [kernel.model] on any
+		// throw - the kernel 404s that path and the ambient client's .model is
+		// undefined, so the roster became [undefined] and the UI showed a dead
+		// council as "1 models, 0 tokens". Discovery is now a tolerant chain over
+		// the catalog shapes that actually exist, and the roster is never allowed
+		// to hold falsy ids. (Also dropped the !id.includes("/") filter - it
+		// gutted legitimate namespaced ids like openai/gpt-4o along with aliases.)
+		const provider = providerForTenant(tenant);
+		let modelIds = (models || []).filter(Boolean);
+		if (!modelIds.length)
+			modelIds = [...(tenant.provider?.models || [])].filter(Boolean);
+		if (!modelIds.length) {
+			const bases = [...new Set(
+				[provider.baseUrl || "", kernel.baseUrl || ""].filter(Boolean),
+			)];
+			const found = [];
+			for (const base of bases) {
+				for (const pth of ["/models", "/v1/models"]) {
+					try {
+						const res = await fetch(base + pth, {
+							signal: AbortSignal.timeout(4000),
+						});
+						if (!res.ok) continue;
+						const data = await res.json();
+						for (const m of data.data || []) if (m && m.id) found.push(m.id);
+					} catch {
+						/* next source - a missing catalog is not fatal here */
+					}
+				}
+				if (found.length) break;
 			}
+			modelIds = [...new Set(found)].slice(0, 3);
 		}
-		if (!modelIds.length) modelIds = [kernel.model];
+		if (!modelIds.length) {
+			const fallbackModel =
+				tenant.provider?.model || kernel.model || provider.model;
+			if (fallbackModel) modelIds = [fallbackModel];
+		}
+		if (!modelIds.length)
+			// Honest failure: a council with no models must SAY so, not render an
+			// empty synthesis under a success label (the exact 2026-12-08 defect).
+			throw Object.assign(
+				new Error(
+					"no council models available (no explicit models, no provider catalog, no configured model)",
+				),
+				{ status: 502 },
+			);
 		const answers = await Promise.all(
 			modelIds.map(async (model) => {
 				try {
-					const client = new KernelClient({ baseUrl: kernel.baseUrl, model });
-					const out = await client.complete({
-						system: composePrompt({ tenant, role: session?.role || "owner" })
-							.text,
-						messages: [{ role: "user", content: prompt }],
-					});
+					let out;
+					if (tenant.provider?.kind === "kernel") {
+						// kernel-kind tenants: the kernel IS the model host - keep the
+						// per-model client (kernel.test.js pins "answer from council-a").
+						const client = new KernelClient({
+							baseUrl: kernel.baseUrl,
+							model,
+						});
+						out = await client.complete({
+							system: composePrompt({ tenant, role: session?.role || "owner" })
+								.text,
+							messages: [{ role: "user", content: prompt }],
+						});
+					} else {
+						// Everything else answers through the tenant's PROVIDER (litellm /
+						// openai-compatible / mock) with a per-model override - NOT the
+						// kernel client, which is only the TOOL host here (the old path
+						// hit kernel /v1/messages -> 404 -> dead council). strict: no
+						// mock fallback in a deliberation surface.
+						out = await this.gateway.complete(tenant, {
+							model,
+							system: composePrompt({ tenant, role: session?.role || "owner" })
+								.text,
+							messages: [{ role: "user", content: prompt }],
+							strict: true,
+						});
+					}
 					return { model, text: out.text, usage: out.usage, ok: true };
 				} catch (err) {
 					return {
@@ -282,6 +335,19 @@ export class AgentRuntime {
 			}),
 		);
 		const usable = answers.filter((a) => a.ok);
+		if (!usable.length)
+			// All-failed THROWS (2026-12-08): the old code fell through to an
+			// empty synthesis under the "N models" success label - a dead council
+			// that looked resolved. 502 + per-model errors is the honest shape.
+			throw Object.assign(
+				new Error(
+					`all council models failed: ${answers
+						.map((a) => a.model + ": " + a.error)
+						.join("; ")}`,
+				),
+				{ status: 502 },
+			);
+
 		let synthesis = "";
 		if (usable.length === 1) synthesis = usable[0].text;
 		else if (usable.length > 1) {

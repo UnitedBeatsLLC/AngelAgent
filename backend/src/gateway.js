@@ -39,7 +39,7 @@ export class OpenAICompatibleProvider {
 			...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
 		};
 	}
-	async complete({ system, messages }) {
+	async complete({ system, messages, model = null }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
 			headers: {
@@ -47,7 +47,9 @@ export class OpenAICompatibleProvider {
 				...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
 			},
 			body: JSON.stringify({
-				model: this.model,
+				// model override: council-style multi-model calls need per-request
+				// model selection on one configured provider (2026-12-08).
+				model: model || this.model,
 				messages: [
 					...(system ? [{ role: "system", content: system }] : []),
 					...messages,
@@ -484,10 +486,10 @@ export class Gateway {
 			throw err;
 		}
 	}
-	async complete(tenant, { system, messages }) {
+	async complete(tenant, { system, messages, model = null, strict = false }) {
 		const primary = providerForTenant(tenant);
 		try {
-			const out = await primary.complete({ system, messages });
+			const out = await primary.complete({ system, messages, model });
 			this.record(tenant.id, primary.kind, out.usage, true);
 			return out;
 		} catch (err) {
@@ -498,9 +500,11 @@ export class Gateway {
 				false,
 				String(err.message || err),
 			);
-			if (primary.kind !== "mock") {
+			// strict=true (council answers, 2026-12-08): a mock fallback answer is
+			// worse than a failure when the text gets RECONCILED as real output.
+			if (!strict && primary.kind !== "mock") {
 				const fallback = new MockProvider();
-				const out = await fallback.complete({ system, messages });
+				const out = await fallback.complete({ system, messages, model });
 				this.record(tenant.id, "mock", out.usage, true, "fallback");
 				return { ...out, fallback: true };
 			}
