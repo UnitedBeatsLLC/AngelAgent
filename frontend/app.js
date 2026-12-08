@@ -954,19 +954,26 @@ $("#taskForm").onsubmit = async (e) => {
 	$("#taskEvery").value = "";
 	loadTasks();
 };
-$("#heartbeatBtn").onclick = async () => {
+// Shared by the Automate button AND the bureau-notice restore button (R-2):
+// the restore action must live where the problem is announced. outSel lets
+// each caller point at its own status node (Muse audit 2026-12-07 caught the
+// notice telling users to "press Heartbeat" in a panel that had none).
+async function runHeartbeat(outSel = "#heartbeatOut") {
 	let out;
 	try {
 		out = await api("/api/scheduler/run", { method: "POST", body: "{}" });
 	} catch (err) {
-		inlineFail("#heartbeatOut", "Heartbeat", err);
+		inlineFail(outSel, "Heartbeat", err);
 		return;
 	}
-	$("#heartbeatOut").textContent =
-		`scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
+	const node = typeof outSel === "string" ? $(outSel) : outSel;
+	if (node)
+		node.textContent =
+			`scheduler: ${out.dueTaskIds.length} task(s), ${out.objectiveRuns} objective run(s)`;
 	loadTasks();
 	loadObjectives();
-};
+}
+$("#heartbeatBtn").onclick = () => runHeartbeat();
 $("#objectiveForm").onsubmit = async (e) => {
 	e.preventDefault();
 	const mins = Number($("#objEvery").value);
@@ -1209,10 +1216,22 @@ async function loadMessages() {
 						h(
 							"li",
 							{},
-							`${a.id} — silent since ${String(a.lastSeen || "unknown").slice(0, 10)} (no heartbeat; press Heartbeat to restore)`,
+							`${a.id} — silent since ${String(a.lastSeen || "unknown").slice(0, 10)} (no heartbeat; run the button below to restore)`,
 						),
 					),
 				),
+				// The restore action lives HERE, next to the problem it fixes —
+				// the Automate panel's heartbeat button is in another view.
+				h(
+					"button",
+					{
+						type: "button",
+						title: "Run all due scheduled tasks and objectives now — a fresh heartbeat restores these integrations' liveness.",
+						onclick: () => runHeartbeat("#bureauHeartbeatOut"),
+					},
+					"Run heartbeat now",
+				),
+				h("span", { class: "status", id: "bureauHeartbeatOut" }),
 			);
 		}
 	}
@@ -1454,6 +1473,13 @@ async function loadSystem() {
 		const rows = [
 			["Service", `${health.service} v${health.version} - ok: ${health.ok}`],
 			[
+				"Frontend bundle",
+				// The Muse audit (2026-12-07) could not confirm which build a browser
+				// actually received. This reads the angelagent-version meta tag so
+				// the answer is visible without DevTools.
+				`v${document.querySelector('meta[name="angelagent-version"]')?.content || "unknown"} (this bundle)`,
+			],
+			[
 				"TormentNexus kernel",
 				kernel.ok
 					? `${kernel.service} v${kernel.version || "?"} at ${kernel.baseUrl}`
@@ -1589,8 +1615,17 @@ $("#provisionBtn").onclick = async () => {
 			"Paste the tenant hierarchy JSON first - nothing to provision yet.";
 		return;
 	}
+	// Parse failures get a friendly validation message, not the engine's raw
+	// "Unexpected token..." text (Muse audit 2026-12-07).
+	let hierarchy;
 	try {
-		const hierarchy = JSON.parse($("#hierarchyJson").value);
+		hierarchy = JSON.parse($("#hierarchyJson").value);
+	} catch (err) {
+		$("#provisionOut").textContent =
+			`That is not valid JSON yet: ${String(err?.message || err)} — check for a stray comma, quote, or brace.`;
+		return;
+	}
+	try {
 		const out = await api("/api/tenants/provision", {
 			method: "POST",
 			body: JSON.stringify({ hierarchy }),
@@ -1709,7 +1744,10 @@ async function loadTenants() {
 			),
 		);
 	} catch (err) {
-		out.textContent = err.message;
+		// Named failure like every other surface ("X failed: ..."): this bare
+		// err.message was the one un-prefixed failure line in the app (Muse
+		// audit 2026-12-07).
+		out.textContent = `Load tenants failed: ${err.message}`;
 	}
 }
 async function teardownTenant(t, li) {
