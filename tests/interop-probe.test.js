@@ -54,6 +54,9 @@ async function boot() {
 			platform: "desktop",
 			role: "coordinator",
 			publicKeyPem: coord.publicKeyPem,
+			// The pairing is tenant=demo: the claimed extension now carries its
+			// real tenant (isolation fix), so the counterparty must too.
+			tenantId: "demo",
 		},
 	});
 	return {

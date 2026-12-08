@@ -3,8 +3,31 @@
 
 ## 0.43.25 — 2026-12-07
 
-- **SECURITY: messaging-plane tenant attribution fixed (found by the live v0.43.24 probe).** All three `registerAgent` call sites dropped `tenantId`, so every provisioned agent landed in `"default"` — the messaging plane's cross-tenant send denial compares `agent.tenantId`, which made the 403 unreachable between two DIFFERENT tenants' agents, and per-tenant flow rules resolved against `"default"`. Fixed at the source: `provision.js` stamps the hierarchy's tenant, connector-claim stamps the pairing tenant, and `/api/agents/register` now enforces the GAP-1 pin server-side (a pinned tenant credential can no longer spoof `tenantId` to join another tenant's plane — `deny-because-scoped`). Live symptom that exposed it: the Admin inventory counted 0 agents while teardown purged 2. Adversarial pack +2 tests (cross-tenant envelope send denied 403 / same-tenant 201 / register-spoof 403), suite 99/99 ×2. Connector-test fixture updated to attribute its coordinator to the pairing tenant (it was depending on the bug). `deploy/repair-agent-tenants.mjs` re-stamps existing registry rows on the host (dry-run default, `--apply` to write).
+- **SECURITY: messaging-plane tenant attribution fixed (found independently by BOTH chains; merged union).** All three `registerAgent` call sites dropped `tenantId`, so every provisioned agent landed in `"default"` — the messaging plane's cross-tenant send denial compares `agent.tenantId`, which made the 403 unreachable between two DIFFERENT tenants' agents, and per-tenant flow rules resolved against `"default"`. Fixed at the source in the merge: `provision.js` stamps the hierarchy's tenant (both chains landed the same fix — pre-warm chain's `tenant.id` + probe chain's `h.tenantId`, one survives), connector-claim stamps the pairing tenant, and `/api/agents/register` carries the UNION of both hardenings: the GAP-1 pin check (probe chain — a pinned credential can no longer spoof `tenantId` into another tenant's plane, `deny-because-scoped` 403) AND the no-silent-`default` scope resolution (pre-warm chain — body wins only for unscoped operators, else `tenantOf`, else fail closed 400). Live symptom that exposed it (probe chain): the Admin inventory counted 0 agents while teardown purged 2. Adversarial pack +2 tests (cross-tenant envelope 403 / same-tenant 201 / register-spoof 403). Connector-test fixture now attributes its coordinator to the pairing tenant (it was depending on the bug). `deploy/repair-agent-tenants.mjs` re-stamps existing registry rows on the host (dry-run default, `--apply`).
 - **v0.43.24 live probe** (`tools/cdp-probe-teardown.cjs`, dedicated CDP tab): R-4 keys panel verified live (copy/show/download, keys as text nodes, 0 innerHTML), R-3 inventory + typed-confirm teardown verified live end-to-end through the UI (`deleted — purged 2 agents, 1 audit`, re-delete 404 tombstone-clean), test tenant self-cleaned.
+- **Cross-lane divergence landing.** A parallel lane chain (v0.43.20-24)
+  reimplemented R-3/R-4 and shipped operational fixes while a second chain
+  held four unique items. This landing cherry-picks those four onto the
+  v0.43.24 tip (rescue tags preserve both chains). Landed:
+  - **R-5 work-account surface** (`POST /api/work-accounts` capture +
+    `POST /api/session` mint; section 12.3 #5 binding semantics - pin on
+    first use, binding-mismatch 403, unknown addresses fail closed 404;
+    Admin capture form + list + mint/remove; cross-tenant isolation
+    pinned; tests/work-accounts.test.js)
+  - **R-2 disconnect bureau notice** (a connection that recently went
+    quiet says so in the admin queue instead of silently degrading;
+    tests/disconnect-notice.test.js)
+  - **Heartbeat pre-warm automation** (provision runs a self-closing
+    two-leg pre-warm and reports it; the last manual pre-flight step is
+    gone) + its P1 tenant-isolation fix (tests/tenant-isolation.test.js)
+  - **`/api/agents/register` hardening** (body-spread tenantId fails
+    closed; tests/agent-register-hardening.test.js) - merged with the
+    probe chain's pin check above into one union contract
+- **Version-collision note (governance):** the two chains independently
+  used v0.43.22/0.43.23 AND v0.43.24/0.43.25 numbers for different work.
+  The changelog is the arbiter: per-pick version bumps were dropped and
+  this landing is v0.43.25 as a whole (both chains' entries live under it).
+  Rescue tags: `rescue/local-chain-v04323`, `rescue/pre-rebase-5d5dcc8`.
 
 ## 0.43.24 — 2026-12-07
 

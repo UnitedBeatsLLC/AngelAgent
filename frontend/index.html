@@ -598,6 +598,15 @@
             verified inbox.
           </p>
           <div id="agentMe" class="status"></div>
+          <!-- R-2 bureau notice: workspace-level disconnect warning. Silent
+               integrations were a recorded gap ("disconnections are SILENT");
+               this block names every disconnected integration and since when.
+               Rendered empty when everything is healthy. -->
+          <div
+            id="bureauNotice"
+            class="warning"
+            title="Integrations that stopped sending heartbeats - a stopped integration is a failure you cannot see unless it announces itself here"
+          ></div>
           <form id="agentForm" class="row">
             <input
               id="agentId"
@@ -823,6 +832,44 @@
             title="Tenant inventory - each row shows size and offers teardown with exact-id confirmation"
             data-empty="No tenants loaded yet — press “Load tenants” to read the inventory."
           ></ul>
+<!-- R-5: the section 12.3 work-account capture surface. A work
+               account is a sanctioned automation's service-account address
+               (Yvonne/Frank-style spans: intake + billing + scheduling).
+               Sessions mint against captured accounts only (fail closed). -->
+          <details
+            title="Work accounts (section 12.3): capture the service-account addresses your sanctioned automations act AS, and mint work-account sessions"
+          >
+            <summary>Work accounts (section 12.3)</summary>
+            <div class="row" title="Capture a work account: its service-account address + which span of work it covers">
+              <input
+                id="workAccountAddress"
+                placeholder="service-account address (e.g. yvonne@yourco.com)"
+                size="36"
+                title="The address this sanctioned automation acts AS — sessions mint only for captured addresses"
+              />
+              <input
+                id="workAccountSpan"
+                placeholder="span (e.g. intake + billing)"
+                size="22"
+                title="Which span of work this account covers (intake / billing / scheduling / ...)"
+              />
+              <input
+                id="workAccountAgent"
+                placeholder="bound agent id (optional)"
+                size="18"
+                title="Which agent identity is expected to act as this account (informational binding)"
+              />
+              <button
+                id="workAccountAddBtn"
+                type="button"
+                title="Capture this work account into the tenant registry (audited)"
+              >
+                Capture work account
+              </button>
+              <span id="workAccountOut" class="status"></span>
+            </div>
+            <div id="workAccountList"></div>
+          </details>
         </div>
         <div class="panel">
           <h2

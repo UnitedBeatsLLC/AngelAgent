@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store, nextRun } from "./store.js";
+import { Store } from "./store.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { WorkspaceConfig, visibleForScope } from "./workspace.js";
 import { DEFAULT_FLOW_RULES } from "./tenant.js";
@@ -373,7 +373,7 @@ const server = createServer(async (req, res) => {
 				return json(res, 409, {
 					error: `tenant "${hierarchy.tenantId}" already exists — pick another organization id or contact support`,
 				});
-			const { tenant, agents } = provisionHierarchy(
+			const { tenant, agents, prewarm } = provisionHierarchy(
 				store,
 				messaging,
 				hierarchy,
@@ -383,6 +383,8 @@ const server = createServer(async (req, res) => {
 			return json(res, 201, {
 				tenant: { ...safe, providerKind: provider.kind },
 				agents,
+				// Runbook pre-flight #3 outcome — surfaced, never silent.
+				prewarm,
 				warning:
 					"Agent private keys are returned once; store them with each agent/layer.",
 			});
@@ -651,6 +653,10 @@ const server = createServer(async (req, res) => {
 				tenantId: rec.tenantId,
 				publicKeyPem: b.publicKeyPem,
 				transportId: `ext:${b.agentId}`,
+				// ISOLATION: same omission as the provisioning path — the pairing
+				// record knows the tenant; without pinning it here the extension
+				// agent lands in "default" and escapes cross-tenant gating.
+				tenantId: rec.tenantId,
 			});
 			const token = randomBytes(24).toString("base64url");
 			store.putConnectorToken({
@@ -791,24 +797,135 @@ const server = createServer(async (req, res) => {
 				client.close();
 			}
 		}
+		// ---- R-5 work accounts: the section 12.3 service-account-address capture ----
+		// A work account is a sanctioned automation's service-account address
+		// (Yvonne/Frank-style spans: intake + billing + scheduling). The registry
+		// is the capture surface the rehearsal recorded missing; sessions mint
+		// against these records only (unknown addresses fail closed).
+		if (p === "/api/work-accounts" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, {
+				accounts: store.listWorkAccounts(t.id),
+				sessions: store.listWorkSessions(t.id),
+			});
+		}
+		if (p === "/api/work-accounts" && req.method === "POST") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const b = await body(req);
+			const address = String(b.address || "").trim();
+			if (!address || address.length > 160)
+				return json(res, 400, {
+					error: "address required (the service-account address, <= 160 chars)",
+				});
+			if (store.getWorkAccount(t.id, address))
+				return json(res, 409, {
+					error: `work account "${address}" already captured for this tenant`,
+				});
+			const rec = store.putWorkAccount({
+				tenantId: t.id,
+				address,
+				span: String(b.span || "").slice(0, 120),
+				agentId: b.agentId ? String(b.agentId).slice(0, 120) : null,
+				createdAt: new Date().toISOString(),
+			});
+			store.audit(t.id, b.by || "owner", "workaccount.captured", {
+				address: rec.address,
+				span: rec.span,
+			});
+			return json(res, 201, { workAccount: rec });
+		}
+		if (p === "/api/work-accounts" && req.method === "DELETE") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const address = String(url.searchParams.get("address") || "").trim();
+			if (!address) return json(res, 400, { error: "address required" });
+			if (!store.deleteWorkAccount(t.id, address))
+				return json(res, 404, { error: `work account "${address}" not found` });
+			store.audit(t.id, "owner", "workaccount.removed", { address });
+			return json(res, 200, { removed: true, address });
+		}
+		// Work-account session mint (the endpoint the runbook named
+		// POST /api/session). A sanctioned automation mints a session AS its
+		// captured work account. Section 12.3 #5 semantics ride along: a paired
+		// connector's accountBinding must match the address, and an unbound
+		// connector pins on first use (the account rides in the binding so it
+		// cannot be forged without voiding the token).
+		if (p === "/api/session" && req.method === "POST") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const b = await body(req);
+			const address = String(b.address || "").trim();
+			if (!address) return json(res, 400, { error: "address required" });
+			const acct = store.getWorkAccount(t.id, address);
+			if (!acct)
+				return json(res, 404, {
+					error: `work account "${address}" is not captured for this tenant — capture it first (fail closed)`,
+				});
+			// Section 12.3 #5: the binding decides who may act AS this account.
+			const conn = req.connector || null;
+			if (conn) {
+				const bound = conn.accountBinding ?? null;
+				if (bound && bound.toLowerCase() !== address.toLowerCase())
+					return json(res, 403, {
+						error: `account binding mismatch: install is bound to "${bound}" (re-pair required)`,
+					});
+				if (!bound) {
+					// Pin on first use (same semantic as the send path).
+					store.putConnectorToken({ ...conn, accountBinding: address });
+				}
+			}
+			const ttlHours = Math.min(72, Math.max(1, Number(b.ttlHours) || 12));
+			const now = new Date();
+			const session = store.putWorkSession({
+				id: crypto.randomUUID(),
+				tenantId: t.id,
+				address: acct.address,
+				agentId: b.agentId ? String(b.agentId).slice(0, 120) : (conn ? conn.agentId : null),
+				via: conn ? "connector-token" : "gateway",
+				mintedAt: now.toISOString(),
+				expiresAt: new Date(now.getTime() + ttlHours * 3600 * 1000).toISOString(),
+			});
+			store.audit(t.id, b.by || "automation", "session.minted", {
+				sessionId: session.id,
+				address: session.address,
+				agentId: session.agentId,
+				via: session.via,
+			});
+			return json(res, 201, { session });
+		}
 		if (p === "/api/tools") return json(res, 200, { tools: TOOL_REGISTRY });
 		// ---- secure agent messaging (docs/MESSAGING.md) ----
 		if (p === "/api/agents/register" && req.method === "POST") {
 			const b = await body(req);
 			try {
 				const generated = b.generateKey ? generateIdentity() : null;
-				// GAP-1 discipline at the registry: a pinned tenant credential may
-				// only register agents INTO its own tenant. Left to the body (old
-				// shape: {...b} straight through), a tenant token could claim
-				// another tenant's id and then message its agents freely - the
-				// cross-tenant check would see matching tenantIds. Fail closed.
+				// MERGED HARDENING (v0.43.26) - two lanes fixed this route
+				// independently and the union of both is the right contract:
+				//   1. GAP-1 pin discipline (this lane): a pinned tenant credential
+				//      may only register agents INTO its own tenant - a body claim
+				//      of a different tenant is deny-because-scoped 403 (the
+				//      cross-tenant check would otherwise see matching tenantIds
+				//      and let a tenant join another tenant's messaging plane).
+				//   2. No silent "default" filing (other lane, v0.43.17): the body
+				//      tenantId only wins for UNSCOPED (operator) callers; otherwise
+				//      the explicit request context (pin / ?tenant= via tenantOf)
+				//      supplies it, and with neither this FAILS CLOSED (400).
+				// The one production caller (the frontend device form) already
+				// sends ?tenant= via api().
 				if (req.tenantPin && b.tenantId && b.tenantId !== req.tenantPin)
 					return json(res, 403, {
 						error: `deny-because-scoped: token is scoped to tenant "${req.tenantPin}"`,
 					});
+				const scopedTenant = b.tenantId || tenantOf(req)?.id || null;
+				if (!scopedTenant)
+					return json(res, 400, {
+						error: "tenant scope required (?tenant= or a tenant-scoped credential)",
+					});
 				const agent = messaging.registerAgent({
 					...b,
-					tenantId: req.tenantPin || b.tenantId || "default",
+					tenantId: scopedTenant,
 					publicKeyPem: b.publicKeyPem || generated?.publicKeyPem,
 				});
 				store.audit("messaging", agent.id, "agent.registered", {

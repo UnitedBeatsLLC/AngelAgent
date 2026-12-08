@@ -69,6 +69,10 @@ test("connector v0.1: pairing + one signed round-trip (surface <-> coordinator)"
 			// trust model instead of depending on the bug.
 			tenantId: "conn-t",
 			publicKeyPem: coord.publicKeyPem,
+			// Same tenant as the pairing: cross-tenant sends are refused
+			// (the isolation fix), so a "default"-scoped coordinator here
+			// would be correctly rejected as foreign.
+			tenantId: "conn-t",
 		});
 
 		// --- pairing (spec §4.2): operator mints a code, extension claims it

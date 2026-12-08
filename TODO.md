@@ -9,7 +9,7 @@
 - [x] Onboarding gaps (see ONBOARDING.md, rehearsal 2026-12-05): R-1 self-serve signup SHIPPED (v0.43.23), R-3 tenant teardown route + R-4 agent-key capture UI SHIPPED (v0.43.24 — `DELETE /api/tenants/:id` fail-closed cascade + Admin inventory/teardown UI + credentials-once panel with vault download). Remaining customer-#2 polish: none blocking; R-0 pay path still first checklist item
 - [x] VM guest polish: `IRONBEAT_PG_READY` marker → `ANGELAGENT_PG_READY` — already renamed in `deploy/guest/build-pg-rootfs.py` (verified 2026-12-06; DEPLOY.md/MEMORY.md keep their `IRONBEAT_*` mentions as the intentional rename-mapping + legacy-history notes)
 - [x] VM guest polish (2026-12-06, v0.43.4): (1) `devtmpfs on /dev failed: Resource busy` boot warning - the INIT mounted devtmpfs unconditionally over the kernel's own mount; now guarded via /proc/mounts. (2) Postgres crash-recovery noise ("invalid record length") after VM destroy/reboot - the guest never stopped postgres before shutdown. Two fixes: an INIT shutdown trap (SIGTERM/SIGINT -> pg_ctl -m fast stop -> sync -> poweroff) AND a clean-shutdown GUARD in guest-agent.c (any reboot/halt/poweroff command stops postgres fast-mode first - the real reboot path, since busybox `reboot` is a no-op in this guest and `reboot -f` is the working path). ROOT CAUSE BONUS: build-pg-rootfs.py copied a STALE prebuilt ~/vmtest/guest-agent instead of compiling guest-agent.c - image builds silently shipped an old agent and C-source edits never landed; the build now compiles from source every time. `deploy/guest-boot-verify.sh` (now real, all three checks in one loop) passes end-to-end: clean boot (no warning) + postgres up + guarded reboot with recoveries count unchanged and clean-stops grown.
-- [ ] Tenant-zero rehearsal open findings (customer path): R-1 no self-serve signup, R-3 no tenant teardown, R-4 agent keys visible only in network response (no UI surface)
+- [x] Tenant-zero rehearsal open findings (customer path): R-1 signup (v0.43.10), R-3 teardown (v0.43.11), R-4 key-custody UI (v0.43.14) — all shipped
 - [x] Frontend verification debt (from the v0.42.x UI rebuild): CLOSED 2026-12-06 via live Edge-CDP audit (tools/cdp-audit.cjs — dedicated tab, Runtime/Log/Network telemetry) + Muse.ai cross-check. Local authenticated sweep: 0 console errors / 0 exceptions / 0 4xx-5xx, all 4 areas render, 145 tooltips. Cross-verified Muse's B1–B8 (its 12-05 run was pre-v0.42.4 and unauthenticated): B1/B7/B8 fixed (alert-block proved B1 live), B5 fixed (Transcript link now has a real /api/sessions/…/transcript href), B4 not reproduced (stuck “Loading…” nodes were placeholders in never-opened views; authenticated e2e sweep = 0 stuck), B2/B3 addressed by the v0.43.0 per-action feedback work.
 - [x] B2 formal close (2026-12-06, v0.43.3): authenticated feedback sweep proved the mechanism — success actions show results (facts list grows, backend status renders), a FORCED in-page 500 shows the banner (“Request failed (500): … on /api/memory”), empty submit is blocked by native validation. Caveat recorded: success feedback is inline (list/status updates), failure feedback is banner. One labeled `qa-audit-test` fact remains on the demo tenant (no fact-delete API exists — /api/memory is GET/POST only).
 - [x] Dual-agent E2E audit + gated-state silent-failure class (2026-12-06, v0.43.5): local Edge-CDP leg clean (0 findings, 4 views, 145 tooltips); Muse.ai external cross-check found gated-state silent failures (chat send silent, council stuck forever, memory/automate/admin silent no-ops, dead Transcript link). Fixed structurally with inlineFail() + per-action inline errors + council unstuck + composer draft preservation/restore + inert transcript link + named demo/register/claim failures. Verified live on production via in-page 401 mock (8/8).
@@ -78,3 +78,51 @@
 - [x] P3 (route-vs-UI audit 2026-12-06) DONE v0.43.8: `/api/push/subscriptions` returns a masked read model (push-service origin + device metadata + opaque 12-char ref - never the raw endpoint/keys; a push endpoint embeds a secret token). The Admin Web Push panel renders the list with per-row Unsubscribe by ref (`store.removePushSubByRef`). Gate: the response must contain neither the token nor the keys.
 - [ ] P5: phone app shells (iOS/Android) — gated on Robert's store accounts
 - [ ] P6: pilot tenant decision + deploy — Robert decision (hosting/first tenant)
+
+## 2026-12-07 — customer-#2 readiness re-check follow-ups
+
+- [ ] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
+  #3): dispatch one expected reject-notice per new agent inside
+  `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
+  the last manual pre-flight step. (Where does the "expected reject-notice"
+  dispatch live mechanically? The publish heartbeat in the messaging bridge.)
+- [ ] **Verify whether `SYNC_AUTH_TOKEN` is still expected**: the old env-
+  hygiene check text promised to ship it; the live `/etc/angelagent.env` has no
+  such key. Either it moved or the promise rotted — settle it, then keep the
+  env inventory in DEPLOY.md accurate.
+- [x] R-5 §12.3 work-account surface (service-account-address capture + its
+  session endpoint) — SHIPPED v0.43.23: work-account registry + `POST
+  /api/session` mint with §12.3 #5 binding semantics (pin-on-first-use,
+  binding-mismatch 403, unknown addresses fail closed 404), Admin capture
+  form + list + session minting, cross-tenant isolation pinned. NOTE: the
+  §12.3 brief text itself is not in the recoverable record; requirements
+  were reconstructed from the gap-list/runbook wording (see CHANGELOG
+  0.43.23 honesty note). Passkey/invitation-email flow remains operator
+  work (runbook: by hand).
+- [ ] R-2 disconnect-key warnings (disconnections are SILENT) — post-customer.
+- [ ] R-6 existing-stakeholder-import — post-customer.
+
+## 2026-12-07 — isolation-fix follow-ups (the P1 found by the pre-warm)
+
+- [x] **Heartbeat pre-warm automated** (was pre-flight #3 manual): two-leg
+  self-closing pre-warm at provision (signed warm dispatch + Gate-3
+  reject-notice), outcome surfaced in the provision response. Pinned by
+  tests/heartbeat-prewarm.test.js.
+- [x] **P1 tenant-isolation fix**: provision.js + the connector-claim path
+  registered agents WITHOUT tenantId (registerAgent's "default" fallback), so
+  cross-tenant gating compared "default" !== "default" and R-3's teardown sweep
+  missed every provisioned agent. Both call sites now pin the real tenant;
+  tests/tenant-isolation.test.js 3/3 pins the contract.
+- [ ] **Live cleanup**: pre-fix provisions left orphaned agents in the
+  "default" tenant on production (incl. the torn-down qa-audit-test's).
+  Sweep `db.agents` where tenantId is "default" once v0.43.16 is live.
+- [x] **Harden /api/agents/register** (v0.43.17): caller sweep done — exactly
+  ONE production caller (the frontend device form, which already sends
+  ?tenant= via api()); a2a-extension uses the connector-claim path (fixed);
+  coreconsole/dashboard/onboarding/mobile have no callers. The route now
+  fails CLOSED: body tenantId wins, else the explicit request context
+  (?tenant=/connector pin), else 400 — never a silent "default". Pinned by
+  tests/agent-register-hardening.test.js 3/3.
+- [x] R-5 §12.3 work-account surface — shipped v0.43.23 (see above).
+- [ ] R-2 disconnect-key warnings — post-customer.
+- [ ] R-6 existing-stakeholder-import — post-customer.

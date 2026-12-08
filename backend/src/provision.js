@@ -6,7 +6,7 @@
 // invariants: contractor lanes must expire, approvers must be named
 // (unresolved {{TEMPLATE}} placeholders are rejected), ids unique,
 // coordinator references must resolve.
-import { generateIdentity } from "./messaging.js";
+import { generateIdentity, signEnvelope, canonicalEnvelope } from "./messaging.js";
 
 const KINDS = ["owner", "coordinator", "role-agent", "contractor-lane"];
 
@@ -112,13 +112,14 @@ export function provisionHierarchy(
 				id: agentId,
 				platform: "angelagent",
 				machine: "",
-				// Tenant attribution is load-bearing for the messaging plane: the
-				// cross-tenant send denial and per-tenant flow rules both resolve on
-				// agent.tenantId. Omitting it here put EVERY provisioned agent in
-				// "default" - which silently allowed cross-tenant sends between two
-				// different tenants' agents (found by the 2026-12-07 live probe:
-				// inventory counted 0 agents while teardown purged 2).
-				tenantId: h.tenantId,
+				// Tenant attribution is load-bearing for the messaging plane (BOTH
+				// chains found this independently on 2026-12-07 - the pre-warm chain
+				// via its channel-membership gate, the probe chain via the inventory
+				// count mismatch): the cross-tenant send denial, per-tenant flow
+				// rules, and the teardown sweep all resolve on agent.tenantId.
+				// Omitting it put EVERY provisioned agent in "default" - two
+				// different customers' agents could message each other freely.
+				tenantId: tenant.id,
 				role:
 					layer.kind === "owner" || layer.kind === "coordinator"
 						? "coordinator"
@@ -142,5 +143,123 @@ export function provisionHierarchy(
 		layers: h.layers.map((l) => l.id),
 		agents: agents.map((a) => a.agentId),
 	});
-	return { tenant, agents };
+	// Runbook pre-flight #3 (heartbeat pre-warm) — automated here instead of
+	// leaving it a manual checklist step. See prewarmNotice() for the two-leg
+	// rationale; its outcome lands in the provision response (never silent).
+	// Belt-and-braces containment: the pre-warm is an enhancement and must
+	// NEVER fail provisioning (a QA leg breaking a customer's signup would be
+	// indefensible), so even a throw escaping prewarmNotice degrades to a
+	// reported outcome.
+	let prewarm;
+	try {
+		prewarm = prewarmNotice(store, messaging, tenant.id, agents);
+	} catch (err) {
+		prewarm = { failed: String(err?.message || err) };
+	}
+	return { tenant, agents, prewarm };
+}
+
+// ---- runbook pre-flight #3: heartbeat pre-warm (automated at provision) ----
+// A fresh tenant's messaging plane has never dispatched anything, so the send
+// pipeline's first run (gates, nonce recording, persistence, audit paths) is
+// unproven until someone remembers to poke it — the runbook's manual
+// "dispatch one expected reject-notice" step. This runs it at provision time
+// and closes itself. Two legs, because one dispatch cannot do both jobs
+// (policy rejections fire BEFORE transport, so a rejected send never warms
+// anything):
+//   leg 1 (warm): a PROPERLY SIGNED [QA] envelope first-agent -> second,
+//     accepted end-to-end = the first real traffic through the pipeline.
+//   leg 2 (notice): a [QA] dispatch into a throwaway channel whose topic is
+//     "private-chats" — DEFAULT_FLOW_VISIBILITY maps it to employee-only,
+//     which is never channel-safe, so Gate 3 rejects it VISIBLY and writes the
+//     message.rejected audit entry: the expected reject-notice.
+//   then the throwaway channel is deleted; only audit entries remain.
+// Every outcome is reported (the anti-silent-fallback rule): an unexpectedly
+// accepted notice leg or a failed warm leg shows up in the response verbatim.
+function prewarmNotice(store, messaging, tenantId, agents) {
+	if (!messaging || agents.length < 2)
+		return { skipped: "needs 2+ generated identities" };
+	const [a, b] = agents;
+	const stamp = Date.now();
+
+	// Leg 1 — warm the pipeline with a fully valid, signed dispatch.
+	let warmed = false;
+	try {
+		const warmEnv = {
+			sender: a.agentId,
+			to: b.agentId,
+			channelId: "",
+			ts: stamp,
+			nonce: `qa-prewarm-${stamp}`,
+			body: "[QA] bridge pre-warm — first dispatch (expected to be accepted)",
+		};
+		const warmMsg = messaging.send({ ...warmEnv, signature: signEnvelope(a.privateKeyPem, warmEnv) });
+		// The message.sent audit normally written by the /api/messages route;
+		// the pre-warm calls messaging.send() directly (it runs inside
+		// provisioning), so it mirrors the route's audit shape here - the warm
+		// dispatch must be as visible in the trail as any real traffic.
+		store.audit("messaging", a.agentId, "message.sent", {
+			messageId: warmMsg?.id || null,
+			to: b.agentId,
+			channelId: null,
+			prewarm: true,
+		});
+		warmed = true;
+	} catch (err) {
+		// A failed warm leg must NOT break provisioning — report it verbatim.
+		warmed = `failed: ${err?.message || err}`;
+	}
+
+	// Leg 2 — the expected reject-notice, via the send-time flow-rule gate.
+	// The FORMATION gate (createChannel) already blocks unsafe topics outright,
+	// so the send-time "cannot fan out" enforcement only fires on a
+	// post-formation visibility change — exactly the drift state it exists to
+	// catch. The pre-warm engineers that state deliberately (form safe ->
+	// retopic -> send -> Gate 3 rejects VISIBLY with its message.rejected
+	// audit) to prove the enforcement live at every provision. Contained in
+	// full: no pre-warm failure may ever fail the provisioning itself.
+	const channelId = `${tenantId}-qa-prewarm`;
+	let notice = "not-attempted";
+	try {
+		const ch = messaging.createChannel({
+			id: channelId,
+			name: "[QA] bridge pre-warm (self-closing)",
+			kind: "group",
+			members: [a.agentId, b.agentId],
+			createdBy: a.agentId,
+			tenantId,
+			topic: "shared-work", // formation-safe on purpose; retoped below
+		});
+		// The drift state: visibility resolved "private-chats" is employee-only
+		// (DEFAULT_FLOW_VISIBILITY), which is never channel-safe.
+		store.putChannel({ ...ch, topic: "private-chats" });
+		const noticeEnv = {
+			sender: a.agentId,
+			to: "",
+			channelId,
+			ts: stamp,
+			nonce: `qa-prewarm-${stamp}-reject`,
+			body: "[QA] expected reject-notice — closes itself",
+		};
+		try {
+			messaging.send({
+				...noticeEnv,
+				signature: signEnvelope(a.privateKeyPem, noticeEnv),
+			});
+			// Never silent: if a tenant's own rules override the default
+			// visibility, the notice leg is accepted — report the anomaly.
+			notice = "unexpectedly-accepted (tenant flow rules made private-chats fan-out safe)";
+		} catch (err) {
+			notice = /fan out|flow-rule/i.test(String(err?.message || err))
+				? "rejected-visibly (message.rejected audit written)"
+				: `rejected: ${err?.message || err}`;
+		}
+	} catch (err) {
+		// Even channel formation failing must degrade to a reported skip.
+		notice = `skipped: ${err?.message || err}`;
+	} finally {
+		// Self-closing: the throwaway channel leaves no residue.
+		store.deleteChannel(channelId);
+	}
+	return { warmed, notice };
 }

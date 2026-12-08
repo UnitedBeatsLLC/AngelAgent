@@ -1186,16 +1186,56 @@ async function loadMessages() {
 		? `This device: ${me.agent.id} (${me.agent.platform})`
 		: "This device is not registered yet.";
 	const agents = await api("/api/agents");
+	// R-2 bureau notice: "disconnects are SILENT" was a recorded gap — the
+	// staleness flag existed but as a buried "(stale)" text suffix. Surface a
+	// workspace-level notice naming each disconnected integration and since
+	// when, so a stopped integration is impossible to miss (the anti-silent
+	// rule applied to liveness).
+	const disconnected = agents.filter((a) => a.stale);
+	const notice = $("#bureauNotice");
+	if (notice) {
+		notice.textContent = "";
+		if (disconnected.length) {
+			notice.append(
+				h(
+					"strong",
+					{ class: "warning" },
+					`⚠ ${disconnected.length} integration${disconnected.length > 1 ? "s" : ""} disconnected`,
+				),
+				h(
+					"ul",
+					{},
+					...disconnected.map((a) =>
+						h(
+							"li",
+							{},
+							`${a.id} — silent since ${String(a.lastSeen || "unknown").slice(0, 10)} (no heartbeat; press Heartbeat to restore)`,
+						),
+					),
+				),
+			);
+		}
+	}
 	fill(
 		"#agentList",
 		agents.length
 			? agents.map((a) =>
+				h(
+					"li",
+					{},
+					h("strong", {}, a.id),
+					` [${a.role}/${a.platform}${a.machine ? "@" + a.machine : ""}] `,
+					a.stale
+						? h(
+								"strong",
+								{
+									class: "warning",
+									title: "This integration stopped sending heartbeats — it has been silent since the date shown. Press Heartbeat to restore it.",
+								},
+								`DISCONNECTED since ${String(a.lastSeen || "unknown").slice(0, 10)}`,
+							)
+						: "",
 					h(
-						"li",
-						{},
-						h("strong", {}, a.id),
-						` [${a.role}/${a.platform}${a.machine ? "@" + a.machine : ""}]${a.stale ? " (stale)" : ""} `,
-						h(
 							"button",
 							{
 								onclick: async () => {
@@ -1697,6 +1737,84 @@ async function teardownTenant(t, li) {
 		if (status) status.textContent = `teardown refused: ${err.message}`;
 	}
 }
+
+// ---- R-5: work accounts (section 12.3 service-account-address capture) ----
+// The capture surface the rehearsal recorded missing ("no service-account-
+// address capture field"). Sanctioned automations (Yvonne/Frank-style spans:
+// intake + billing + scheduling) act AS these addresses; the session mint
+// (POST /api/session) refuses unknown addresses (fail closed) and rides the
+// section 12.3 #5 account-binding semantics for paired installs.
+async function loadWorkAccounts() {
+  const out = $("#workAccountList");
+  if (!out) return;
+  try {
+    const data = await api("/api/work-accounts");
+    out.textContent = "";
+    if (!data.accounts.length) {
+      out.append(h("p", { class: "sub" }, "No work accounts captured yet — capture the service-account addresses your sanctioned automations act AS."));
+      return;
+    }
+    out.append(
+      h("ul", {}, ...data.accounts.map((a) =>
+        h("li", {},
+          h("strong", {}, a.address),
+          a.span ? ` [${a.span}]` : "",
+          a.agentId ? ` -> ${a.agentId}` : "",
+          h("button", {
+            title: "Mint a work-account session for this address (POST /api/session) — what a sanctioned automation does at start-of-shift",
+            onclick: async (e) => {
+              try {
+                const r = await api("/api/session", { method: "POST", body: JSON.stringify({ address: a.address }) });
+                e.target.textContent = `session ${r.session.id.slice(0, 8)}…`;
+                loadWorkAccounts();
+              } catch (err) { alert(err.message); }
+            },
+          }, "Mint session"),
+          h("button", {
+            title: "Remove this work account from the registry (sessions already minted stay in the audit trail)",
+            onclick: async () => {
+              try {
+                await api(`/api/work-accounts?address=${encodeURIComponent(a.address)}`, { method: "DELETE" });
+                loadWorkAccounts();
+              } catch (err) { alert(err.message); }
+            },
+          }, "Remove"),
+        ),
+      )),
+      data.sessions.length
+        ? h("details", {},
+            h("summary", {}, `Minted sessions (${data.sessions.length})`),
+            h("ul", {}, ...data.sessions.map((s) =>
+              h("li", {}, `${s.id.slice(0, 8)}… AS ${s.address}${s.agentId ? ` (${s.agentId})` : ""} via ${s.via}, expires ${String(s.expiresAt).slice(0, 16).replace("T", " ")}`),
+            )),
+          )
+        : null,
+    );
+  } catch (err) {
+    out.textContent = "work accounts unavailable: " + err.message;
+  }
+}
+$("#workAccountAddBtn").onclick = async () => {
+  const out = $("#workAccountOut");
+  const address = ($("#workAccountAddress").value || "").trim();
+  if (!address) { out.textContent = "Type the service-account address first."; return; }
+  try {
+    await api("/api/work-accounts", {
+      method: "POST",
+      body: JSON.stringify({
+        address,
+        span: ($("#workAccountSpan").value || "").trim(),
+        agentId: ($("#workAccountAgent").value || "").trim() || null,
+      }),
+    });
+    out.textContent = `captured ${address}`;
+    $("#workAccountAddress").value = "";
+    loadWorkAccounts();
+  } catch (err) {
+    out.textContent = "capture refused: " + err.message;
+  }
+};
+window.addEventListener("DOMContentLoaded", loadWorkAccounts);
 
 // ---- Admin: whitelabel identity (brand / persona / roles) -------------------
 // A2 admin CRUD: each section saves independently and reports server-side
@@ -2392,6 +2510,19 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 			h("h2", { title: "Your organization is provisioned and ready" }, "Welcome, " + business + "!"),
 			h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities.`),
 			h("p", { class: "warning" }, res.warning),
+			// Runbook pre-flight #3 outcome — the provision response reports it,
+			// so the onboarding panel shows it too (never silent).
+			res.prewarm
+				? h(
+						"p",
+						{ class: "sub" },
+						`Messaging pre-warm: ${
+							res.prewarm.warmed === true
+								? "pipeline warm (first dispatch accepted)"
+								: String(res.prewarm.warmed)
+						} · expected reject-notice: ${res.prewarm.notice}`,
+					)
+				: null,
 			h("h3", {}, "One-time agent keys — copy each to its layer now"),
 			h(
 				"ul",
