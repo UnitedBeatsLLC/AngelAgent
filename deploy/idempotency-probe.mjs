@@ -74,6 +74,13 @@ const check = (ok, label, detail) => {
 	console.log(`${ok ? "PASS" : "FAIL"} ${label}${detail ? ` (${detail})` : ""}`);
 	if (!ok) failed++;
 };
+// A probe that hides the server's reason is a bad probe (2026-12-08: the
+// 403 body said "cross-tenant send denied" while the check only printed the
+// status code - one extra round trip to learn what the status meant).
+const peek = (label, r) => {
+	if (r.status >= 400)
+		console.log(`  reason[${label}]: ${JSON.stringify(r.body).slice(0, 200)}`);
+};
 
 const id = identity();
 const sender = `idempotency-probe-${Date.now()}`;
@@ -103,17 +110,19 @@ const env = {
 };
 
 // 1) first delivery
-const r1 = await angel("/api/messages", {
+const r1 = await angel(`/api/messages?tenant=${TENANT}`, {
 	method: "POST",
 	body: JSON.stringify({ ...env, signature: signEnv(id.privateKeyPem, env) }),
 });
+peek("r1", r1);
 check(r1.status === 201 && r1.body.id, "first delivery -> 201 + id", `status ${r1.status}`);
 
 // 2) byte-identical resubmission = idempotent ack, same id
-const r2 = await angel("/api/messages", {
+const r2 = await angel(`/api/messages?tenant=${TENANT}`, {
 	method: "POST",
 	body: JSON.stringify({ ...env, signature: signEnv(id.privateKeyPem, env) }),
 });
+peek("r2", r2);
 check(
 	r2.status === 200 && r2.body.duplicate === true && r2.body.id === r1.body.id,
 	"identical resubmit -> 200 + duplicate:true + SAME id",
@@ -128,10 +137,11 @@ const forged = {
 		text: "[QA-AUDIT-TEST] FORGED payload",
 	}),
 };
-const r3 = await angel("/api/messages", {
+const r3 = await angel(`/api/messages?tenant=${TENANT}`, {
 	method: "POST",
 	body: JSON.stringify({ ...forged, signature: signEnv(id.privateKeyPem, forged) }),
 });
+peek("r3", r3);
 check(r3.status === 409, "same nonce + different body -> 409", `status ${r3.status}`);
 
 // 4) the invariant: exactly one row for the nonce despite double submission
