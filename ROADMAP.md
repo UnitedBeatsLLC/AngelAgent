@@ -4,6 +4,11 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## Now (v0.43.x) — Soak v2 in flight + memory cutover staged
 
+- [x] Six-defect campaign + v0.43.26-33 hardening wave: R-6 stakeholder import (close-all-six); P0 cross-tenant body-scope hole closed fail-closed (tenantFromBody); test-DB parallel-isolation flake fixed; double-submit idempotency guards; index-route reordering (404 before fall-through); DELETE surfaces for facts/tasks + PATCH tenant scope + QA residue cleaned live (7/7); connector v0.2 leg-2 injection (body-fetch filter + adapter hardening + 10 behavioral tests); idempotency probe CLEAN 4/4 on prod; health version + probe hardening. VERIFY 202/202.
+- [x] Fleet ops: git-paranoia incident resolved (zombie rebase); storage-quota root cause of the "push stall" saga identified (preceive rejections hidden by `tail -1`); branch sweep complete (0 loss); docs-freshness + pin-hygiene governance.
+- [ ] BLOCKED-ON-DESK (customer #1 gate): Kennedy $150 consult send (7-day date), $1 Mercury payment test, signup-gate ruling (open funnel vs invite-only). These gate EVERYTHING downstream.
+- [ ] Muse cross-check leg (dual-agent E2E + consensus): blocked on Edge CDP :9222 (browser closed / default-profile wall fleet-wide) + thread identification among the three "Bobbi" tabs before posting.
+
 - [x] R-5 work-account surface (section 12.3): service-account-address capture + `POST /api/session` mint with fail-closed + binding semantics (v0.43.23)
 
 - [x] Deployed to Hetzner (unitedbeats.net): pm2 + SSE Nginx, FreeLLM front door (ChatGPT + OpenRouter channels), provider-agnostic tool loop (v0.34-0.35)
