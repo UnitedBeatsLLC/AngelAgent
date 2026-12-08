@@ -1,5 +1,52 @@
 # AngelAgent — Handoff Log
 
+## 2026-12-07 — v0.43.26 cross-lane capture + finish (merge c3c2289)
+
+**The hazard (new class — read this first):** the parallel lane DEPLOYED its
+R-6 work to production AHEAD of committing it. The host ran code the repo did
+not have (host app.js/server.js/index.html were strictly ahead: +62/+62/+40
+lines, pure additions). Any redeploy from the repo would have silently
+regressed production. Rule for both lanes: **commit before deploy, always** —
+or if a deploy must race, land the commit the same hour and note it here.
+
+**Captured verbatim from production and FINISHED what shipped incomplete:**
+
+1. **R-6 stakeholder import was LIVE BUT BROKEN** — the deployed routes called
+   `store.findStakeholder/putStakeholder/...` but the store surface had never
+   been written: `POST /api/stakeholders/import` 500'd on production. Store
+   surface implemented (dedupe key: email case-insensitive when present, else
+   name+phone with the `!s.email` precision rule — their lane's semantics kept
+   in the merge). Live proof: import -> {"added":1} -> removed, on prod.
+
+2. **Teardown contract union** (both chains pinned different rails — BOTH kept):
+   their rails made real: `400 tenantId required`, `404 unknown`,
+   **`409 last tenant`** (registry never empties — a stray cascade cannot
+   reduce a deployment to zero tenants), `tornDown: true` response alias.
+   My rail kept: the exact-match `confirm` on the irreversible path (their
+   tests carry the one-field adaptation — the guard is deliberate).
+   Audit action name reconciled to the shipped `tenant.deleted` (one audit row
+   per event; their `tenant.teardown` folded in). Both chains' test files 5/5.
+
+3. **`needTenant()` class fix** (found by their audit-survival test): `tenantOf()`
+   returns null for a present-but-unknown tenant and **20 handlers** dereferenced
+   `t.id` straight away — `GET /api/audit?tenant=<torn-down>` 500'd instead of a
+   clean 404. All 20 retrofitted through the 404-fulfilling resolver. New
+   handlers should resolve tenants through `needTenant`, not `tenantOf`.
+
+4. **R-4 key custody vault** (their pinned contract, implemented): browser-side
+   localStorage vault `angelagent:keycustody:<tenant>:<agent>`, per-row
+   "Save to custody" on the one-time capture panel, recovery import (paste PEM),
+   export file, remove. Security posture pinned by test: the custody module
+   makes **zero server calls** — private keys never leave the browser.
+
+**Dual-agent audit (Muse.ai + CDP) of the merged build: NO REGRESSIONS** —
+zero uncaught exceptions, zero console entries, expected 401s only; the Dec-6
+silent-no-op class verified fixed everywhere. Four findings closed in 0.43.25.
+
+Suites at the landing (merge c3c2289, deployed): tests/ 86/86, backend 99/99.
+
+
+
 ## 2026-12-07 — CROSS-LANE RECONCILIATION (merge edc2fb7, follow-up 877f5c8/f0adb7d)
 
 Two parallel chains collided on origin/main (this chain's v0.43.20-25 arc vs a
