@@ -1339,7 +1339,21 @@ test("MCP stdio server answers initialize, tools/list, tools/call", async () => 
 		method: "tools/call",
 		params: { name: "angelagent_aggregates", arguments: {} },
 	});
-	await new Promise((r) => setTimeout(r, 1200));
+	// Deterministic completion: wait for the LAST response (id 3) instead of a
+	// fixed sleep. A contended box can take >1.2s to boot mcp-server.js, and the
+	// sleep race surfaced as a flaky "serverInfo.name undefined" failure under
+	// the verify gate's spawn (2026-12-07). Deadline keeps a hung server honest.
+	const done = () =>
+		lines.some((l) => {
+			try {
+				return JSON.parse(l).id === 3;
+			} catch {
+				return false;
+			}
+		});
+	const deadline = Date.now() + 15000;
+	while (!done() && Date.now() < deadline)
+		await new Promise((r) => setTimeout(r, 100));
 	proc.kill();
 	const parsed = lines.map((l) => JSON.parse(l));
 	assert.equal(
