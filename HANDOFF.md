@@ -1,5 +1,33 @@
 # AngelAgent — Handoff Log
 
+## 2026-12-07 — CROSS-LANE RECONCILIATION (merge edc2fb7, follow-up 877f5c8/f0adb7d)
+
+Two parallel chains collided on origin/main (this chain's v0.43.20-25 arc vs a
+chain holding R-5/R-2/heartbeat-pre-warm/register-hardening — which had
+INDEPENDENTLY found + fixed the same attribution bug). Resolution doctrine:
+
+1. **Merge, never force-push.** `git merge origin/main`, resolve, verify BOTH
+   suites (root `tests/` 79/79 + `backend/` 99/99), push the merge. Rescue tags
+   (`rescue/local-chain-v04323`, `rescue/pre-rebase-5d5dcc8`) preserve history.
+2. **Version collision**: both chains numbered 0.43.24/0.43.25 for different
+   work. The changelog is the arbiter (their rule, adopted): the merged
+   landing is **0.43.25 as a whole**, both entries under one heading.
+3. **API-shape overlap**: their tests call `POST /api/tenants/teardown` (JSON
+   body); this chain shipped `DELETE /api/tenants/:id?confirm=`. Union: both
+   transports serve ONE guarded handler (confirm exact-match, GAP-1 pin,
+   connector refusal, audit tombstone apply to each). Their test gained the
+   one-line `confirm` the guard requires — it had shipped WITHOUT a green run
+   against a route that never existed (the Rule 0 failure mode).
+4. **Auto-merge hazard (new lesson)**: both lanes' `tenantId` fixes landed as
+   a DUPLICATE KEY in one `registerAgent` literal (silent override). When
+   merging chains that fix the same bug differently, diff the AUTO-MERGED
+   hunks too, not just the conflict markers.
+
+Live proof post-deploy: probe inventory shows `2 agents` = teardown purges
+`2 agents` (the mismatch is gone). Host registry repaired via connector-token
+pins (7 ext-* → unitedbeats, idempotent, `already: 14`). Stale
+`qa-audit-test` tenant torn down live through the DELETE route.
+
 ## 2026-12-07 — v0.43.25 messaging-plane attribution fix (live-probe finding)
 
 - **What happened**: the v0.43.24 live probe (`tools/cdp-probe-teardown.cjs`) passed functionally but exposed a count discrepancy — Admin inventory showed "0 agents" while teardown purged 2. Root cause: ALL THREE `registerAgent` call sites dropped `tenantId` (provision.js, connector-claim, /api/agents/register), so every provisioned agent landed in `"default"`. The messaging plane's cross-tenant send denial and per-tenant flow rules both resolve on `agent.tenantId` — two different tenants' agents sharing `"default"` made the 403 unreachable on real data. The adversarial pack had missed it because it registered agents explicitly with tenantIds.
