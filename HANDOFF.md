@@ -1,5 +1,56 @@
 # AngelAgent — Handoff Log
 
+## 2026-12-08 — leg-2 injection unblocked (v0.43.30/31): the two real demo bugs + the coverage gap that hid them
+
+**Root causes of the live-demo `injected:false` (both found this session, both fixed):**
+1. `connectors/extension/worker.js fetchAcceptedEnvelope` filtered the inbox by the
+   ENVELOPE id (`?agent=<message-id>`) instead of `connector.agentId` - the whole
+   cross-machine bus leg silently died at body resolution. Local-mailbox delivery
+   masked it, which is why leg-2 looked half-alive. Regression-pinned.
+2. `connectors/extension/adapters/muse.js` composer/send lookup was one pair of
+   selectors (`textarea` + `button[aria-label=Send]`) that fails on muse variants
+   whose composer is a contenteditable div. Now an ordered candidate list
+   (data-testid, aria-label variants, contenteditable, visible-label send scan).
+   The verify loop also checked ONLY the last message node (breaks on newest-first
+   threads and virtualized lists) and could false-verify on quoted text; both fixed
+   (all-nodes scan + stale-needle guard).
+
+**The meta-lesson:** the inject path had only SOURCE-SHAPE greps as tests - so
+selector drift and an inbox-filter typo shipped green while the demo sat dead.
+`tests/adapter-inject.test.js` (10 tests) now drives the REAL content-script
+listener through a DOM shim: both §12.3 fail-closed gates, textarea +
+contenteditable happy paths, newest-first, never-pretend (§1.2 rule 2), quoted
+guard, worker pin. New surface rule: **behavioral before demo** - any path a
+demo exercises needs a behavioral test, not a string grep.
+
+**Also this session:**
+- `tools/verify.mjs` default suite was a stale `'game'` (template leftover) - a
+  bare run reported a parse failure that LOOKED like a test regression (it misled
+  an agent triage). Default is now 'backend'. VERIFY green 99 + 100 = 199 tests.
+- Version collision trap: two lanes picked v0.43.29 the same hour (CHANGELOG +
+  VERSION.md both conflicted on rebase). Resolution = the lane already pushed keeps
+  its number, the rebasing one renumbers (0.43.30) - keeps the 1:1 commit:version
+  rule intact. Expect more collisions; the rule is "renumber the unpushed one".
+- Connector envelope idempotent re-delivery confirmed LANDED (minimal duplicate-ack,
+  mismatched replays still 409) - closes a third suspected leg-2 blocker.
+- Prod deployed to 0.43.31 (was 0.43.29; the 36-min-prior lane deploy had synced
+  the tree but pm2 reported 0.43.26 in its version column = package.json, ignore).
+- One transient backend flake at session start (1/99, R-3 region, not recurring in
+  4 full runs). Same class as the 0.43.27 per-file-DB flake. Watch, do not guess.
+
+**Next for whoever picks this up:**
+- LIVE leg-2 verification still owed: reload the extension (`/reload` in pi, or
+  reload-unpacked in the browser), then drive a real coordinator `surface.prompt`
+  against a real muse.ai tab and watch it land in the composer. Unit-proof is in;
+  the demo path is now expected to work but has NOT been observed end-to-end.
+- The Muse.ai multi-model consensus audit (dispatched thread 1d9321db) was still
+  queued behind two other lanes at last poll - collect the five-item verdict when
+  its slot lands.
+- pgvector composition-level contract test (writes persist to local store during
+  vector outage) still deferred; memory cutover runbook waits on soak close.
+
+# AngelAgent — Handoff Log
+
 ## 2026-12-08 — portfolio branch sweep (Executive Protocol Step 2): ZERO stranded work
 
 Scanned every git repo in the parent workspace (30+) for unmerged local/remote
