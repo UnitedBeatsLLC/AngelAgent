@@ -1,6 +1,6 @@
 # AngelAgent — Roadmap
 
-Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`.
+Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`. Built-vs-planned honesty map of the reference architecture: `docs/REFERENCE-REALITY-MATRIX.md` (update it when a row changes state).
 
 ## Now (v0.43.x) — Soak v2 in flight + memory cutover staged
 
