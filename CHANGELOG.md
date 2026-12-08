@@ -1,4 +1,15 @@
 # Changelog
+## 0.43.26 — 2026-12-07
+
+- **Cross-lane capture + finish: R-6 landed live-but-broken, three contracts shipped test-only.** The parallel lane deployed its R-6 stakeholder-import work to production AHEAD of committing it (host ran code the repo didn't have — any redeploy would have silently regressed it). Captured verbatim from production (pure additions: +62 app.js, +62 server.js, +40 index.html, +3 test files) and FINISHED what it shipped incomplete:
+  - **R-6 stakeholder import** (section 12.3 existing-circle step): the deployed routes called `store.findStakeholder` etc. — the store surface had never been written, so `POST /api/stakeholders/import` 500'd **on production**. Implemented the full surface (`put/get/list/find/deleteStakeholder`; dedupe key = email, else name+phone, per their contract) in `store.js` — `SqliteStore` inherits it (schema source of truth stays `emptyDb()`, now with `stakeholders`). Teardown cascade purges them (tenant-owned). `tests/stakeholder-import.test.js` green.
+  - **Teardown contract union** (both chains pinned different rails): THEIR rails now real — `400 tenantId required`, `404 unknown`, **`409 last tenant`** (the registry never empties — a stray cascade can't reduce a deployment to zero tenants), `tornDown: true` response alias, audit action reconciled to the shipped `tenant.deleted` (one audit row per event; their `tenant.teardown` name folded in). MY rail kept — the exact-match `confirm` stays on the irreversible path (their tests carry the one-field adaptation). Both chains' test files green (5/5).
+  - **`needTenant()` class fix** (found by their audit-survival test): `tenantOf()` returns null for a present-but-unknown tenant and 20 handlers dereferenced `t.id` straight away — a torn-down tenant's scoped read was a **500** instead of a clean 404 (`GET /api/audit?tenant=<gone>` was the pinned symptom). All 20 retrofitted through the 404-fulfilling resolver.
+  - **R-4 key custody vault** (their pinned contract, implemented): the "place to PUT the keys" — a browser-side localStorage vault (`angelagent:keycustody:<tenant>:<agent>`) with per-row "Save to custody" on the one-time capture panel, recovery import (paste PEM), export file, remove. Security posture pinned by test: the module makes **zero server calls** — private keys never leave the browser (the server keeps public halves by design). `tests/key-custody.test.js` green (3/3).
+- **Dual-agent audit of the merged build** (Muse.ai internal-browser + CDP pass): **no regressions** — zero uncaught exceptions, zero console entries, expected 401s only (15/23 requests = the gate working); the Dec-6 silent-no-op class verified fixed across the board. Four findings closed in 0.43.25 (`Load tenants failed:` prefix, friendly JSON-parse message on provision, the R-2 notice's own in-place "Run heartbeat now" button, and the `angelagent-version` bundle meta + Frontend-bundle health row).
+- Suites at the landing: `tests/` 86/86, `backend/` 99/99 (VERIFY OK). Version trio synced (VERSION.md, package.json, bundle meta).
+
+
 
 
 ## 0.43.25 — 2026-12-07

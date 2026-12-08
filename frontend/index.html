@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#6d28d9" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.43.25" />
+    <meta name="angelagent-version" content="0.43.26" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -819,6 +819,47 @@
                  the DOM as text nodes only. -->
             <div id="provisionKeys"></div>
           </details>
+          <!-- R-4: key custody — the "place to PUT the keys" (browser-side vault).
+               Keys stay in THIS browser's localStorage; the server keeps public
+               halves only (pinned by tests/key-custody.test.js). -->
+          <details
+            title="A browser-side vault for the one-time agent keys: save them so a reload doesn't lose them, import a key you saved elsewhere, export the vault as a file."
+          >
+            <summary>Key custody (agent keys)</summary>
+            <p class="sub">
+              Saved in THIS browser only (localStorage) — keys never touch the server.
+              Export to a file if you change browsers.
+            </p>
+            <div id="keyCustodyList"></div>
+            <div class="row">
+              <input
+                id="custodyImportTenant"
+                placeholder="tenant id"
+                title="The tenant these keys belong to"
+              />
+              <input
+                id="custodyImportAgent"
+                placeholder="agent id"
+                title="The agent/layer id this key belongs to"
+              />
+            </div>
+            <textarea
+              id="custodyImportPem"
+              rows="3"
+              placeholder="-----BEGIN ... PRIVATE KEY----- (paste a saved key to recover it)"
+              title="Recovery import: paste a private key you saved outside the browser to bring it into custody"
+            ></textarea>
+            <div class="row">
+              <button
+                id="custodyImportBtn"
+                type="button"
+                title="Store the pasted key in this browser's custody vault (it never leaves the browser)"
+              >
+                Import key to custody
+              </button>
+              <span id="custodyImportOut" class="status"></span>
+            </div>
+          </details>
           <!-- R-3: tenant inventory + teardown (exact-id confirmation) -->
           <div class="row" style="margin-top: 0.6em">
             <button
@@ -872,6 +913,46 @@
               <span id="workAccountOut" class="status"></span>
             </div>
             <div id="workAccountList"></div>
+          </details>
+
+          <!-- R-6: the section 12.3 existing-stakeholder import. Reconciles
+               the business's existing circle of clients/partners/contacts
+               (from their prior CRM) into the tenant at onboarding. Paste
+               CSV lines (name,email,phone,role) or type rows; re-imports
+               reconcile instead of duplicating. -->
+          <details
+            title="Import stakeholders (section 12.3): reconcile the business's existing circle of clients/partners/contacts into this tenant at onboarding"
+          >
+            <summary>Import stakeholders (section 12.3)</summary>
+            <div
+              class="row"
+              title="Paste CSV lines: name,email,phone,role (one per line; a 'name' header row is skipped). Re-importing reconciles duplicates instead of creating them."
+            >
+              <textarea
+                id="stakeholderCsv"
+                rows="4"
+                cols="72"
+                placeholder="name,email,phone,role&#10;Dana Client,dana@client.test,555-0101,client&#10;Sam Partner,sam@partner.test,555-0102,partner"
+                title="CSV rows to import: name (required), email, phone, role. Rows without a name are rejected and counted."
+              ></textarea>
+            </div>
+            <div class="row" title="Import the pasted rows; the result summary reports added / reconciled / rejected counts">
+              <input
+                id="stakeholderSource"
+                placeholder="source (e.g. old CRM export)"
+                size="28"
+                title="Where this circle came from — recorded in the audit trail"
+              />
+              <button
+                id="stakeholderImportBtn"
+                type="button"
+                title="Import these stakeholders into the tenant registry (audited; safe to re-run — duplicates reconcile)"
+              >
+                Import stakeholders
+              </button>
+              <span id="stakeholderOut" class="status"></span>
+            </div>
+            <div id="stakeholderList"></div>
           </details>
         </div>
         <div class="panel">

@@ -1693,6 +1693,14 @@ function renderProvisionKeys(out) {
 						title: "Copy this layer's private key to your clipboard (shown once)",
 						onclick: () => navigator.clipboard?.writeText(a.privateKeyPem),
 					}, "Copy key"),
+					h("button", {
+						type: "button",
+						title: "Store this key in THIS browser's key-custody vault (localStorage — the key never touches the server)",
+						onclick: (e) => {
+							custodyPut(out.tenant?.id || null, a.agentId, a.privateKeyPem, { layerId: a.layerId });
+							e.target.textContent = "✓ in custody";
+						},
+					}, "Save to custody"),
 					h("details", {}, h("summary", {}, "Show key"), h("pre", {}, a.privateKeyPem)),
 				),
 			),
@@ -1853,6 +1861,197 @@ $("#workAccountAddBtn").onclick = async () => {
   }
 };
 window.addEventListener("DOMContentLoaded", loadWorkAccounts);
+
+// ---- R-6: stakeholder import (the section 12.3 existing-circle step) ----
+// Reconciles the business's existing circle of clients/partners/contacts into
+// the tenant at onboarding (the rehearsal gap: "no existing-stakeholder-import
+// step"). Paste CSV rows -> import; re-imports reconcile (safe to re-run).
+async function loadStakeholders() {
+  const out = $("#stakeholderList");
+  if (!out) return;
+  try {
+    const data = await api("/api/stakeholders");
+    out.textContent = "";
+    if (!data.stakeholders.length) {
+      out.append(h("p", { class: "sub" }, "No stakeholders yet — paste the business's existing circle (CSV: name,email,phone,role) above to reconcile it in."));
+      return;
+    }
+    out.append(
+      h("details", { open: true },
+        h("summary", {}, `Stakeholders (${data.stakeholders.length})`),
+        h("ul", {}, ...data.stakeholders.map((s) =>
+          h("li", {},
+            h("strong", {}, s.name),
+            s.email ? ` · ${s.email}` : "",
+            s.phone ? ` · ${s.phone}` : "",
+            s.role ? ` [${s.role}]` : "",
+            s.reconcileCount ? ` (reconciled ${s.reconcileCount}x)` : "",
+            h("button", {
+              title: "Remove this stakeholder from the registry (the audit trail keeps the record)",
+              onclick: async () => {
+                try {
+                  await api(`/api/stakeholders?id=${encodeURIComponent(s.id)}`, { method: "DELETE" });
+                  loadStakeholders();
+                } catch (err) { alert(err.message); }
+              },
+            }, "Remove"),
+          ),
+        )),
+      ),
+    );
+  } catch (err) {
+    out.textContent = "stakeholders unavailable: " + err.message;
+  }
+}
+$("#stakeholderImportBtn").onclick = async () => {
+  const out = $("#stakeholderOut");
+  const text = ($("#stakeholderCsv").value || "").trim();
+  if (!text) { out.textContent = "Paste CSV rows first (name,email,phone,role)."; return; }
+  try {
+    const r = await api("/api/stakeholders/import", {
+      method: "POST",
+      body: JSON.stringify({ text, source: ($("#stakeholderSource").value || "").trim() }),
+    });
+    out.textContent = `added ${r.added} · reconciled ${r.reconciled} · rejected ${r.rejected}`;
+    if (r.rejected && r.rejectedRows?.length) {
+      out.textContent += ` (first: row ${r.rejectedRows[0].row} — ${r.rejectedRows[0].reason})`;
+    }
+    $("#stakeholderCsv").value = "";
+    loadStakeholders();
+  } catch (err) {
+    out.textContent = "import refused: " + err.message;
+  }
+};
+window.addEventListener("DOMContentLoaded", loadStakeholders);
+
+// ---- R-4: agent-key custody vault (browser-side only; keys never touch the server) ----
+// The one-time capture gap ("no place to PUT the keys"): provisioned private
+// keys live in THIS browser's localStorage so a reload doesn't lose them.
+// The security posture that makes the feature acceptable (pinned by
+// tests/key-custody.test.js):
+//   - storage is namespaced per tenant+agent: angelagent:keycustody:<tenant>:<agent>,
+//   - this module makes NO server calls at all (the server keeps public
+//     halves by design; a private key must never ride an outbound request),
+//   - export is a client-side Blob download; import is a pasted-PEM recovery.
+const CUSTODY_PREFIX = "angelagent:keycustody:";
+const custodyKey = (tenantId, agentId) =>
+	`${CUSTODY_PREFIX}${tenantId || "unknown"}:${agentId}`;
+function custodyPut(tenantId, agentId, privateKeyPem, extra = {}) {
+	localStorage.setItem(custodyKey(tenantId, agentId), JSON.stringify({
+		tenantId: tenantId || null,
+		agentId,
+		privateKeyPem,
+		savedAt: new Date().toISOString(),
+		...extra,
+	}));
+	renderCustodyList();
+}
+function custodyList() {
+	const out = [];
+	for (let i = 0; i < localStorage.length; i++) {
+		const k = localStorage.key(i);
+		if (k && k.startsWith(CUSTODY_PREFIX)) {
+			try {
+				out.push(JSON.parse(localStorage.getItem(k)));
+			} catch { /* skip corrupt rows rather than lose the whole vault */ }
+		}
+	}
+	return out.sort((a, b) => String(a.agentId).localeCompare(String(b.agentId)));
+}
+function custodyRemove(tenantId, agentId) {
+	localStorage.removeItem(custodyKey(tenantId, agentId));
+	renderCustodyList();
+}
+function custodyExport() {
+	const rows = custodyList();
+	const blob = new Blob(
+		[
+			JSON.stringify(
+				{
+					exportedAt: new Date().toISOString(),
+					warning: "Private keys - vault this file. It never touched the server.",
+					agents: rows,
+				},
+				null,
+				2,
+			),
+		],
+		{ type: "application/json" },
+	);
+	const a = h("a", {
+		href: URL.createObjectURL(blob),
+		download: `key-custody-${new Date().toISOString().slice(0, 10)}.json`,
+	});
+	a.click();
+	URL.revokeObjectURL(a.href);
+}
+function renderCustodyList() {
+	const box = $("#keyCustodyList");
+	if (!box) return;
+	const rows = custodyList();
+	box.textContent = "";
+	if (!rows.length) {
+		box.append(
+			h(
+				"p",
+				{ class: "sub" },
+				"No keys in custody yet — press \"Save to custody\" on a one-time key above, or import a saved key below.",
+			),
+		);
+		return;
+	}
+	box.append(
+		h(
+			"div",
+			{ class: "row" },
+			h(
+				"button",
+				{
+					type: "button",
+					title: "Download the whole custody vault as a JSON file (client-side only — nothing is sent anywhere)",
+					onclick: custodyExport,
+				},
+				"Export custody (.json)",
+			),
+		),
+		h(
+			"ul",
+			{},
+			...rows.map((r) =>
+				h(
+					"li",
+					{},
+					h("strong", {}, `${r.agentId}`),
+					r.tenantId ? ` · ${r.tenantId}` : "",
+					` · saved ${String(r.savedAt || "").slice(0, 10)}`,
+					h(
+						"button",
+						{
+							type: "button",
+							title: "Remove this key from this browser's custody vault",
+							onclick: () => custodyRemove(r.tenantId, r.agentId),
+						},
+						"Remove",
+					),
+				),
+			),
+		),
+	);
+}
+$("#custodyImportBtn").onclick = () => {
+	const out = $("#custodyImportOut");
+	const tenantId = ($("#custodyImportTenant").value || "").trim();
+	const agentId = ($("#custodyImportAgent").value || "").trim();
+	const pem = ($("#custodyImportPem").value || "").trim();
+	if (!agentId || !pem) {
+		out.textContent = "Agent id and a pasted key are both required.";
+		return;
+	}
+	custodyPut(tenantId, agentId, pem, { imported: true });
+	out.textContent = "✓ in custody — recovered into this browser.";
+	$("#custodyImportPem").value = "";
+};
+renderCustodyList();
 
 // ---- Admin: whitelabel identity (brand / persona / roles) -------------------
 // A2 admin CRUD: each section saves independently and reports server-side

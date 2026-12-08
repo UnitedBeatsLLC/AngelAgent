@@ -138,6 +138,20 @@ const tenantOf = (req) => {
 		});
 	return store.getTenant(id); // present-but-unknown -> null -> handlers 404
 };
+// needTenant(): the 404-fulfilling resolver. tenantOf() deliberately returns
+// null for a present-but-unknown (or torn-down) tenant and the early platform
+// convention was "handlers 404" - but 20 handlers dereferenced t.id straight
+// away, turning a missing tenant into a 500 (found by the cross-lane R-3
+// contract test: GET /api/audit?tenant=<torn-down> must be a clean 404).
+// New and retrofitted handlers resolve through THIS instead.
+const needTenant = (req, res) => {
+	const t = tenantOf(req);
+	if (!t) {
+		json(res, 404, { error: "tenant not found" });
+		return null;
+	}
+	return t;
+};
 // Same contract for body-based creates: body.tenantId > ?tenant= > pin.
 const tenantFromBody = (req, b) => {
 	const pin = req.tenantPin || null;
@@ -448,6 +462,10 @@ const server = createServer(async (req, res) => {
 				: tenantDelMatch
 					? tenantDelMatch[1]
 					: ""; // unreachable: the gate above requires one of the two shapes
+			// R-3 contract pin (cross-lane union 2026-12-07): missing id is its
+			// own 400 BEFORE the confirm gate ("" would otherwise pass an empty
+			// confirm and fall through to a confusing 404).
+			if (!tenantId) return json(res, 400, { error: "tenantId required" });
 			// A paired extension's connector token also pins to its tenant, but its
 			// capability is observation/prompt - never tenant admin. Teardown is a
 			// human/operator action; connector credentials are refused outright.
@@ -470,6 +488,14 @@ const server = createServer(async (req, res) => {
 				});
 			const existing = store.getTenant(tenantId);
 			if (!existing) return json(res, 404, { error: "tenant not found" });
+			// The registry never empties (R-3 contract pin): the LAST tenant is
+			// refused — one stray or scripted cascade must not reduce the
+			// deployment to zero tenants.
+			if (store.listTenants().length <= 1)
+				return json(res, 409, {
+					error:
+						"refusing to tear down the last tenant — the registry never empties",
+				});
 			const actor = b.by || (req.tenantPin ? "tenant-owner" : "operator");
 			const purged = store.deleteTenantCascade(tenantId, actor);
 			// Workspace config tree is on-disk, outside the store: best-effort with
@@ -483,6 +509,7 @@ const server = createServer(async (req, res) => {
 			}
 			return json(res, 200, {
 				deleted: true,
+				tornDown: true,
 				tenantId,
 				name: existing.name || null,
 				purged,
@@ -511,12 +538,14 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/workspace/files" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(res, 200, workspace.listFiles(t.id));
 		}
 		const wsFileMatch = p.match(/^\/api\/workspace\/file\/(.+)$/);
 		if (wsFileMatch && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			try {
 				const content = workspace.readFile(
 					t.id,
@@ -533,7 +562,8 @@ const server = createServer(async (req, res) => {
 			}
 		}
 		if (wsFileMatch && req.method === "PUT") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const b = await body(req);
 			try {
 				return json(
@@ -719,7 +749,8 @@ const server = createServer(async (req, res) => {
 			return json(res, 200, { revoked: true });
 		}
 		if (p === "/api/connectors" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(res, 200, store.listConnectors(t.id));
 		}
 		if (p === "/api/connectors" && req.method === "POST") {
@@ -738,13 +769,15 @@ const server = createServer(async (req, res) => {
 			/^\/api\/connectors\/([\w-]+)(\/(test|tools|call))?$/,
 		);
 		if (connMatch && req.method === "DELETE" && !connMatch[2]) {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return store.deleteConnector(t.id, connMatch[1])
 				? json(res, 200, { deleted: connMatch[1] })
 				: json(res, 404, { error: "connector not found" });
 		}
 		if (connMatch && connMatch[3] === "test" && req.method === "POST") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const c = store.getConnector(t.id, connMatch[1]);
 			if (!c) return json(res, 404, { error: "connector not found" });
 			// MCP connectors get a real handshake probe (initialize + tools/list);
@@ -764,7 +797,8 @@ const server = createServer(async (req, res) => {
 		if (connMatch && connMatch[3] === "tools" && req.method === "GET") {
 			// Live tools/list through a fresh handshake: the registry stays pure
 			// data while the tool inventory always reflects the running server.
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const c = store.getConnector(t.id, connMatch[1]);
 			if (!c) return json(res, 404, { error: "connector not found" });
 			const client = clientForConnector(c);
@@ -784,7 +818,8 @@ const server = createServer(async (req, res) => {
 			// Owner-driven tool call: the human clicking Call IS the approval.
 			// Agent-initiated calls stay behind the approval-intent machinery
 			// (this route is the owner console's direct, deliberate action).
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const c = store.getConnector(t.id, connMatch[1]);
 			if (!c) return json(res, 404, { error: "connector not found" });
 			const b = await body(req);
@@ -908,6 +943,68 @@ const server = createServer(async (req, res) => {
 				via: session.via,
 			});
 			return json(res, 201, { session });
+		}
+		// ---- R-6: the section 12.3 existing-stakeholder import ----
+		// Reconciles a business's EXISTING circle of stakeholders (clients,
+		// partners, contacts from their prior CRM) into the tenant at onboarding.
+		// Accepts either structured items[] or a raw CSV text blob (name,email,
+		// phone,role per line; a "name" header row is skipped). Re-imports
+		// RECONCILE by dedupe key (email, else name+phone) instead of duplicating,
+		// so the import step is safe to re-run.
+		if (p === "/api/stakeholders" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, { stakeholders: store.listStakeholders(t.id) });
+		}
+		if (p === "/api/stakeholders/import" && req.method === "POST") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const b = await body(req);
+			// Normalize the input: items[] rows or a CSV text blob.
+			let rows = Array.isArray(b.items) ? b.items : [];
+			if (typeof b.text === "string" && b.text.trim()) {
+				const lines = b.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+				rows = rows.concat(lines.map((line, i) => {
+					const cells = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+					// Skip an optional header row.
+					if (i === 0 && cells[0] && cells[0].toLowerCase() === "name") return null;
+					return { name: cells[0] || "", email: cells[1] || "", phone: cells[2] || "", role: cells[3] || "" };
+				}).filter(Boolean));
+			}
+			const limit = 500;
+			if (!rows.length) return json(res, 400, { error: "nothing to import: provide items[] or a text CSV blob" });
+			if (rows.length > limit) return json(res, 400, { error: `import refused: ${rows.length} rows exceeds the ${limit}-row cap per request` });
+			const out = { added: 0, reconciled: 0, rejected: 0, rejectedRows: [] };
+			for (let i = 0; i < rows.length; i++) {
+				const r = rows[i] || {};
+				const name = String(r.name || "").trim().slice(0, 160);
+				if (!name) { out.rejected++; if (out.rejectedRows.length < 5) out.rejectedRows.push({ row: i + 1, reason: "name required" }); continue; }
+				const email = String(r.email || "").trim().slice(0, 160);
+				const phone = String(r.phone || "").trim().slice(0, 60);
+				const role = String(r.role || "").trim().slice(0, 120);
+				const existing = store.findStakeholder(t.id, email, name, phone);
+				if (existing) {
+					// Reconcile: fill in any newly-provided fields; count it.
+					store.putStakeholder({ ...existing, name, email: email || existing.email, phone: phone || existing.phone, role: role || existing.role, reconciledAt: new Date().toISOString(), reconcileCount: (existing.reconcileCount || 0) + 1 });
+					out.reconciled++;
+				} else {
+					store.putStakeholder({ id: crypto.randomUUID(), tenantId: t.id, name, email, phone, role, source: String(b.source || "").slice(0, 80), createdAt: new Date().toISOString() });
+					out.added++;
+				}
+			}
+			store.audit(t.id, b.by || "owner", "stakeholder.imported", { added: out.added, reconciled: out.reconciled, rejected: out.rejected, source: String(b.source || "").slice(0, 80) });
+			return json(res, 201, out);
+		}
+		if (p === "/api/stakeholders" && req.method === "DELETE") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			const id = String(url.searchParams.get("id") || "").trim();
+			if (!id) return json(res, 400, { error: "id required" });
+			const rec = store.getStakeholder(id);
+			if (!rec || rec.tenantId !== t.id) return json(res, 404, { error: "stakeholder not found" });
+			store.deleteStakeholder(id);
+			store.audit(t.id, "owner", "stakeholder.removed", { id, name: rec.name });
+			return json(res, 200, { removed: true, id });
 		}
 		if (p === "/api/tools") return json(res, 200, { tools: TOOL_REGISTRY });
 		// ---- secure agent messaging (docs/MESSAGING.md) ----
@@ -1360,7 +1457,8 @@ const server = createServer(async (req, res) => {
 			}
 		}
 		if (p === "/api/sessions" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(
 				res,
 				200,
@@ -1478,7 +1576,8 @@ const server = createServer(async (req, res) => {
 		// Spaces (SPEC reference architecture): tenant-published mini web apps.
 		// Served HTML is isolated with a sandbox CSP; publishing is tenant-scoped.
 		if (p === "/api/spaces" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(
 				res,
 				200,
@@ -1548,7 +1647,8 @@ const server = createServer(async (req, res) => {
 			}
 		}
 		if (p === "/api/objectives" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(
 				res,
 				200,
@@ -1606,7 +1706,8 @@ const server = createServer(async (req, res) => {
 			return json(res, 201, created);
 		}
 		if (p === "/api/objectives/run" && req.method === "POST") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(res, 200, { ran: await runtime.runObjectives(t) });
 		}
 		const subMatch = p.match(/^\/api\/sessions\/([\w-]+)\/subagents$/);
@@ -1695,7 +1796,8 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/tasks" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(res, 200, store.listTasks(t.id));
 		}
 		if (p === "/api/tasks" && req.method === "POST") {
@@ -1721,7 +1823,8 @@ const server = createServer(async (req, res) => {
 				: json(res, 404, { error: "task not found" });
 		}
 		if (p === "/api/approvals" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(
 				res,
 				200,
@@ -1731,7 +1834,8 @@ const server = createServer(async (req, res) => {
 		const apprMatch = p.match(/^\/api\/approvals\/([\w-]+)\/decide$/);
 		if (apprMatch && req.method === "POST") {
 			const b = await body(req);
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const a = runtime.decideApproval({
 				tenant: t,
 				approvalId: apprMatch[1],
@@ -1781,7 +1885,8 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/memory/search" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const q = url.searchParams.get("q") || "";
 			if (!q) return json(res, 400, { error: "q required" });
 			if (pg) {
@@ -1812,7 +1917,8 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/memory" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(
 				res,
 				200,
@@ -1849,7 +1955,8 @@ const server = createServer(async (req, res) => {
 			(p === "/api/heartbeat" || p === "/api/scheduler/run") &&
 			req.method === "POST"
 		) {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			return json(res, 200, await runtime.heartbeat(t.id));
 		}
 		if (p === "/api/meter") return json(res, 200, gateway.meter.slice(-100));
@@ -1934,7 +2041,8 @@ const server = createServer(async (req, res) => {
 		// aicrm (owner console) consumer surface: audit trail + aggregates only.
 		// Employee chat content is never exposed here (flow rule: owner-aggregate).
 		if (p === "/api/audit" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const limit = Math.min(500, Number(url.searchParams.get("limit") || 100));
 			return json(
 				res,
@@ -1946,7 +2054,8 @@ const server = createServer(async (req, res) => {
 			);
 		}
 		if (p === "/api/aggregates" && req.method === "GET") {
-			const t = tenantOf(req);
+			const t = needTenant(req, res);
+			if (!t) return;
 			const sessions = store.listSessions(t.id);
 			const approvals = store.listApprovals(t.id);
 			const tasks = store.listTasks(t.id);

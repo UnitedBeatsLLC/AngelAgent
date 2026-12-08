@@ -15,6 +15,9 @@ export const emptyDb = () => ({
   pairing: {}, connectorTokens: {},
   // R-5 work accounts (service-account-address capture) + their sessions.
   workAccounts: {}, workSessions: {},
+  // R-6 stakeholders: the business's existing circle of clients/partners/
+  // contacts, reconciled into the tenant at onboarding (import is re-runnable).
+  stakeholders: {},
 });
 
 export class Store {
@@ -246,6 +249,27 @@ export class Store {
   getWorkSession(id) { return this.db.workSessions[id] || null; }
   listWorkSessions(tenantId) { return Object.values(this.db.workSessions).filter(s => s.tenantId === tenantId); }
 
+  // ---- R-6 stakeholders (the section 12.3 existing-circle import) ----
+  // Reconcile semantics live in findStakeholder: the dedupe key is the email
+  // when one is provided, else name+phone (the route's contract). Re-imports
+  // therefore update in place and bump reconcileCount instead of duplicating.
+  putStakeholder(s) { this.db.stakeholders[s.id] = s; this.save(); return s; }
+  getStakeholder(id) { return this.db.stakeholders[id] || null; }
+  listStakeholders(tenantId) { return Object.values(this.db.stakeholders).filter(s => s.tenantId === tenantId); }
+  findStakeholder(tenantId, email, name, phone) {
+    const rows = this.listStakeholders(tenantId);
+    if (email) {
+      const key = String(email).trim().toLowerCase();
+      return rows.find(s => s.email && String(s.email).trim().toLowerCase() === key) || null;
+    }
+    return rows.find(s => s.name === String(name || '').trim() && (s.phone || '') === String(phone || '').trim()) || null;
+  }
+  deleteStakeholder(id) {
+    const rec = this.db.stakeholders[id] || null;
+    if (rec) { delete this.db.stakeholders[id]; this.save(); }
+    return rec;
+  }
+
   // ---- connector pairing (A2A_EXTENSION_SPEC §4.2) ----
   // One-time pairing codes are minted by an operator holding the gateway
   // token and consumed exactly once by an extension install over loopback.
@@ -352,6 +376,8 @@ export class Store {
     purged.approvals = sweep(this.db.approvals);
     purged.facts = sweep(this.db.facts);
     purged.checkpoints = sweep(this.db.checkpoints);
+    // R-6 stakeholders are tenant-owned: the exit path clears them too.
+    purged.stakeholders = sweep(this.db.stakeholders);
     // connectors are keyed `${tenantId}:${name}` - prefix match also catches
     // records whose tenantId field drifted
     purged.connectors = sweep(this.db.connectors, (v, k) => k.startsWith(`${tenantId}:`) || byTenant(v));
