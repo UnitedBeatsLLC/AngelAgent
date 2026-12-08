@@ -121,7 +121,15 @@
   restart angelagent -> verify the UI shows the model name (not
   'vector search OFF') + a semantic-probe sanity check. NOTE: the deploy
   tar EXCLUDES the runner/models (v0.43.24) — re-stage manually if the
-  server is rebuilt.
+  server is rebuilt. ACCEPTANCE GATE READY (v0.43.36): `deploy/cutover-probes.mjs`
+  is the executable GO/NO-GO — CP-1 model-path liveness via the new
+  `/api/memory/backend` `embedder` block (`flagModel` intent vs `factsByModel`
+  runtime truth), CP-2 latency, CP-3 fallback-log absence, CP-4/5/6 the
+  runbook's three ranking probe classes (paraphrase top-3 / exact-token top-1
+  / unrelated under 0.4 cosine-equivalent), CP-7 the no-leak contract; it
+  provisions + tears down a clean `cp-<ts>` tenant per run. The §3 blend is
+  now env-configurable (`ANGELAGENT_MEMORY_BLEND="0.7/0.3"`, default 0.5/0.5
+  byte-identical) so the recalibration is a config flip, not a code edit.
 - [x] CLOSED as stale (2026-12-08): SYNC_AUTH_TOKEN and the sync_protocol_* scripts it guarded exist nowhere in the active tree (AngelAgent, unitedbeats, super-repo root all searched) - that tooling was cleaned up in the repo sanitization. No live code references the token; nothing to verify.
   hygiene check text promised to ship it; the live `/etc/angelagent.env` has no
   such key. Either it moved or the promise rotted — settle it, then keep the

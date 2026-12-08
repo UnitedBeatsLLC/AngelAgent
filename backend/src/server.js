@@ -1917,7 +1917,7 @@ const server = createServer(async (req, res) => {
 				res,
 				200,
 				{
-					(pg
+					...(pg
 					? {
 							// Honest label: when the psql transport runs inside the user's
 							// VM (per-VM Postgres placement), say so — the dashboard and
@@ -1937,7 +1937,9 @@ const server = createServer(async (req, res) => {
 							// degraded mode; the ONNX embedder is not installed.)
 							vectorSearch: false,
 							search: "keyword/fts",
-						},
+						}),
+					embedder,
+				},
 			);
 		}
 		if (p === "/api/memory/search" && req.method === "GET") {

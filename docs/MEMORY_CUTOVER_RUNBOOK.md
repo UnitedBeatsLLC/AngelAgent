@@ -47,20 +47,31 @@ data loss**. That property is what makes this window low-risk.
 ## 2. Verify the model path is actually live (do not trust the flag alone)
 
 - Write one memory fact, read it back, and confirm its embedding is tagged
-  `model:all-MiniLM-L6-v2` (not `hash-v1`). New writes prove the path; they
-  do NOT re-embed old facts (see §4).
-- `journalctl -u hypernexus-kernel --since -10min | grep -i "embed fallback"`
-  should be ABSENT. Fallback events mean the runner failed — check
-  `deploy/embed-model-runner` stderr before proceeding.
+  `minilm-onnx-v1` — NOT `fnv-hash-v1` (those are the real tags `embedder.js`
+  stamps; this doc's earlier `model:all-MiniLM-L6-v2`/`hash-v1` names were
+  prose shorthand). New writes prove the path; they do NOT re-embed old
+  facts (see §4). The v0.27.1 no-leak contract strips embeddings from every
+  API surface, so the observable proof is `/api/memory/backend`'s `embedder`
+  block: `{ flag, flagModel, factsByModel: { "fnv-hash-v1": N, "minilm-onnx-v1": M }, blend }` —
+  `flagModel` is what the flag INTENDS, `factsByModel` is the runtime truth
+  (write a fact, watch the model tag's count move — "do not trust the flag
+  alone"). `deploy/cutover-probes.mjs` CP-1 automates exactly this.
+- The agent runs as pm2 service `angelagent` on this host (NOT
+  hypernexus-kernel): `pm2 logs angelagent --nostream --lines 400 | grep -i
+  "embed fallback"` should be ABSENT. Fallback events mean the runner failed —
+  check `deploy/embed-model-runner` stderr before proceeding.
 - Search latency sanity: `/api/memory/search?q=<probe>` should return well
   under 2s (runner one-shot p50 666ms + store scan).
 
 ## 3. Blend recalibration (the measured default)
 
-`backend/src/memory.js` blends keyword + vector scores (`hash*0.5+vec*0.5`
-today — chosen when the "vector" leg was the hash embedder itself, i.e. when
-both legs were the same weak signal). With a real model the measured basis
-changes (baseline: 0.69 vs 0.20 on identical phrases), so set:
+`backend/src/store.js` `searchFacts()` blends keyword + vector scores
+(`BLEND_KEYWORD`/`BLEND_VECTOR` = 50/50 today — chosen when the "vector" leg
+was the hash embedder itself, i.e. when both legs were the same weak signal).
+The weights are env-configurable: `ANGELAGENT_MEMORY_BLEND="vector/keyword"`
+(e.g. `"0.7/0.3"`; default 0.5/0.5 so flag-off is byte-identical, invalid
+values warn loudly and use the default). With a real model the measured
+basis changes (baseline: 0.69 vs 0.20 on identical phrases), so set:
 
 **vector 0.7 / keyword 0.3** — vector-heavy, but the keyword leg stays as the
 exact-token safety net (IDs, names, rare strings that embeddings blur).
@@ -77,6 +88,15 @@ Verify with three probe classes against the store before/after the change
 
 If probe 2 regresses, keep the blend at 0.5/0.5 and file the finding in TODO —
 do not chase the number for its own sake.
+
+The three probe classes are executable as CP-4/CP-5/CP-6 in
+`deploy/cutover-probes.mjs` (it provisions a clean `cp-<ts>` tenant, runs
+§2 as CP-1..CP-3 and the no-leak contract as CP-7, then tears everything
+down — same hygiene as `deploy/tenant-zero.mjs`):
+
+```bash
+ssh hetzner 'cd /opt/angelagent && ANGELAGENT_URL=https://unitedbeats.net node deploy/cutover-probes.mjs'
+```
 
 ## 4. Model-tag backfill (eager vs lazy)
 

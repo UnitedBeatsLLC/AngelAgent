@@ -1,4 +1,15 @@
-## [0.43.35] - 2026-12-08
+## [0.43.36] - 2026-12-08
+
+### Added
+
+- **Cutover acceptance gate (`deploy/cutover-probes.mjs`)** — the executable GO/NO-GO for the ~Dec 13 embedder cutover, encoding the runbook's own acceptance: CP-1 model-path liveness (write a fact, watch the MODEL tag's count move via the new `/api/memory/backend` `embedder` block — "do not trust the flag alone"), CP-2 search latency, CP-3 embed-fallback log absence (pm2 `angelagent`), CP-4/CP-5/CP-6 the three ranking probe classes (paraphrase top-3 / exact-token top-1 / unrelated under 0.4 cosine-equivalent, computed against the REPORTED blend), CP-7 the no-leak contract (embedding fields absent from search + export). Provisions and tears down a clean `cp-<ts>` probe tenant per run (the tenant-zero hygiene).
+- **Embedder observability** — `/api/memory/backend` now reports `{ flag, flagModel, factsByModel, blend }`: `flagModel` is what the flag INTENDS, `factsByModel` is the runtime truth of what actually produced vectors (aggregate tag counts are metadata; the v0.27.1 no-leak contract still strips every embedding vector).
+- **Env-configurable search blend** — `ANGELAGENT_MEMORY_BLEND="vector/keyword"` (e.g. `"0.7/0.3"`) recalibrates `searchFacts()` as a config flip; default 0.5/0.5 is byte-identical to flag-off, invalid values warn loudly and use the default (no-silent-fallbacks). New `backend/test/memory-blend.test.js` (3 tests) pins the parser, the counts, and the no-leak property; backend suite 115/115 green.
+
+### Fixed
+
+- **`docs/MEMORY_CUTOVER_RUNBOOK.md` accuracy** — §2/§3 now name the REAL embedder tags (`minilm-onnx-v1`/`fnv-hash-v1`, not the prose shorthand `model:all-MiniLM-L6-v2`/`hash-v1`), the REAL log source (pm2 `angelagent`, not `hypernexus-kernel`), and the REAL blend location (`store.js` `searchFacts()`, not the stale `memory.js` reference).
+
 
 ### Security
 
