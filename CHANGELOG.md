@@ -1,6 +1,3 @@
-## [0.44.5] - 2026-12-09
-
-- atomic release tool (tools/release.mjs) + post-commit proof - the parallel-lane race guard; tests/release.test.js pins the discipline; MEMORY.md records the convention; sitemap.xml completes the robots pair
 ## [0.44.6] - 2026-12-09
 
 > Renumbered from a colliding 0.44.5 (two lanes released the same number in
@@ -26,6 +23,10 @@
 - TODO.md: the earlier "empty-submit" claim corrected — form-probe
   pre-labels before clicking, so its no-mutations evidence covers labeled
   invalid-input submits; native constraints are the empty-submit guard.
+
+## [0.44.5] - 2026-12-09
+
+- atomic release tool (tools/release.mjs) + post-commit proof - the parallel-lane race guard; tests/release.test.js pins the discipline; MEMORY.md records the convention; sitemap.xml completes the robots pair
 
 ## [0.44.4] - 2026-12-09
 
