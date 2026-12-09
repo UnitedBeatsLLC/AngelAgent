@@ -1,3 +1,6 @@
+## [0.44.22] - 2026-12-09
+
+- delete surface for the agent registry and channels (DELETE /api/agents/:id, /api/channels/:id under the memory.delete contract with cross-tenant 404s + audit tombstones), channel delete sweeps its secure-message history, channel-create tenant derivation fix (UI-created channels no longer land in default), row remove affordances, 5 contract tests
 ## [0.44.20] - 2026-12-09
 
 - PWA PNG icon set: frontend/icons/ 192+512+maskable generated from favicon.svg via tools/gen-icons.mjs (maskable carries Android safe-zone padding); manifest gains PNG entries with SVG fallback; tests pin real IHDR dimensions; lane v0.44.19 delete-surface WIP preserved separately

@@ -13,13 +13,17 @@
 
 ## Current queue (v0.44.x)
 
-- [ ] CRUD delete-surface gap (found 2026-12-09 by tools/qa-audit/form-mutate.mjs):
-  agents and channels accumulate with NO removal path — no DELETE route, no
-  in-app remove affordance. Same "QA residue with no way out" gap memory had
-  before v0.43.31. Fix: DELETE /api/agents/:id and /api/channels/:id under the
-  v0.43.31 contract (404 on missing, audit tombstone) + label-bound remove
-  affordances in #agentList/#channelList rows. Until then the mutation probe
-  records them as WARN findings (residue stays in throwaway stores only).
+- [x] CRUD delete-surface gap (found 2026-12-09 by tools/qa-audit/form-mutate.mjs;
+  FIXED v0.44.19): agents and channels had NO removal path — no DELETE route,
+  no in-app remove affordance. Same "QA residue with no way out" gap memory had
+  before v0.43.31. Fixed: DELETE /api/agents/:id and /api/channels/:id under the
+  v0.43.31 contract (404 on missing OR cross-tenant, audit tombstone) +
+  label-bound remove affordances in #agentList/#channelList rows. Channel
+  delete also sweeps the channel's secure-message history (no orphans outlive
+  channelHistory). Contract tests: agent-channel-delete.test.js (5). The same
+  pass fixed a latent tenant-derivation bug: UI-created channels silently
+  landed in tenant "default" regardless of ?tenant= (now pinned by R-CH3).
+  form-mutate.mjs proves full round trips on all four forms.
 
 - [x] PWA PNG icon set DONE (2026-12-09): `frontend/icons/` icon-192.png +
   icon-512.png + icon-512-maskable.png (maskable carries the ~20% safe-zone

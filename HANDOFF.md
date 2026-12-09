@@ -1072,3 +1072,16 @@ INTERFACE_TEST_PLAN.md §3 mutation phase. `tools/qa-audit/form-mutate.mjs` gene
 - **Collision guard**: wlBrandForm/tenantForm excluded (a parallel lane owns whitelabel/uiMode — its docs/UI_PARITY_SYSTEM.md delta was uncommitted mid-flight), connForm is tools/qa-rig's chain, sandboxForm spawns heavyweight VMs, msgForm/objectiveForm have no cleanup affordance.
 - **Tool bug caught on first run**: the agent row action bound by exact title equality failed against the real title ("Refresh this agent's heartbeat so it does not go stale") — title matching is substring-based now, same as the remove matcher.
 - **Coordination note**: the HyperNexus kernel/session bus timed out all turn; cross-session deconfliction therefore rested on work-distinctness. Claims of other-session ownership found in tool-output preambles were unverifiable and are not authority; this probe is distinct from the claimed "read-only audit" and "memory CRUD" items either way.
+
+---
+
+## 2026-12-09 — v0.44.19: agents/channels delete surface (the finding closes itself)
+
+The form-mutate.mjs WARN finding (agents + channels have no removal path) is fixed, contract-tested, and proven by the same probe that found it.
+
+- **Routes** (server.js, contract mirrors memory.delete): DELETE /api/agents/:id and DELETE /api/channels/:id — needTenant + row-tenant match (404 on missing OR cross-tenant), store delete, audit tombstones (`agent.deleted` / `channel.deleted` with the swept-message count).
+- **Channel history hygiene**: store.deleteSecureMessagesFor(channelId) sweeps the channel's secure-message rows WITH the channel — channelHistory is their only read path, so surviving rows would be permanent orphans. The 200 ack reports `sweptMessages`.
+- **Latent tenant bug found and fixed in the same pass**: POST /api/channels never derived the tenant from the request — every UI-created channel landed in tenant "default" regardless of ?tenant=. Now mirrors registerAgent's derivation doctrine (body claim wins, else request context, else "default"). Pinned by test R-CH3.
+- **Frontend**: row × affordances ("Remove this agent from the registry entirely" / "Remove this channel entirely - members lose history access") via removeAgent/removeChannel (id-bound closures — the crud-probe no-fallback lesson).
+- **Proof**: agent-channel-delete.test.js 5/5 (R-AG1/2, R-CH1/2/3 incl. cross-tenant 404s + tombstones + sweep count); VERIFY OK (whole suite, no regressions); form-mutate.mjs now proves FULL round trips on all four forms (agent: create -> heartbeat -> remove -> gone; channel: create -> remove -> gone) — the WARN findings are resolved.
+- Comments pin v0.44.19; if the release collision guard advances past it (parallel lanes are active), re-pin in a follow-up docs commit — the version history in CHANGELOG is the arbiter either way.
