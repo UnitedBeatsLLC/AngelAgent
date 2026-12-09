@@ -75,6 +75,16 @@
   what is in the code.
 
 ## Known sharp edges (don't rediscover these)
+- Release-tool lane race (2026-12-09, v0.44.36): a parallel lane's `git add .`
+  sweep committed this lane's in-flight release state (VERSION.md bump +
+  CHANGELOG + a new test) into the LANE'S commit (d7754a6) mid-release, so
+  `tools/release.mjs` crashed at its atomic-commit step with only a Node
+  stack tail. Inspection showed the work fully landed and pushed — the
+  failure was in the tool's reporting path, not the content. Rule: after a
+  release-tool crash, inspect `git log`/`git status`/`HEAD:VERSION.md` before
+  re-running; the content may already be in HEAD via a lane sweep.
+  Hardening candidate: treat an empty-tree commit as "absorbed by lane" and
+  verify content-in-HEAD instead of crashing.
 
 - Cloud Hypervisor's HTTP parser needs explicit `Content-Length` (no chunked).
 - CH version endpoint is `/api/v1/vmm.ping` (not `vmm.version`); `vm.delete` is
