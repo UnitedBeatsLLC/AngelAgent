@@ -1,3 +1,6 @@
+## [0.44.20] - 2026-12-09
+
+- PWA PNG icon set: frontend/icons/ 192+512+maskable generated from favicon.svg via tools/gen-icons.mjs (maskable carries Android safe-zone padding); manifest gains PNG entries with SVG fallback; tests pin real IHDR dimensions; lane v0.44.19 delete-surface WIP preserved separately
 ## [0.44.18] - 2026-12-09
 
 - qa-audit form-mutate.mjs: mutation round trips for the CRUD forms (task full CRUD + state toggle, space full CRUD, agent heartbeat, channel create) with id round-trip and label-bound cleanup; agents/channels no-delete-surface finding filed to TODO.md

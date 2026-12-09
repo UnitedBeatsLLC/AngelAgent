@@ -63,6 +63,27 @@ test("manifest carries the install-prompt essentials (PLAN.md P5)", () => {
 	);
 });
 
+test("the PNG icon set is real: files exist at the declared dimensions", () => {
+	// The install moment wants real PNGs (SVG-only is thin on some launchers).
+	// Dimensions come from the PNG IHDR header (bytes 16-23) - no image
+	// dependency in tests, and a wrong-sized file cannot pass by filename.
+	const pngSize = (file) => {
+		const buf = fs.readFileSync(file);
+		assert.equal(buf.subarray(1, 4).toString(), "PNG", `${file} must be a PNG`);
+		return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+	};
+	const pngIcons = (manifest.icons || []).filter((i) => i.type === "image/png");
+	assert.ok(pngIcons.length >= 3, "192, 512, and a maskable 512 must all be PNG entries");
+	for (const icon of pngIcons) {
+		const file = path.join(root, "frontend", icon.src);
+		assert.ok(fs.existsSync(file), `${icon.src} must exist (regenerate with tools/gen-icons.mjs)`);
+		const [w, h] = pngSize(file);
+		const declared = icon.sizes.split("x").map(Number);
+		assert.deepEqual([w, h], [declared[0], declared[1]],
+			`${icon.src}: real dimensions must match the manifest entry`);
+	}
+});
+
 test("the viewport meta keeps mobile scaling honest", () => {
 	assert.match(html, /<meta name="viewport" content="[^"]*width=device-width[^"]*" \/>/);
 });

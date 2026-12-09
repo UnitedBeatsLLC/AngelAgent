@@ -168,12 +168,13 @@ system:
          delivery moment"): `manifest.webmanifest` carries name, short_name,
          start_url, standalone display, description, and a maskable icon —
          enough for the install prompt.
-      Named gaps (honest, tracked): a real PNG icon set (192px + 512px) for
-      maximal Android install fidelity — the current SVG `any maskable` icon
-      is valid in Chromium but thin elsewhere; and a **tenant-generated
-      manifest** (the manifest name is hardcoded "AngelAgent" while the
-      dashboard brand is per-tenant — a branded install should read the
-      tenant's name). Both are TODO.md items.
+      Named gaps CLOSED (2026-12-09): the PNG icon set (192/512/maskable —
+      generated from favicon.svg by `tools/gen-icons.mjs`, dimensions pinned
+      via IHDR in tests) and the tenant-generated manifest (`GET
+      /manifest.webmanifest` stamps brand per request: Host -> tenant.domain
+      pre-auth, `?tenant=` explicit, generic fallback). Remaining brand gap:
+      icons are platform-mark, not tenant-tinted (a per-tenant icon generator
+      is the natural follow-up when tenants bring their own logos).
 - [ ] **Store wrapper (Capacitor/TWA)**: rule locked (not yet applicable — no
       wrapper is built): the wrapper **must add or remove NO element** — the
       wrapped web client is the parity surface, full stop. Wrapper-only chrome

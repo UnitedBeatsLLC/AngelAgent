@@ -21,9 +21,14 @@
   affordances in #agentList/#channelList rows. Until then the mutation probe
   records them as WARN findings (residue stays in throwaway stores only).
 
-- [ ] PWA named gap (docs/UI_PARITY_SYSTEM.md §6): real PNG icon set 192px +
-  512px for maximal Android install fidelity — the current SVG `any maskable`
-  icon is valid in Chromium but thin elsewhere.
+- [x] PWA PNG icon set DONE (2026-12-09): `frontend/icons/` icon-192.png +
+  icon-512.png + icon-512-maskable.png (maskable carries the ~20% safe-zone
+  padding so the wing survives Android's circular mask), generated from
+  favicon.svg by `tools/gen-icons.mjs` (idempotent; sharp borrowed from the
+  embed-model-runner sidecar's node_modules for generation ONLY — runtime
+  serves static bytes). Manifest keeps the SVG as vector fallback. Pinned by
+  tests/pwa-parity.test.js (IHDR dimension check — a wrong-sized file cannot
+  pass by filename).
 - [x] Tenant-generated manifest DONE (2026-12-09): `GET /manifest.webmanifest`
   route stamps the brand at request time — Host header matching a tenant's
   whitelabel `domain` (pre-auth, the real multi-tenant key), `?tenant=` for

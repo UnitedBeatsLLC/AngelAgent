@@ -962,6 +962,29 @@ const removeTask = (id) => async () => {
 	showBanner("Task removed.", "info");
 	loadTasks();
 };
+// Registry + channel removal (v0.44.19): same contract as removeFact — the
+// row's own × is the ONLY sanctioned cleanup path, bound to the row's id
+// (never a sole-candidate fallback — the crud-probe false-green lesson).
+const removeAgent = (id) => async () => {
+	try {
+		await api(`/api/agents/${id}`, { method: "DELETE" });
+	} catch (err) {
+		inlineFail("#agentList", "Remove agent", err);
+		return;
+	}
+	showBanner("Agent removed.", "info");
+	loadMessages();
+};
+const removeChannel = (id) => async () => {
+	try {
+		await api(`/api/channels/${id}`, { method: "DELETE" });
+	} catch (err) {
+		inlineFail("#channelList", "Remove channel", err);
+		return;
+	}
+	showBanner("Channel removed.", "info");
+	loadMessages();
+};
 async function loadTasks() {
 	const list = await api("/api/tasks");
 	const set = (id, status) => async () => {
@@ -1384,6 +1407,14 @@ async function loadMessages() {
 							},
 							"Heartbeat",
 						),
+					h(
+						"button",
+						{
+							onclick: removeAgent(a.id),
+							title: "Remove this agent from the registry entirely",
+						},
+						"×",
+					),
 					),
 				)
 			: [h("li", {}, "No agents registered.")],
@@ -1443,6 +1474,14 @@ async function loadMessages() {
 								title: "Add this device's agent to this channel",
 							},
 							"Join",
+						),
+						h(
+							"button",
+							{
+								onclick: removeChannel(c.id),
+								title: "Remove this channel entirely - members lose history access",
+							},
+							"×",
 						),
 					),
 				)
