@@ -1,3 +1,28 @@
+## [0.44.1] - 2026-12-08
+
+- **Beyond-parity surface tagging + a caught spec error (steering win).** The
+  v0.44.0 TODO said to tag council, flow rules, hybrid memory search, and the
+  microVM view as enhanced-only. Reviewing each against the spec's own matrix
+  and PLAN.md P4 caught that **three of those four gates were wrong**:
+  - **Flow rules must stay visible in every mode** — PLAN.md P4 (Robert-
+    confirmed) requires information-flow rules to be "displayed in-app" and
+    changes shown to the employee before applying. That is a privacy contract;
+    hiding the rules behind the switch would violate the model they enforce.
+  - **Hybrid memory search** and the **microVM driver** are superior
+    implementations *behind* parity elements (matrix #7, #8). Gating the
+    surfaces would remove reference-equivalent UI from parity mode — the exact
+    regression the parity rule forbids.
+  - The multi-model **council controls** (`councilBtn`/`councilOut`) are the
+    one genuinely new surface: tagged `data-ui="enhanced"` (the subagent
+    control stays parity-visible — delegation is reference-matching).
+  - `docs/UI_PARITY_SYSTEM.md` §4 now records the two exemption classes
+    (governance-mandated visibility; superiority behind a parity element) and
+    the corrected gate per row. TODO.md synced.
+- Also preserves session tooling left uncommitted in the tree: `tools/cdp.mjs`
+  `wsEvents()` (the CDP variant that dispatches unsolicited console/exception/
+  network events to handlers for error-sweep audits; `ws()` unchanged).
+- VERIFY OK (backend + root suite; gate green after the markup change).
+
 ## [0.44.0] - 2026-12-08
 
 - **UI parity system (Robert's directive, 2026-12-08).** Every customer-facing

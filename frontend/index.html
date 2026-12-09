@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0b0d10" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.44.0" />
+    <meta name="angelagent-version" content="0.44.1" />
     <!-- Self-hosted fonts (2026-12-08): the Google Fonts stylesheet fetch was
          the ONLY blemish in production audits (reproducible reload flake,
          v0.43.41 finding). Local fonts.css + fonts/*.woff2 remove the external
@@ -323,14 +323,20 @@
           >
             Spawn subagent on draft
           </button>
+          <!-- data-ui="enhanced": the multi-model council is beyond parity
+               (reference chat products have no equivalent surface) - hidden in
+               parity mode per docs/UI_PARITY_SYSTEM.md §4. The SUBAGENT control
+               below stays parity-visible: agent delegation is a reference-
+               matching element (matrix #3/#4 family). -->
           <button
             id="councilBtn"
             type="button"
+            data-ui="enhanced"
             title="Ask several kernel models the draft question in parallel and reconcile their answers into one synthesis"
           >
             Ask council on draft
           </button>
-          <span id="councilOut" class="status"></span>
+          <span id="councilOut" class="status" data-ui="enhanced"></span>
           <span id="subagentOut" class="status"></span>
         </div>
         <div

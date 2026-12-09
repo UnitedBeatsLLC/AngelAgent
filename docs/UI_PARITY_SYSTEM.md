@@ -100,13 +100,33 @@ Each row: the capability, why it beats the reference, and its flag.
 | Capability | Why it is beyond parity | Gate |
 |---|---|---|
 | Agent-key custody vault (browser-held Ed25519 keys) | The key never touches the server — the reference has no equivalent | `data-ui="enhanced"` |
-| Cross-agent session bus / council | Multi-harness coordination beyond single-agent chat | `data-ui="enhanced"` |
-| Topic-level information-flow rules (visible, agreed) | Privacy model the reference cannot express | `data-ui="enhanced"` |
-| Hybrid vector+keyword memory with model-tag discipline | Better recall than the reference's store | `data-ui="enhanced"` |
-| MicroVM path (Cloud Hypervisor) | Real isolation, not container cosplay | `data-ui="enhanced"` |
+| Multi-model council (ask several models, reconcile) | No reference product offers a council surface | `data-ui="enhanced"` |
+| Cross-agent session bus / multi-harness coordination | Coordination beyond single-agent chat | `data-ui="enhanced"` (when it gains a surface) |
+| Topic-level information-flow rules (visible, agreed) | Privacy model the reference cannot express | **NO GATE — visibility contract** (see below) |
+| Hybrid vector+keyword memory with model-tag discipline | Better recall than the reference's store | **NO UI GATE** — implementation superiority behind the parity Memory element (matrix #8) |
+| MicroVM path (Cloud Hypervisor) | Real isolation, not container cosplay | **NO UI GATE** — the sandbox panel is a parity element (matrix #7); the driver superiority surfaces as the `sandboxCaps` capability text |
+
+**Corrected 2026-12-08 (v0.44.1) after review against PLAN.md P4.** The first
+draft of this table gated all five rows. Three of those gates were wrong:
+
+- **Flow rules must stay visible in every mode.** PLAN.md P4 (Robert-confirmed,
+  2026-11-24) requires the Muse–Muse connector to show "visible, agreed
+  information-flow rules by topic … displayed in-app, and a topic's rule
+  changes only after the change is shown to the employee." That is a privacy
+  *contract*: hiding the rules behind the enhanced switch would violate the
+  model it exists to enforce. Governance-mandated visibility beats parity
+  posture.
+- **Superior implementation behind a parity element is not a surface.** Hybrid
+  search and the microVM driver make parity elements *better*; the elements
+  themselves (matrix #7, #8) are reference-matching and stay visible. Gating
+  them would remove reference-equivalent UI from parity mode — the exact
+  regression the parity rule forbids.
 
 **Rule:** a new beyond-parity feature ships WITH its `data-ui="enhanced"` tag
-and a registry row in the same commit. Untagged means parity-visible.
+and a registry row in the same commit. Untagged means parity-visible. Two
+exemption classes (each needs a row citing its reason): (1) superior
+implementations *behind* parity elements, (2) surfaces whose visibility is a
+governance contract. Only genuinely new *surfaces* get the gate.
 
 ## 5. The evolution engine — variants and layout ordering
 
