@@ -22,7 +22,8 @@
 	--text-soft: #374151;
 	--muted: #6b7280;
 	--faint: #9ca3af;
-	--brand: #6d28d9;
+	--brand: #8c6d1f;
+	--brass: #c2a36b;
 	--brand-soft: color-mix(in srgb, var(--brand) 10%, white);
 	--danger: #b91c1c;
 	--ok: #047857;
@@ -33,8 +34,10 @@
 	--radius-xl: 24px;
 	--shadow: 0 1px 2px rgb(16 24 40 / 0.05);
 	--font:
-		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter,
+		Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
 		"Helvetica Neue", Arial, sans-serif;
+	--font-display: Manrope, Inter, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -856,3 +859,42 @@ mark {
 		padding: 16px;
 	}
 }
+
+/* ---------- Brand Standard v1 (ratified 2026-12-08) ---------- */
+h1, h2, h3, #brandName, .nav-title {
+	font-family: var(--font-display);
+}
+.stamp, .price-block, .guarantee-lockup {
+	font-family: var(--font-mono);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	font-size: 12px;
+}
+.stamp { color: var(--brand); font-weight: 700; }
+.offer-card { margin-bottom: 16px; }
+.offer-head { margin-top: 4px; }
+.offer-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 12px;
+	margin: 12px 0;
+}
+.offer-grid h3 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+.offer-grid p { margin: 0; color: var(--text-soft); }
+.price-block {
+	background: var(--soft);
+	border: 1px solid var(--border);
+	border-left: 3px solid var(--brass);
+	border-radius: var(--radius-s);
+	padding: 10px 12px;
+	line-height: 1.7;
+}
+.guarantee-lockup {
+	border: 1px solid var(--brass);
+	border-radius: var(--radius-s);
+	padding: 8px 10px;
+	text-align: center;
+	color: var(--text);
+	background: color-mix(in srgb, var(--brass) 10%, white);
+}
+.sidebar-foot.founders strong { display: block; margin-bottom: 2px; }

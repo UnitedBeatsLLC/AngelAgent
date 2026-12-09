@@ -3,13 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AngelAgent</title>
+    <title>Core Console — United Core · United Beats</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#6d28d9" />
+    <meta name="theme-color" content="#0b0d10" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
     <meta name="angelagent-version" content="0.43.26" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -27,16 +30,16 @@
         <div id="brand">
           <span id="logo">I</span>
           <span class="brand-col"
-            ><strong id="brandName">AngelAgent</strong
+            ><strong id="brandName">Core Console</strong
             ><span id="tenantName"></span
-            ><span class="tagline">Your agent workspace</span></span
+            ><span class="tagline">United Core · A United Beats system</span></span
           >
         </div>
         <nav aria-label="Workspace areas">
           <button
             data-view="signup"
             class="nav"
-            title="Self-serve signup (R-1): create your organization here — no founder shell needed. You get your tenant and one-time agent keys immediately."
+            title="Create your organization here — no founder shell needed. You get your tenant and one-time agent keys immediately."
           >
             <span class="nav-title">Get Started</span>
             <span class="nav-sub"
@@ -147,6 +150,11 @@
         >
         <pre id="sessionInternals" class="out"></pre>
       </details>
+      <div class="sidebar-foot founders">
+        <strong>Built by both founders, supported by both founders.</strong>
+        Robert Pelloni &amp; Lum Kourlos · United Beats LLC,
+        Macomb County, MI · <a href="https://unitedbeats.org">unitedbeats.org</a>
+      </div>
       <div class="sidebar-foot">
         Every conversation and action in this workspace is tenant-scoped and
         recorded in the audit trail (Admin → Audit log).
@@ -157,6 +165,21 @@
       <div id="globalBanner" class="banner hidden" role="alert"></div>
       <!-- ============ GET STARTED: self-serve signup (R-1) ============ -->
       <section id="view-signup" class="view hidden">
+        <div class="card offer-card">
+          <p class="stamp">UNITED BEATS LLC · MACOMB COUNTY, MI</p>
+          <h2 class="offer-head">An AI team that works inside your business — with you approving what matters.</h2>
+          <p>Core Console is the workspace where your agents draft, schedule, follow up, and keep records. You set the rules; nothing goes out without your approval.</p>
+          <div class="offer-grid">
+            <div><h3>What it does</h3><p>Agents that handle messages, scheduling, follow-ups and records in one workspace, working under approval rules you set.</p></div>
+            <div><h3>Who it is for</h3><p>Owners and small teams who need the office work done without hiring an office.</p></div>
+            <div><h3>What it does not do</h3><p>It does not sign contracts, move money, or send anything you have not approved. It does not replace your accountant or your lawyer.</p></div>
+            <div><h3>What happens next</h3><p>Create your organization below — your workspace and one-time agent keys are generated in one step. Prefer a human? Book the consult and both founders set it up with you.</p></div>
+          </div>
+          <p class="price-block">SELF-SERVE: $1 FOR 14 DAYS, THEN $50/SEAT/MO OR $500/SEAT/YR<br />
+          DONE-FOR-YOU (UNITED CORE): $150 CONSULT — CREDITED IN FULL TO YOUR SETUP · SETUPS $500–$1,900 · CARE FROM $59/SEAT/MO</p>
+          <p class="stamp">FOUNDING COHORT — WE ARE ONBOARDING OUR FIRST CLIENTS DIRECTLY. YOU GET BOTH FOUNDERS BUILDING AND SUPPORTING YOUR SYSTEM.</p>
+          <p>Built by both founders, supported by both founders — Robert Pelloni &amp; Lum Kourlos. We level you up from the position you are at to where you want to be.</p>
+        </div>
         <p class="view-intro">
           Create your organization here. This is the self-serve signup: it
           provisions your tenant and generates your agent identities in one
@@ -234,6 +257,7 @@
             </select>
           </label>
           <button type="submit" class="primary">Create my organization</button>
+          <p class="guarantee-lockup">NO LOCK-IN // FIRE-US GUARANTEE: IF WE DON'T DELIVER WHAT WE SCOPED, YOU DON'T PAY.</p>
           <p class="hint">
             Already have a workspace? Paste your gateway token in
             <strong>Admin → Config → Gateway token</strong> to unlock it.

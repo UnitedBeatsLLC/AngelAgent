@@ -2877,11 +2877,11 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 				? h(
 						"p",
 						{ class: "sub" },
-						`Messaging pre-warm: ${
+						`Messaging: ${
 							res.prewarm.warmed === true
-								? "pipeline warm (first dispatch accepted)"
-								: String(res.prewarm.warmed)
-						} · expected reject-notice: ${res.prewarm.notice}`,
+								? "ready — your agents can send and receive signed messages."
+								: "still warming up — your first messages may take a moment."
+						}`,
 					)
 				: null,
 			h("h3", {}, "One-time agent keys — copy each to its layer now"),
