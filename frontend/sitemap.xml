@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal route manifest (filed by the 2026-12-09 QA audit: robots.txt and
+     sitemap.xml were both 404). The app is an SPA with five workspace views
+     reached via nav state, not distinct URLs, so the sitemap lists the base
+     plus the ?ui= parity/enhanced variants that are shareable surfaces
+     (docs/UI_PARITY_SYSTEM.md §2). Extend when real routes appear. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://unitedbeats.net/</loc></url>
+  <url><loc>https://unitedbeats.net/?ui=parity</loc></url>
+  <url><loc>https://unitedbeats.net/?ui=enhanced</loc></url>
+</urlset>

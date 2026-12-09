@@ -1,3 +1,6 @@
+## [0.44.5] - 2026-12-09
+
+- atomic release tool (tools/release.mjs) + post-commit proof - the parallel-lane race guard; tests/release.test.js pins the discipline; MEMORY.md records the convention; sitemap.xml completes the robots pair
 ## [0.44.4] - 2026-12-09
 
 - **`tools/qa-audit/form-probe.mjs` — Phase 3 validation/submit probing.**

@@ -4,6 +4,24 @@
 > patterns, and the design preferences that keep decisions consistent. Session
 > history lives in `HANDOFF.md`; versioned detail in `VERSION.md`.
 
+## Release discipline (learned 2026-12-09, the hard way)
+
+- **Cut releases through `tools/release.mjs`, never by hand.** A parallel
+  agent lane raced a hand-rolled release mid-write: its CHANGELOG write
+  clobbered another lane's entry, dropped a whole version section, and
+  regressed the index.html version meta. The tool shrinks the whole sequence
+  (VERSION.md bump -> meta sync -> CHANGELOG entry -> VERIFY -> atomic commit
+  with the version in the message -> push) into ONE process, and its
+  **post-commit proof** asserts `git show --name-only --format= HEAD` actually
+  contains VERSION.md + CHANGELOG.md + frontend/index.html before it claims
+  success. If the proof fails, reconcile by hand and re-run with
+  `--skip-verify`.
+- **Never trust the push output as release evidence.** "Pushed" does not mean
+  "the commit contains what its message says" — verify with `git show --stat`
+  whenever a message claims release files.
+- Contract tests: `tests/release.test.js` (bump semantics, changelog shape,
+  the exactly-one-meta rule, the proof parser).
+
 ## Codebase traits
 
 - **Zero runtime dependencies** in `backend/` (Node 22, `node:sqlite` optional).
