@@ -1,3 +1,23 @@
+## [0.44.2] - 2026-12-09
+
+- **`tools/qa-audit/ui-sweep.mjs` — the per-view × per-mode interface sweep**
+  (docs/INTERFACE_TEST_PLAN.md's engine). Walks console/memory/automate/admin/
+  signup in BOTH UI modes through a trusted-input CDP chain and records:
+  view-switch success, interactive inventory, the enhanced-only **computed-
+  style gate** (attribute presence is not proof — computed display is),
+  console errors/warnings, uncaught exceptions, browser-log (CSP/CORS/
+  security) errors, failed requests, 4xx/5xx, plus a screenshot per view×mode.
+  Read-only by construction; `[QA-AUDIT-TEST]` mutations come in a later
+  increment. `tools/cdp.mjs` gains `wsEvents()` — the event-dispatching
+  connection variant (the plain `ws()` drops unsolicited CDP events, which an
+  audit must hear); additive, existing callers untouched.
+- **First live sweep caught a real gap**: production serves **no `ui_mode.js`
+  (404)** and `data-ui-mode=(none)` on every view — the deployed frontend
+  predates the parity system while the repo has it fully wired
+  (`index.html:1358` + the styles.css safe gate + self-installing module).
+  The mode-gate sweep was measuring nothing against production. Deploying
+  HEAD closes this; the sweep re-run after deploy is the proof.
+
 ## [0.44.1] - 2026-12-08
 
 - **Beyond-parity surface tagging + a caught spec error (steering win).** The

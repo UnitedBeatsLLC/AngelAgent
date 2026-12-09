@@ -22,6 +22,12 @@
  * local build. Never touches the user's tabs: it finds or opens ONE audit tab
  * and leaves everything else alone.
  *
+ * LINT NOTE (no-console-except-error-js): console.log is deliberate and
+ * correct here — this is a CLI reporter whose stdout IS the product (same as
+ * sibling tools/qa-audit/*.mjs). The rule targets application code paths
+ * where logs must reach a real logger; it is a documented false positive for
+ * CLI tooling in this repo.
+ *
  * Usage:
  *   node tools/qa-audit/ui-sweep.mjs
  *   node tools/qa-audit/ui-sweep.mjs --base http://127.0.0.1:4173 --modes parity
