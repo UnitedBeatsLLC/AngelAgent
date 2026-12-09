@@ -206,3 +206,23 @@
 - [x] R-5 §12.3 work-account surface — shipped v0.43.23 (see above).
 - [ ] R-2 disconnect-key warnings — post-customer.
 - [x] R-6 existing-stakeholder-import — SHIPPED v0.43.26 (CSV import + reconcile semantics; all six rehearsal gaps now closed).
+
+## QA audit findings 2026-12-09 (tools/qa-audit sweep + form-probe)
+
+- **P2 — signup validation a11y gap**: after a submit click the signup form
+  exposes zero `:invalid`/`aria-invalid` state — validation is custom UI
+  without standard signals. Wire `aria-invalid` + `setCustomValidity` (or
+  native `required`/`pattern`) so screen readers and probes both see it.
+- **P2 — no robots.txt / sitemap.xml** on unitedbeats.net (both 404). Route
+  enumeration currently depends on nav + code; add at least a minimal
+  robots.txt and a sitemap of the five views.
+- **P2 — mangled generated link** observed in the RealEstateCRM surface:
+  `https://excellegacyrealtygroup.sitec/Program%20Files/Git/dashboard/settings`
+  (Git-Bash path mangling baked into a URL builder — likely a `/`-joined base
+  that got a Windows path concatenated in some environment).
+- **Verified good**: 28 form submit clicks across 5 views, **zero mutations
+  fired** — empty/invalid validation gate holds on production. Mode gate:
+  parity hides the 3 enhanced-only elements, enhanced reveals them.
+- **Next increment**: labeled `[QA-AUDIT-TEST]` success-path CRUD with
+  deliberate cleanup (needs the cleanup story per surface first), then the
+  muse.ai collaborative leg (blocked: Muse tab login + connector allow-site-access).
