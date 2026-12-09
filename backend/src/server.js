@@ -1963,8 +1963,8 @@ const server = createServer(async (req, res) => {
 						url.searchParams.get("role") || "*",
 						Number(url.searchParams.get("limit") || 10),
 					);
-					// Read-repair (v0.44.11): the pg mirror is derived, and deletes
-					// before v0.44.11 never un-indexed — stale rows may already exist.
+					// Read-repair (v0.44.12): the pg mirror is derived, and deletes
+					// before v0.44.12 never un-indexed — stale rows may already exist.
 					// Search must agree with the authoritative store: drop hits whose
 					// (role, key) the store no longer has.
 					return json(
@@ -2034,7 +2034,7 @@ const server = createServer(async (req, res) => {
 			if (!fact || fact.tenantId !== t.id)
 				return json(res, 404, { error: "fact not found" });
 			store.deleteFact(memMatch[1]);
-			// Mirror delete (v0.44.11): create dual-writes store + pg.indexFact;
+			// Mirror delete (v0.44.12): create dual-writes store + pg.indexFact;
 			// delete used to write only the store, so pg.search kept returning
 			// deleted facts (found live by tools/qa-audit/crud-probe.mjs). The
 			// store stays authoritative (pgvector-failsoft doctrine) — fail-soft

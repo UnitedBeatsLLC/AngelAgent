@@ -348,7 +348,7 @@ export class Store {
   // searchFacts' semantics. Found live 2026-12-09 (tools/qa-audit/crud-probe.mjs):
   // the old filter hid role-tagged facts from GET /api/memory AND /api/export
   // while search kept returning them ("deleted but still searchable" symptom),
-  // and export silently dropped them (portability data loss) — v0.44.11 fix.
+  // and export silently dropped them (portability data loss) — v0.44.12 fix.
   // An explicit role still filters to own-role + shared ('*') facts.
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)

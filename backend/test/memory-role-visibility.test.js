@@ -1,4 +1,4 @@
-// Role-visibility contract (v0.44.11) — the 2026-12-09 crud-probe finding:
+// Role-visibility contract (v0.44.12) — the 2026-12-09 crud-probe finding:
 // getFacts treated role='*' as "only untagged" while searchFacts treated it as
 // "all roles", so a role-tagged fact (POST /api/memory with role:'qa-probe'):
 //   - VANISHED from GET /api/memory (the UI list),
