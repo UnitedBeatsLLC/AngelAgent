@@ -283,6 +283,17 @@
 - **Verified good**: 28 form submit clicks across 5 views, **zero mutations
   fired** — empty/invalid validation gate holds on production. Mode gate:
   parity hides the 3 enhanced-only elements, enhanced reveals them.
+- [ ] PRODUCTION QA-tenant purge (found 2026-12-09 by the Muse-side crawl,
+  cross-referenced in docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md): the Dec 7
+  audits left orphan QA tenants in production — `qa-audit-test`,
+  `qa-audit-test-org`, `qa-audit-test-org2` — still needing a gateway-token
+  purge. NOT autonomous: production teardown is destructive + credential-
+  bearing; owner call. Route when ready: R-3 DELETE /api/tenants/:id with the
+  confirm-exact-match guard + audit tombstone.
+- [ ] P2 prod-audit view-segment sampling nit: `activeView` snapshot is taken
+  before the click settles (signup segment read "console" while the focused
+  re-check proves view-signup + ?view=signup land correctly). Fix: await the
+  settle before sampling. Probe-side only.
 - [x] DONE (v0.44.34) — labeled `[QA-AUDIT-TEST]` success-path CRUD with
   deliberate cleanup: tools/qa-audit/crud-success.mjs, 24/24 across all five
   surfaces (tasks/spaces/memory/agents/channels) — full create→list→update→
