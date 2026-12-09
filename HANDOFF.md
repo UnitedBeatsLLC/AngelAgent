@@ -1029,3 +1029,16 @@ adapter-inject tests + my 3 = tests/ 103; VERIFY 202/202).
 - **Product finding (frozen — recorded only)**: `searchFacts()` keyword leg uses `text.includes(term)` with no stopwords/word-boundaries, so "the" matches "weather" and inflates keyword scores. TODO filed as a post-cutover scoring-review item; do NOT retune under the freeze.
 - **Doc/deploy truth sync**: runbook probe command is `/var/www/angelagent` (not the dead `/opt/angelagent`); deploy-hetzner.sh header now says what it really does (whole-repo tar minus heavy runner artifacts — `deploy/` tools DO land on the host).
 - **Cross-lane**: one merge (`bcf9c0c`, a parallel lane's audit JSON) — merge-not-rebase as doctrine; probe-only change went out via scp to avoid an unnecessary pm2 restart, product changes via `deploy/deploy-hetzner.sh`.
+
+---
+
+## 2026-12-09 — Interface verification engine live (pi lane)
+
+Directive chain: parity doctrine (UI_PARITY_SYSTEM.md) + "use CDP and work closely with muse.ai to test all functionality and all features of all interfaces." Plan: docs/INTERFACE_TEST_PLAN.md.
+
+- **v0.44.2**: `tools/qa-audit/ui-sweep.mjs` — per-view × per-mode interface sweep (view-switch, interactive inventory, computed-style enhanced-gate, console/exception/log/network capture, screenshots) + `wsEvents()` in tools/cdp.mjs (event-dispatching connection; plain ws() drops events).
+- **First live sweep found a real production gap**: unitedbeats.net served no `ui_mode.js` (404), `data-ui-mode=(none)` — the deployed frontend predated the whole parity system while the repo had it wired. Deployed HEAD (smoke 200/200), re-ran: mode flag live.
+- **Tool bug caught by its own output**: enhanced-mode visibility was mislabeled "LEAKS" — gate semantics now per-mode (parity: visible enhanced element = leak; enhanced: hidden enhanced element = stuck gate). v0.44.3.
+- **Verified state**: parity `gate-ok(3 hidden)` / enhanced `revealed:3` across console/memory/automate/admin/signup, 0 errors, all switches ok. The 3 tagged elements = the 0.44.x beyond-parity tagging (council, hybrid memory search, microVM view).
+- **Still blocked (user action)**: muse.ai leg — Muse tab login + connector "allow site access" click. **Next increments**: `[QA-AUDIT-TEST]` mutation tests (CRUD/forms with cleanup), PWA + whitelabel + mobile surfaces, element-level UI_PARITY_MATRIX.md against muse.ai.
+- HyperNexus: v1.0.113 (kg-* records in hn-memory-export/1) pushed as 51c7c14ba9 — memory portability now covers the knowledge graph.

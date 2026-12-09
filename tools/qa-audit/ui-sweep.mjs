@@ -39,7 +39,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { targets, wsEvents } from "../cdp.mjs";
 
-const CDP = "http://127.0.0.1:9222";
+const CDP = process.env.CDP_URL || "http://127.0.0.1:9222";
 const VIEWS = ["console", "memory", "automate", "admin", "signup"];
 const MODES = ["parity", "enhanced"];
 
@@ -152,18 +152,36 @@ function inventory() {
 
 // enhancedGate: MODE-GATE SWEEP (INTERFACE_TEST_PLAN.md §2.4). The contract in
 // frontend/ui_mode.js says enhanced-only elements are hidden by CSS in parity
-// BEFORE the module even runs — so a leak is an element whose COMPUTED display
-// is not none while data-ui-mode="parity". Attribute presence is not proof;
-// computed style is.
+// BEFORE the module even runs — so a PARITY leak is an element whose COMPUTED
+// display is not none while data-ui-mode="parity". Attribute presence is not
+// proof; computed style is. Symmetry note (found by the first live run: the
+// tool initially flagged enhanced-mode visibility as a leak — wrong): in
+// ENHANCED mode the violation flips — enhanced-only elements must be VISIBLE,
+// and one still hidden is a stuck gate. Each mode has its own failure shape.
 function enhancedGate() {
 	return `(() => {
 		const q = (sel) => Array.from(document.querySelectorAll(sel));
 		const mode = document.documentElement.getAttribute('data-ui-mode') || '(none)';
 		const els = q('.enhanced-only, [data-ui="enhanced"]');
-		const leaks = els.filter((el) => getComputedStyle(el).display !== 'none')
-			.map((el) => el.id || el.className || el.tagName).slice(0, 20);
-		return { mode, checked: els.length, leaks };
+		const vis = els.filter((el) => getComputedStyle(el).display !== 'none');
+		const hidden = els.length - vis.length;
+		return {
+			mode,
+			checked: els.length,
+			visible: vis.map((el) => el.id || el.className || el.tagName).slice(0, 20),
+			hidden,
+		};
 	})()`;
+}
+
+// gateVerdict: the per-mode reading of enhancedGate. Returns the matrix cell.
+function gateVerdict(mode, gate) {
+	if (!gate) return "gate-unread";
+	if (gate.mode !== mode) return `MODE-MISMATCH(was:${gate.mode})`;
+	if (gate.checked === 0) return "gate-ok(no tagged elements)";
+	if (mode === "parity")
+		return gate.visible.length ? `LEAKS:${gate.visible.length}` : `gate-ok(${gate.hidden} hidden)`;
+	return gate.hidden ? `STUCK-HIDDEN:${gate.hidden}` : `revealed:${gate.visible.length}`;
 }
 
 async function screenshot(c, file) {
@@ -221,10 +239,10 @@ for (const mode of modes) {
 		};
 		const errs = events.consoleErrors.length + events.exceptions.length +
 			events.logErrors.length + events.networkFailed.length + events.http4xx5xx.length;
-		const gateNote = gate?.leaks?.length ? ` LEAKS:${gate.leaks.length}` : "";
+		const gateCell = gateVerdict(mode, gate);
 		const swNote = switched ? "" : ` SWITCH-FAIL(was:${inv?.visibleSection})`;
-		report.matrix.push([`${mode}/${view}`, errs === 0 ? "PASS" : `WARN(${errs})`, gateNote.trim() || "gate-ok", swNote.trim() || "switch-ok"]);
-		console.log(`[${mode}/${view}] errors=${errs} visible=${inv?.visibleSection} enhanced-checked=${gate?.checked}${gateNote}${swNote}`);
+		report.matrix.push([`${mode}/${view}`, errs === 0 ? "PASS" : `WARN(${errs})`, gateCell, swNote.trim() || "switch-ok"]);
+		console.log(`[${mode}/${view}] errors=${errs} visible=${inv?.visibleSection} gate=${gateCell}${swNote}`);
 	}
 	report.modes[mode] = modeReport;
 }

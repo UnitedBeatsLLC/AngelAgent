@@ -1,0 +1,364 @@
+{
+  "base": "https://unitedbeats.net",
+  "startedAt": "2026-12-09T13:05:38.438Z",
+  "tab": "392EF9DE398D390F7312E0D274B9A991",
+  "modes": {
+    "parity": {
+      "console": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-console",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "parity",
+          "checked": 3,
+          "leaks": []
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\parity-console.png"
+      },
+      "memory": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-memory",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "parity",
+          "checked": 3,
+          "leaks": []
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\parity-memory.png"
+      },
+      "automate": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-automate",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "parity",
+          "checked": 3,
+          "leaks": []
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\parity-automate.png"
+      },
+      "admin": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-admin",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "parity",
+          "checked": 3,
+          "leaks": []
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\parity-admin.png"
+      },
+      "signup": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-signup",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "parity",
+          "checked": 3,
+          "leaks": []
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\parity-signup.png"
+      }
+    },
+    "enhanced": {
+      "console": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-console",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "enhanced",
+          "checked": 3,
+          "leaks": [
+            "councilBtn",
+            "councilOut",
+            "DETAILS"
+          ]
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\enhanced-console.png"
+      },
+      "memory": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-memory",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "enhanced",
+          "checked": 3,
+          "leaks": [
+            "councilBtn",
+            "councilOut",
+            "DETAILS"
+          ]
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\enhanced-memory.png"
+      },
+      "automate": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-automate",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "enhanced",
+          "checked": 3,
+          "leaks": [
+            "councilBtn",
+            "councilOut",
+            "DETAILS"
+          ]
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\enhanced-automate.png"
+      },
+      "admin": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-admin",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "enhanced",
+          "checked": 3,
+          "leaks": [
+            "councilBtn",
+            "councilOut",
+            "DETAILS"
+          ]
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\enhanced-admin.png"
+      },
+      "signup": {
+        "clicked": true,
+        "switched": true,
+        "visibleSection": "view-signup",
+        "interactive": {
+          "buttons": 51,
+          "inputs": 45,
+          "selects": 3,
+          "textareas": 8,
+          "links": 1,
+          "disabled": 0
+        },
+        "enhancedGate": {
+          "mode": "enhanced",
+          "checked": 3,
+          "leaks": [
+            "councilBtn",
+            "councilOut",
+            "DETAILS"
+          ]
+        },
+        "events": {
+          "consoleErrors": [],
+          "consoleWarnings": [],
+          "exceptions": [],
+          "logErrors": [],
+          "networkFailed": [],
+          "http4xx5xx": []
+        },
+        "screenshot": "tools\\qa-audit\\out\\ui-sweep-1796821538438\\enhanced-signup.png"
+      }
+    }
+  },
+  "matrix": [
+    [
+      "parity/console",
+      "PASS",
+      "gate-ok",
+      "switch-ok"
+    ],
+    [
+      "parity/memory",
+      "PASS",
+      "gate-ok",
+      "switch-ok"
+    ],
+    [
+      "parity/automate",
+      "PASS",
+      "gate-ok",
+      "switch-ok"
+    ],
+    [
+      "parity/admin",
+      "PASS",
+      "gate-ok",
+      "switch-ok"
+    ],
+    [
+      "parity/signup",
+      "PASS",
+      "gate-ok",
+      "switch-ok"
+    ],
+    [
+      "enhanced/console",
+      "PASS",
+      "LEAKS:3",
+      "switch-ok"
+    ],
+    [
+      "enhanced/memory",
+      "PASS",
+      "LEAKS:3",
+      "switch-ok"
+    ],
+    [
+      "enhanced/automate",
+      "PASS",
+      "LEAKS:3",
+      "switch-ok"
+    ],
+    [
+      "enhanced/admin",
+      "PASS",
+      "LEAKS:3",
+      "switch-ok"
+    ],
+    [
+      "enhanced/signup",
+      "PASS",
+      "LEAKS:3",
+      "switch-ok"
+    ]
+  ],
+  "finishedAt": "2026-12-09T13:09:16.502Z"
+}
