@@ -209,21 +209,26 @@ try {
 	// lives inside the RESULT ROW carrying the label (app.js:1181); find the
 	// row by label proximity, then the button inside it (multiple selector
 	// candidates — the adapter-hardening lesson: never trust one selector).
+	// Server truth BEFORE the click: the created fact's id is the round-trip
+	// target the delete must hit (the seeded 'company' fact must NOT die).
+	const beforeRows = await fetch(`${BASE}/api/memory?tenant=demo`)
+		.then((r) => r.json())
+		.catch(() => []);
+	const expectedId = beforeRows.find((f) => f.key === LABEL)?.id || "?";
 	const deleted = await evalIn(c, `(() => {
 		// The remove affordance is an exact DOM contract (app.js:1175-1184):
 		// one "×" button per fact li, title "Remove this fact from the tenant
-		// memory". Run 3: label-row=1 and title-candidates=1 in DIFFERENT lis —
-		// search renders read-only rows while the list li carries the button
-		// (key possibly case-transformed). Bind case-insensitively; fall back to
-		// the sole titled button, which is provably the probe's fact in this
-		// fresh single-fact store (candidate count lands in the report).
+		// memory". The button MUST be bound to the probe fact's row by label —
+		// no sole-candidate fallback: the demo tenant seeds a 'company' fact on
+		// boot (tenant.js seedDemoTenant), so a fallback once deleted THAT row
+		// and the probe passed on someone else's round trip (false green,
+		// 2026-12-09). A miss is a FAIL, never a best-effort click.
 		const needle = ${JSON.stringify(LABEL.toLowerCase())};
 		const cands = Array.from(document.querySelectorAll('button[title*="Remove this fact"]'));
 		const hit = cands.find((b) => ((b.closest('li') || b.parentElement).innerText || '').toLowerCase().includes(needle));
-		const btn = hit || (cands.length === 1 ? cands[0] : null);
-		if (btn) { btn.click(); return 'clicked: ' + (btn.title || btn.innerText) + ' (candidates=' + cands.length + ')'; }
+		if (hit) { hit.click(); return 'clicked: ' + (hit.title || hit.innerText) + ' (candidates=' + cands.length + ')'; }
 		const li = Array.from(document.querySelectorAll('li')).find((el) => el.innerText.toLowerCase().includes(needle));
-		return 'no remove button found (title-candidates=' + cands.length + ', label-row=' + (li ? 1 : 0) + ', row-text=' + (li ? li.innerText.slice(0, 60).replace(/\\s+/g, ' ') : 'none') + ')';
+		return 'no remove button bound to the probe fact (title-candidates=' + cands.length + ', label-row=' + (li ? 1 : 0) + ', row-text=' + (li ? li.innerText.slice(0, 60).replace(/\\s+/g, ' ') : 'none') + ')';
 	})()`);
 	await sleep(1200);
 	await reqs.settle();
@@ -231,6 +236,11 @@ try {
 	allPass = assert("delete clicked", deleted.startsWith("clicked"), deleted) && allPass;
 	allPass = assert("exactly one delete request", mut2.length === 1, JSON.stringify(mut2)) && allPass;
 	allPass = assert("delete returned 2xx", mut2[0]?.status >= 200 && mut2[0]?.status < 300, `status=${mut2[0]?.status}`) && allPass;
+	const deletedId = (mut2[0]?.url || "").match(/memory\/([\w-]+)/)?.[1] || "?";
+	// ID ROUND TRIP: the deleted id must be the CREATED fact's id (server
+	// truth captured before the click) — the invariant the 2026-12-09 false
+	// green violated (it deleted the demo seed fact instead).
+	allPass = assert("deleted the created fact (id round trip)", deletedId === expectedId, `deleted=${deletedId} created=${expectedId}`) && allPass;
 
 	// STEP 4 — search again; the fact must be GONE. Scope the check to the
 	// RESULTS LIST (#facts) and the remove-button count: run 4's body-wide
@@ -284,9 +294,24 @@ try {
 	await reqs.settle();
 	const postApi = reqs.drainApi().map((m) => `${m.method} ${m.url.replace(BASE, '')} -> ${m.status}${m.cache ? ` [${m.cache}]` : ''}`);
 	const freshSearch = postApi.some((s) => /search/i.test(s));
-	allPass = assert("fact gone after delete (UI + server)", gone.factsHas === false && gone.labelRows === 0 && gone.removeButtons === 0 && !serverHas, JSON.stringify({ ...gone, serverHas, serverSearchHas, postApi })) && allPass;
+	// Gone-check predicate: the PROBE fact must be absent everywhere. The
+	// seeded 'company' fact legitimately keeps its own remove button —
+	// demanding removeButtons===0 would flag its presence as failure.
+	allPass = assert("fact gone after delete (UI + server + search)", gone.factsHas === false && gone.labelRows === 0 && !serverHas && !serverSearchHas, JSON.stringify({ ...gone, serverHas, serverSearchHas, postApi })) && allPass;
 	if (gone.strays.length || gone.memResultsText.toLowerCase().includes(LABEL.toLowerCase()))
 		console.log(`  WARN  strays outside #facts: ${JSON.stringify(gone.strays)} | fresh-search-after-delete=${freshSearch} | serverSearchHas=${serverSearchHas} | #memResults now: "${gone.memResultsText}"`);
+	// The surviving search hit identifies itself: searchFacts spreads the full
+	// fact ({...f, score}) — id + role tell whether this is a double-write
+	// (same create, two rows; delete removed one) or a failed delete.
+	console.log(`  INFO  srvSearch=${JSON.stringify(srvSearch).slice(0, 500)}`);
+	// Double-write forensics: list rows per role and the ids each surface
+	// shows. One POST must mint exactly ONE row — any second id proves the
+	// handler chain writes twice (role '*' + body role).
+	const [byStar, byProbe] = await Promise.all([
+		fetch(`${BASE}/api/memory?tenant=demo&role=*`).then((r) => r.json()).catch(() => []),
+		fetch(`${BASE}/api/memory?tenant=demo&role=qa-probe`).then((r) => r.json()).catch(() => []),
+	]);
+	console.log(`  INFO  rows role=*: ${JSON.stringify(byStar.map((f) => f.id))} | role=qa-probe: ${JSON.stringify(byProbe.map((f) => f.id))} | deleted=${deletedId}`);
 
 	console.log(`\nmutation endpoints observed: ${[...mut1, ...mut2].map((m) => `${m.method} ${m.url.replace(BASE, "")} -> ${m.status}`).join(" | ")}`);
 	console.log(`RESULT: ${allPass ? "PASS" : "FAIL"}  (${LABEL})`);

@@ -1042,3 +1042,18 @@ Directive chain: parity doctrine (UI_PARITY_SYSTEM.md) + "use CDP and work close
 - **Verified state**: parity `gate-ok(3 hidden)` / enhanced `revealed:3` across console/memory/automate/admin/signup, 0 errors, all switches ok. The 3 tagged elements = the 0.44.x beyond-parity tagging (council, hybrid memory search, microVM view).
 - **Still blocked (user action)**: muse.ai leg — Muse tab login + connector "allow site access" click. **Next increments**: `[QA-AUDIT-TEST]` mutation tests (CRUD/forms with cleanup), PWA + whitelabel + mobile surfaces, element-level UI_PARITY_MATRIX.md against muse.ai.
 - HyperNexus: v1.0.113 (kg-* records in hn-memory-export/1) pushed as 51c7c14ba9 — memory portability now covers the knowledge graph.
+
+---
+
+## 2026-12-09 — qa-audit CRUD probe closes a 3-defect consistency chain (pi lane)
+
+Directive: INTERFACE_TEST_PLAN.md §3 CRUD success-path probe for the memory view. `tools/qa-audit/crud-probe.mjs` — CDP round trip in a throwaway profile + fresh temp store: create via factForm -> render check -> delete via the in-app removeFact affordance -> gone check (UI + server + search).
+
+- **False green caught by its own forensics**: the first PASS run deleted the WRONG row. The demo tenant seeds a `role='*'` 'company' fact at boot (tenant.js seedDemoTenant); the created fact was tagged `role='qa-probe'`; the probe's sole-candidate fallback clicked the SEED fact's x and round-tripped that. Fixed: the delete must bind to the probe fact's row by label (a miss is a FAIL, never a best-effort click), and the deleted id must equal the created id (`deleted == created`). Never fail-open on a destructive affordance.
+- **Root cause of "deleted but still searchable"** — three interlocking defects:
+  1. **role='*' semantic split (P1)**: `getFacts` read '*' as "only untagged" while `searchFacts` read it as "all roles". Role-tagged facts vanished from GET /api/memory (the UI list) AND were silently DROPPED by /api/export (portability data loss), yet kept scoring in search. Fix: store.js getFacts — '*' = wildcard, explicit role still filters own-role + shared. Pinned by memory-role-visibility.test.js R-V1..R-V4.
+  2. **pg mirror single-write on delete (P1)**: create dual-wrote store.putFact + pg.indexFact; delete wrote only the store, so pg.search returned deleted facts forever (live whenever ANGELAGENT_PG=on; local mode hid the bug). Fix: pgvector.deleteFact + endpoint mirror call — fail-soft per the store-authoritative doctrine but LOUD, since a swallowed failure is unrecoverable (a retry 404s). Pinned by C-PV5.
+  3. **Legacy stale mirror rows**: search read-repair drops pg hits the store no longer has (heals rows created by 1 before this release). C-PV5's fixed stub row plays exactly that shape.
+- **Probe self-hardening**: request-id request tracking (URL matching misses redirects), settle-before-drain (a raced drain read status=null from a request that had returned 201), direct node-fetch server truth for BOTH the facts and search endpoints (browser cache can't fake it), full /api/ request audit trail in the report.
+- **Versions**: the chain lands as v0.44.11. 0.44.7 = documented gap (half-claimed), 0.44.8 = parallel lane's release-tool hardening, 0.44.10 = parallel lane's UI-parity pin; 2b8d5f7 carried the pgvector half unreleased. Comment pins re-pointed at v0.44.11 to keep provenance honest.
+- **Suites**: 117/117 backend + 122/122 total; crud-probe 9/9. Next increments per INTERFACE_TEST_PLAN.md: mutation-phase probes with cleanup, PWA/whitelabel/mobile surfaces, element-level UI_PARITY_MATRIX.md — the muse.ai leg still blocked on Muse tab login + connector "allow site access".

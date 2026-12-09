@@ -344,9 +344,16 @@ export class Store {
     }
     return counts;
   }
+  // role='*' is a WILDCARD ("all roles"), not "only untagged" — aligned with
+  // searchFacts' semantics. Found live 2026-12-09 (tools/qa-audit/crud-probe.mjs):
+  // the old filter hid role-tagged facts from GET /api/memory AND /api/export
+  // while search kept returning them ("deleted but still searchable" symptom),
+  // and export silently dropped them (portability data loss) — v0.44.11 fix.
+  // An explicit role still filters to own-role + shared ('*') facts.
   getFacts(tenantId, role = '*') {
     return Object.values(this.db.facts)
-      .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*'));
+      .filter(f => f.tenantId === tenantId &&
+        (role === '*' || f.role === role || f.role === '*'));
   }
   // FACTS ARE KEYED BY ${tenantId}:${role}:${key}, not by id (putFact) -
   // id lookups must SCAN (caught live: id-keyed deletes 404'd on a fresh

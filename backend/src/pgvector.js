@@ -134,7 +134,7 @@ export class PgVectorStore {
       ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
 	}
 
-	// deleteFact (v0.44.8): the mirror delete the DELETE endpoint was missing.
+	// deleteFact (v0.44.11): the mirror delete the DELETE endpoint was missing.
 	// Create dual-writes (store.putFact + indexFact) but delete wrote only the
 	// store, so pg.search kept returning deleted facts (found live by
 	// tools/qa-audit/crud-probe.mjs, 2026-12-09). Keyed exactly like indexFact's

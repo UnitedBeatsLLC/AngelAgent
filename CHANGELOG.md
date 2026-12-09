@@ -1,3 +1,6 @@
+## [0.44.12] - 2026-12-09
+
+- memory read-path consistency: role='*' wildcard fix (tagged facts were hidden from the UI list and dropped by export while searchable), pg mirror delete + search read-repair, crud-probe hardening (id round-trip, no fail-open deletes)
 ## [0.44.10] - 2026-12-09
 
 - tenant UI-parity pin end-to-end: uiMode field on the tenant model (default parity, fail-closed validation) + /api/tenant/uiMode section route + labeled Interface mode control in whitelabel admin + boot pin via AAUi.setTenantMode; tests/tenant-uimode.test.js (5 contract tests)

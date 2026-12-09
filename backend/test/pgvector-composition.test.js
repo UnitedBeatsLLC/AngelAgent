@@ -115,7 +115,7 @@ test("C-PV4 embeddings never leave the API (v0.27.1 leak contract)", async () =>
 	assert.equal(fact.embeddingModel, undefined, "POST response echoed the model id");
 });
 
-test("C-PV5 delete un-indexes the mirror (v0.44.8 staleness contract)", async () => {
+test("C-PV5 delete un-indexes the mirror (v0.44.11 staleness contract)", async () => {
 	setMode("ok");
 	// The stub's fixed COALESCE row (key 'k') plays the mirror; the store must
 	// agree for it to be searchable. Before the delete it passes read-repair.
@@ -147,7 +147,7 @@ test("C-PV5 delete un-indexes the mirror (v0.44.8 staleness contract)", async ()
 	);
 
 	// The stub STILL returns its fixed row — the exact shape of a legacy
-	// stale mirror row (what v0.44.7 and earlier left behind). Read-repair
+	// stale mirror row (what every release before v0.44.11 left behind). Read-repair
 	// must drop it now that the store no longer has the fact.
 	const after = await (
 		await fetch(`${base}/api/memory/search?tenant=demo&q=k`)
