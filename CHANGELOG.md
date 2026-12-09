@@ -1,3 +1,15 @@
+## [0.43.40] - 2026-12-08
+
+- **cdp.mjs `open` refuses relative URLs (MSYS path-mangling guard).** A live
+  garbage tab (`https://...sitec/Program Files/Git/dashboard/settings`) was
+  root-caused: NOT the product (aicrm source has no such generator) but the
+  CDP tooling itself - git-bash MSYS converts `/dashboard/settings` into
+  `C:/Program Files/Git/dashboard/settings` before node sees it, and the
+  relative URL resolved into a nonsense tab. `open` now requires an absolute
+  `https?|file|about|data:` URL and the error message names the hazard +
+  the `MSYS_NO_PATHCONV=1` workaround. Verified live: the mangling reproduced
+  during the test and the guard caught it; absolute URLs pass. VERIFY OK.
+
 ## [0.43.39] - 2026-12-08
 
 ### Fixed

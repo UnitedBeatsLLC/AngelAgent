@@ -189,6 +189,18 @@ if (isMain)
 			if (cmd === "targets") {
 			for (const t of await targets()) console.log(`${t.title} | ${t.url}`);
 		} else if (cmd === "open") {
+			// Guard added 2026-12-08: a RELATIVE path here gets MSYS-mangled by
+			// git-bash (`/dashboard/settings` -> `c/Program Files/Git/dashboard/
+			// settings`) and lands as a garbage tab URL (observed live:
+			// `https://...sitec/Program Files/Git/dashboard/settings`). Refuse
+			// anything that is not an absolute URL with a known scheme.
+			if (!arg1 || !/^(https?|file|about|data):/i.test(arg1)) {
+				throw new Error(
+					`open requires an ABSOLUTE url (got ${JSON.stringify(arg1)}). ` +
+					"Relative paths are mangled by git-bash MSYS path conversion - " +
+					"pass a full https://... URL (or set MSYS_NO_PATHCONV=1 in the caller).",
+				);
+			}
 			const list = await targets();
 			if (!list.length) throw new Error("no page target to piggyback on");
 			const c = await ws(list[0].webSocketDebuggerUrl);
