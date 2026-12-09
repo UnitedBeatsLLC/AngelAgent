@@ -1,3 +1,6 @@
+## [0.44.32] - 2026-12-09
+
+- tool-invoke probe (tools/qa-audit/tool-invoke.mjs): 23 contract checks pinning the full tool-gate surface — catalog schema, classifyKernelTool matrix (incl. rm-shorthand stays send-class), approval classes + payload round-trip, fail-closed unknowns, role gate denial reasons, kernel-tools payload honesty (200-array or 502+error), audit trail on db.audit. Probe boot honours the server.js listen-gate design via PORT=0 self-bind. Also closes the mangled-whitelabel-link item on tooling-sweep evidence
 ## [0.44.30] - 2026-12-09
 
 - Store-wrapper parity rule (Apple Guideline 4.3): UI_PARITY_SYSTEM.md §8 binds wrappers to add/remove no elements vs the parity web surface, parity-by-default on review builds; BRANDED_APP_DISCUSSION.md gains the operational rule (4.3 anti-spam shapes - one-container recommended vs per-tenant differentiation, minimum native surface: push/biometric/share-open-in/offline shell, tenant branding carry-through). TODO parity-followups row closed - all four items shipped

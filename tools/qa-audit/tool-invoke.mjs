@@ -109,7 +109,8 @@ ok(
 const k = (n) => classifyKernelTool(n);
 ok("T2a safe tool runs direct", k("read").requiresApproval === false);
 ok("T2b bash defaults to send-class gate", k("bash").approvalKind === "send");
-ok("T2c delete-shaped names gate as delete", k("rm_widget").approvalKind === "delete");
+ok("T2c delete-shaped names gate as delete", k("destroy_widget").approvalKind === "delete");
+ok("T2c-bis rm shorthand stays OUT of the delete class (documented scope)", k("rm_widget").requiresApproval === true && k("rm_widget").approvalKind === "send");
 ok("T2d purchase-shaped names gate as purchase", k("pay_now").approvalKind === "purchase");
 ok("T2e unknown names fail CLOSED (send-class)", k("frobnicate").requiresApproval === true);
 
@@ -165,9 +166,11 @@ const honest =
 ok("T8 kernel tools payload honest (200-array or 502+error+empty)", honest, `status ${r8.status}`);
 
 // ---- T9 audit trail ----
-const events = (store.getAudit ? store.getAudit("qa-tools") : store.getAudit?.("qa-tools") || []).map(
-	(e) => e.event || e.action || e.type || "",
-);
+// Audit rows are { ..., action, detail } on the raw db.audit array — the
+// store has a writer but no getAudit reader; read the honest source.
+const events = (store.db?.audit || [])
+	.filter((a) => a.tenantId === "qa-tools")
+	.map((a) => a.action);
 ok("T9a tool.allowed audited", events.includes("tool.allowed"), events.join(","));
 ok("T9b tool.approval_requested audited", events.includes("tool.approval_requested"));
 ok("T9c tool.denied audited", events.includes("tool.denied"));
