@@ -1,3 +1,12 @@
+- [x] Dashboard UI tooltip/label audit (2026-12-08) — **PASSED, zero gaps**.
+  All 99 controls on frontend/index.html carry tooltips (mostly detailed
+  wrapping-label titles), accessible names, or self-explanatory visible text.
+  Verified manually after automated heuristics produced false positives on
+  wrapped labels. The signup form, flow rules, spaces, import/export, and
+  agent panels all have context-rich tooltips. No code changes needed —
+  the consolidation block of the standing directive is satisfied at current
+  scope. (Tools: tag-level scans over-promise; label-wrapper context wins.)
+
 # AngelAgent — TODO
 
 ## Current queue (v0.43.x)
