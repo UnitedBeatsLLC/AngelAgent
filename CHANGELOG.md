@@ -15,6 +15,41 @@
   Git-Bash-mangled link observed in the RealEstateCRM surface
   (`...sitec/Program%20Files/Git/dashboard/settings`).
 
+- **Dependabot: all 13 alerts (8 high, 5 medium) resolved at the root**
+  (commit `a71bbbc`; merged into this version section after a parallel lane's
+  form-probe release raced this entry into the file). Every alert lived in one
+  manifest — `deploy/embed-model-runner/package-lock.json`, the MiniLM
+  embedding sidecar — via two transitive packages from its single dependency
+  `@xenova/transformers@2.17.2` (frozen at its own latest, so npm's only
+  "fix" was downgrading transformers to 1.4.2, which would gut the runner):
+  - `sharp@0.32.6` -> **0.35.6** (3 high: bundled libvips CVE-2026-33327/33328/
+    35590/35591, libheif GHSA-g89c-p67h-r497 + GHSA-2jg2-4ch7-h545, librsvg
+    CVE-2026-96889).
+  - `protobufjs@6.11.6` -> **7.6.6** (10 alerts: code injection in toObject
+    codegen, code-generation gadget after prototype pollution, prototype
+    injection in constructors, unbounded recursion/Any-expansion DoS, crafted
+    field names, overlong UTF-8). Vulnerable range is <=7.6.2, so the fix
+    stayed on the 7.x line deliberately — 7.6.6 is the newest patched 7.x and
+    keeps onnx-proto's runtime API intact instead of jumping to 8.x.
+  - Applied as npm `overrides` (minimal-version discipline documented in the
+    package.json comment); `npm audit` now reports **0 vulnerabilities**.
+  - **Verified functional, not just green**: `node baseline.mjs` passes at the
+    recorded reference numbers — dims=384, deterministic, norm=1.0, semantic
+    sanity model 0.678-0.694 vs hash 0.195-0.204 on paraphrase pairs,
+    near-zero on unrelated pairs; latency p50=1865ms over 5 one-shot spawns.
+  - Dependabot alerts auto-close on its next re-scan of the pushed lockfile.
+
+## [0.44.3] - 2026-12-09
+
+- **ui-sweep gate semantics per-mode** (release `5c9200b`; section restored
+  2026-12-09 after racing writes dropped it): the sweep now checks the RIGHT
+  failure per mode — parity runs fail on any **leak** (enhanced element
+  visible), enhanced runs fail on any **stuck-hidden** (enhanced element
+  invisible with the switch on). The tool bug it found in its own first
+  output: one shared check would have reported parity leaks as "all hidden =
+  pass". Also `CDP_URL` env override (audit against non-default Edge
+  endpoints) and handoff + verification evidence recorded.
+
 ## [0.44.2] - 2026-12-09
 
 - **`tools/qa-audit/ui-sweep.mjs` — the per-view × per-mode interface sweep**
