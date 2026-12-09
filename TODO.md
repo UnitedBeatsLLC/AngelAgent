@@ -243,3 +243,8 @@
 - **Next increment**: labeled `[QA-AUDIT-TEST]` success-path CRUD with
   deliberate cleanup (needs the cleanup story per surface first), then the
   muse.ai collaborative leg (blocked: Muse tab login + connector allow-site-access).
+- **Footnote on the v-flag pattern class**: the portfolio audit found one
+  schema-driven constraint (`pattern="${schema.pattern}"`) — any schema that
+  ever supplies a bare literal `-` (or other `v`-reserved punctuator) inside a
+  character class silently loses its constraint in Chromium 112+. Add a
+  v-flag compile check to whatever validates those schema patterns.
