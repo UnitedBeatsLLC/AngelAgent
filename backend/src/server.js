@@ -308,7 +308,7 @@ const server = createServer(async (req, res) => {
 		// is a persona string + a tool allowlist). Changes are audited like every
 		// other admin mutation (owner-visible per the flow rules).
 		const brandMatch = p.match(
-			/^\/api\/tenant\/(brand|persona|roles|provider)$/,
+			/^\/api\/tenant\/(brand|persona|roles|provider|uiMode)$/,
 		);
 		if (brandMatch && req.method === "GET") {
 			const t = tenantOf(req);
@@ -326,6 +326,14 @@ const server = createServer(async (req, res) => {
 					return json(res, 400, {
 						error: "persona must be a non-empty string",
 						errors: ["tenant.persona must be a non-empty string"],
+					});
+			} else if (section === "uiMode") {
+				// Same fail-closed shape as persona: the whole-tenant
+				// validateTenant below double-checks it (both layers, like roles).
+				if (typeof next !== "string" || !["parity", "enhanced"].includes(next))
+					return json(res, 400, {
+						error: 'uiMode must be "parity" or "enhanced"',
+						errors: ['tenant.uiMode must be "parity" or "enhanced"'],
 					});
 			} else if (section === "roles") {
 				// Shape gate first so role typos never reach the store; then the

@@ -112,6 +112,12 @@ export function defaultTenant(overrides = {}) {
 			},
 		},
 		provider: { kind: "mock", model: "mock-1" }, // kind: mock | openai-compatible (BYOK or platform key)
+		// uiMode is the UI parity pin (docs/UI_PARITY_SYSTEM.md §2): "parity"
+		// (default) ships the reference-matching interface to this tenant's
+		// branded app; "enhanced" reveals beyond-parity surfaces. The pin sets
+		// the BRANDED DEFAULT - an explicit per-browser switch still overrides
+		// it (the tier order URL > localStorage > tenant > default stands).
+		uiMode: "parity",
 		createdAt: new Date().toISOString(),
 		...overrides,
 	};
@@ -122,6 +128,10 @@ export function validateTenant(t) {
 	if (!t?.id) errors.push("tenant.id required");
 	if (!t?.brand?.displayName) errors.push("tenant.brand.displayName required");
 	if (!t?.provider?.kind) errors.push("tenant.provider.kind required");
+	// Fail closed on an unknown uiMode: a typo must 400 at the admin API
+	// rather than park the branded app in a mode that does not exist.
+	if (t?.uiMode !== undefined && t.uiMode !== "parity" && t.uiMode !== "enhanced")
+		errors.push('tenant.uiMode must be "parity" or "enhanced"');
 	return errors;
 }
 

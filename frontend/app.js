@@ -270,6 +270,9 @@ async function loadTenant() {
 	$("#logo").textContent = t.brand.logoText || "I";
 	$("#logo").style.background = t.brand.primaryColor;
 	document.documentElement.style.setProperty("--brand", t.brand.primaryColor);
+	// Tenant UI-parity pin: the branded default mode (docs/UI_PARITY_SYSTEM.md
+	// §2). ui_mode.js's tier order keeps the explicit ?ui= / toggle override.
+	if (t.uiMode && window.AAUi) window.AAUi.setTenantMode(t.uiMode);
 	// Chat header (muse-style): who you are talking to + a plain-language
 	// status line describing the live setup.
 	const who = $("#chatWith");
@@ -2211,15 +2214,17 @@ function wlRoleRow(name = "", role = { persona: "", tools: [] }) {
 }
 async function loadWhitelabel() {
 	try {
-		const [brand, persona, roles] = await Promise.all([
+		const [brand, persona, roles, ui] = await Promise.all([
 			api("/api/tenant/brand"),
 			api("/api/tenant/persona"),
 			api("/api/tenant/roles"),
+			api("/api/tenant/uiMode"),
 		]);
 		$("#wlDisplayName").value = brand.brand?.displayName || "";
 		$("#wlColor").value = brand.brand?.primaryColor || "";
 		$("#wlLogo").value = brand.brand?.logoText || "";
 		$("#wlPersona").value = persona.persona || "";
+		$("#wlUiMode").value = ui.uiMode || "parity";
 		fill(
 			"#wlRoles",
 			Object.entries(roles.roles || {}).map(([name, role]) =>
@@ -2243,8 +2248,18 @@ $("#wlBrandForm").onsubmit = async (e) => {
 				},
 			}),
 		});
-		$("#wlStatus").textContent = "brand saved";
-		loadTenant(); // header branding updates immediately
+		// The form hosts one Save button but the API stores sections
+		// independently - persist the interface-mode pin alongside the brand
+		// and report both halves honestly (a brand save must never silently
+		// drop the mode the user just picked).
+		const uiSaved = await api("/api/tenant/uiMode", {
+			method: "PUT",
+			body: JSON.stringify({ uiMode: $("#wlUiMode").value }),
+		}).then(() => true).catch(() => false);
+		$("#wlStatus").textContent = uiSaved
+			? "brand + interface mode saved"
+			: "brand saved, interface mode REJECTED (kept old mode)";
+		loadTenant(); // header branding + tenant mode pin update immediately
 	} catch (err) {
 		$("#wlStatus").textContent = "brand rejected: " + err.message;
 	}

@@ -1,3 +1,6 @@
+## [0.44.10] - 2026-12-09
+
+- tenant UI-parity pin end-to-end: uiMode field on the tenant model (default parity, fail-closed validation) + /api/tenant/uiMode section route + labeled Interface mode control in whitelabel admin + boot pin via AAUi.setTenantMode; tests/tenant-uimode.test.js (5 contract tests)
 ## [0.44.8] - 2026-12-09
 
 > Why no 0.44.7 section: a parallel lane bumped VERSION.md to 0.44.7

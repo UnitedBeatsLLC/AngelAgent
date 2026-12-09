@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0b0d10" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.44.8" />
+    <meta name="angelagent-version" content="0.44.10" />
     <!-- Self-hosted fonts (2026-12-08): the Google Fonts stylesheet fetch was
          the ONLY blemish in production audits (reproducible reload flake,
          v0.43.41 finding). Local fonts.css + fonts/*.woff2 remove the external
@@ -1037,6 +1037,14 @@
               size="3"
               title="One-or-two letter logo mark shown in the header badge"
             />
+            <label
+              title="Interface mode for THIS tenant's branded app (docs/UI_PARITY_SYSTEM.md): Parity (default) shows the reference-matching interface; Enhanced reveals everything beyond the competition. This sets the branded default - an individual user's switch can still override it."
+              >Interface mode
+              <select id="wlUiMode">
+                <option value="parity">parity (reference-matching)</option>
+                <option value="enhanced">enhanced (beyond parity)</option>
+              </select>
+            </label>
             <button
               title="Save the brand (validated server-side; a brand without a display name is rejected 400)"
             >
