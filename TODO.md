@@ -11,7 +11,15 @@
   the consolidation block of the standing directive is satisfied at current
   scope. (Tools: tag-level scans over-promise; label-wrapper context wins.)
 
-## Current queue (v0.43.x)
+## Current queue (v0.44.x)
+
+- [ ] CRUD delete-surface gap (found 2026-12-09 by tools/qa-audit/form-mutate.mjs):
+  agents and channels accumulate with NO removal path — no DELETE route, no
+  in-app remove affordance. Same "QA residue with no way out" gap memory had
+  before v0.43.31. Fix: DELETE /api/agents/:id and /api/channels/:id under the
+  v0.43.31 contract (404 on missing, audit tombstone) + label-bound remove
+  affordances in #agentList/#channelList rows. Until then the mutation probe
+  records them as WARN findings (residue stays in throwaway stores only).
 
 - [ ] PWA named gap (docs/UI_PARITY_SYSTEM.md §6): real PNG icon set 192px +
   512px for maximal Android install fidelity — the current SVG `any maskable`

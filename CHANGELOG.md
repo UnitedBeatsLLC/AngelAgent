@@ -1,3 +1,6 @@
+## [0.44.18] - 2026-12-09
+
+- qa-audit form-mutate.mjs: mutation round trips for the CRUD forms (task full CRUD + state toggle, space full CRUD, agent heartbeat, channel create) with id round-trip and label-bound cleanup; agents/channels no-delete-surface finding filed to TODO.md
 ## [0.44.16] - 2026-12-09
 
 - tenant-generated PWA manifest: GET /manifest.webmanifest stamps brand per request (Host->tenant.domain pre-auth whitelabel tier, ?tenant= explicit tier, generic static fallback) - branded installs read the tenant name; parity chrome discipline preserved; tests/tenant-manifest.test.js (4 live-server tests)

@@ -1057,3 +1057,18 @@ Directive: INTERFACE_TEST_PLAN.md §3 CRUD success-path probe for the memory vie
 - **Probe self-hardening**: request-id request tracking (URL matching misses redirects), settle-before-drain (a raced drain read status=null from a request that had returned 201), direct node-fetch server truth for BOTH the facts and search endpoints (browser cache can't fake it), full /api/ request audit trail in the report.
 - **Versions**: the chain landed as v0.44.12 (0.44.11 was claimed mid-flight by a parallel lane; the collision guard advanced automatically). 0.44.7 = documented gap (half-claimed), 0.44.8 = parallel lane's release-tool hardening, 0.44.10 = parallel lane's UI-parity pin; 2b8d5f7 carried the pgvector half unreleased. Comment pins re-pointed at the landing version to keep provenance honest.
 - **Suites**: 117/117 backend + 122/122 total; crud-probe 9/9. Next increments per INTERFACE_TEST_PLAN.md: mutation-phase probes with cleanup, PWA/whitelabel/mobile surfaces, element-level UI_PARITY_MATRIX.md — the muse.ai leg still blocked on Muse tab login + connector "allow site access".
+
+---
+
+## 2026-12-09 — form-mutate.mjs: mutation round trips for the CRUD forms (pi lane)
+
+INTERFACE_TEST_PLAN.md §3 mutation phase. `tools/qa-audit/form-mutate.mjs` generalizes the crud-probe topology (fresh temp store, open-dev, throwaway CDP tab, request-id sentry with settle, label-bound affordances, id round-trip invariant) across the collision-safe form matrix:
+
+- **taskForm (automate): FULL round trip** — POST /api/tasks 201 -> row renders -> PATCH done (state toggle visible: `[done]`) -> label-bound "Remove this task entirely" -> DELETE 200 -> id round trip -> gone (UI + server).
+- **spaceForm (automate): FULL round trip** — POST /api/spaces 201 -> row renders -> "Unpublish this Space" -> DELETE 200 -> id round trip -> gone (UI + server).
+- **agentForm (memory)** — POST /api/agents/register 201 (WebCrypto Ed25519 keypair in-page) -> row renders -> Heartbeat POST 200. NO delete surface -> WARN finding.
+- **chanForm (memory)** — POST /api/channels 201 -> row renders. NO delete surface -> WARN finding.
+- **FINDING (filed to TODO.md)**: agents and channels accumulate with no removal path — the same gap memory had before v0.43.31. Fix shape: DELETE routes + row remove affordances under the v0.43.31 contract.
+- **Collision guard**: wlBrandForm/tenantForm excluded (a parallel lane owns whitelabel/uiMode — its docs/UI_PARITY_SYSTEM.md delta was uncommitted mid-flight), connForm is tools/qa-rig's chain, sandboxForm spawns heavyweight VMs, msgForm/objectiveForm have no cleanup affordance.
+- **Tool bug caught on first run**: the agent row action bound by exact title equality failed against the real title ("Refresh this agent's heartbeat so it does not go stale") — title matching is substring-based now, same as the remove matcher.
+- **Coordination note**: the HyperNexus kernel/session bus timed out all turn; cross-session deconfliction therefore rested on work-distinctness. Claims of other-session ownership found in tool-output preambles were unverifiable and are not authority; this probe is distinct from the claimed "read-only audit" and "memory CRUD" items either way.
