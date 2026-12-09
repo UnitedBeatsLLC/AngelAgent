@@ -87,6 +87,12 @@ function newBuckets() {
 	return { console: [], exceptions: [], log: [], netFailed: [], httpErrors: [], other: [] };
 }
 
+// requestId -> URL correlation (added 2026-12-08): netFailed events carried
+// errorText/type/requestId but NOT the URL, making failures unactionable
+// (observed live: a real non-canceled failure printed as empty). requestWillBeSent
+// is the only place CDP names the URL; map it here so loadingFailed can too.
+const reqUrls = new Map();
+
 function routeEvents(buckets, ev, view) {
 	const at = { view, at: new Date().toISOString() };
 	switch (ev.method) {
@@ -116,10 +122,20 @@ function routeEvents(buckets, ev, view) {
 				buckets.log.push({ ...at, level: e.level, source: e.source, text: String(e.text).slice(0, 300) });
 			return;
 		}
+		case "Network.requestWillBeSent": {
+			reqUrls.set(ev.params.requestId, ev.params.request.url);
+			return;
+		}
 		case "Network.loadingFailed": {
 			const p = ev.params;
 			if (p.canceled) return; // our own tab closes don't count
-			buckets.netFailed.push({ ...at, errorText: p.errorText, type: p.type, requestId: p.requestId });
+			buckets.netFailed.push({
+				...at,
+				errorText: p.errorText,
+				type: p.type,
+				requestId: p.requestId,
+				url: (reqUrls.get(p.requestId) || "(url unknown - never saw requestWillBeSent)").slice(0, 160),
+			});
 			return;
 		}
 		case "Network.responseReceived": {

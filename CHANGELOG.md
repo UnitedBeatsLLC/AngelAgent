@@ -1,3 +1,16 @@
+## [0.43.41] - 2026-12-08
+
+- **prod-audit netFailed events now name the request URL.** The capture kept
+  errorText/type/requestId but not the URL - a real non-canceled failure printed
+  as an empty string (unactionable). Added requestId->URL correlation via
+  Network.requestWillBeSent. VERIFY OK (220 tests).
+- **Finding (P2, reproducible 2/2 runs): Google Fonts stylesheet fetch fails on
+  page reload** (fonts.googleapis.com/css2?family=Inter...). The app itself is
+  clean (0 exceptions, 0 4xx/5xx) - the external CDN fetch flakes and the page
+  falls back to the fallback font stack. Consider self-hosting the font CSS to
+  remove the external dependency; until then this is a known cosmetic WARN in
+  audit runs, not a product defect.
+
 ## [0.43.40] - 2026-12-08
 
 - **cdp.mjs `open` refuses relative URLs (MSYS path-mangling guard).** A live
