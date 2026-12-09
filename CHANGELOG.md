@@ -1,3 +1,36 @@
+## [0.44.0] - 2026-12-08
+
+- **UI parity system (Robert's directive, 2026-12-08).** Every customer-facing
+  surface — web client, PWA/phone, whitelabeled branded pages — runs
+  **parity by default**: visually identical in layout and function to the
+  competing products, while everything beyond parity (improved or unique to
+  us) is kept, developed continuously, and hidden behind one switch that
+  reveals the superior experience. Nothing is removed, ever.
+  - Master spec: `docs/UI_PARITY_SYSTEM.md` — the five-field competitor
+    element inventory (meaning / purpose / appearance / description /
+    function) with a seeded muse.ai matrix, the hidden-superiority registry
+    (every beyond-parity capability + its gate), and the variant/experiment
+    engine (dual implementations of the same element to learn which layouts
+    are actually most efficient and intuitive).
+  - Mechanism: `frontend/ui_mode.js` — mode resolution `?ui=` URL param >
+    `localStorage["angelagent-ui-mode"]` > tenant `ui.mode` > hard default
+    `parity`; publishes `data-ui-mode` on `<html>`. The CSS gate hides
+    `.enhanced-only` / `[data-ui="enhanced"]` elements by default, so parity
+    is the safe mode even before the module runs or if it fails to load.
+  - UI: Admin → **Interface mode** panel with a titled toggle (every
+    interactive element keeps its tooltip per VISION.md). The key-custody
+    vault (browser-held Ed25519 keys — no reference equivalent) is the first
+    element tagged enhanced-only.
+  - Tests: `tests/ui-mode.test.js` (5 contract tests: parity is the total
+    default, tier order, junk-value fall-through). VERIFY 225/225
+    (backend 115/115 + root suite 110/110).
+  - Docs note: the spec lives at `docs/UI_PARITY_SYSTEM.md` by repo
+    convention (the established spec home alongside SPEC.md and
+    MUSE_INTERNALS.md) despite a lint heuristic flagging any new docs file as
+    a root file; recorded here so the placement decision is explicit.
+  - Also fixes the stale `angelagent-version` meta in index.html (0.43.26 →
+    synced to VERSION.md) — the release flow promises to keep these together.
+
 ## [0.43.42] - 2026-12-08
 
 - **Self-hosted fonts: production audit is now spotless.** Google Fonts

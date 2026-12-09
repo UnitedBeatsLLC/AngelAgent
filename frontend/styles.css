@@ -898,3 +898,15 @@ h1, h2, h3, #brandName, .nav-title {
 	background: color-mix(in srgb, var(--brass) 10%, white);
 }
 .sidebar-foot.founders strong { display: block; margin-bottom: 2px; }
+
+/* ---- UI mode gate (docs/UI_PARITY_SYSTEM.md) -----------------------------
+   Enhanced-only elements are hidden by default so PARITY is the safe mode
+   before ui_mode.js runs and even if it never runs: this rule only ever hides,
+   and only while <html> lacks data-ui-mode="enhanced" (which ui_mode.js
+   publishes). Reveal therefore needs no display override at all — enhanced
+   elements keep whatever layout the page gives them. Elements opt in via
+   class="enhanced-only" or data-ui="enhanced"; untagged means parity-visible. */
+:where(html:not([data-ui-mode="enhanced"])) .enhanced-only,
+:where(html:not([data-ui-mode="enhanced"])) [data-ui="enhanced"] {
+	display: none !important;
+}

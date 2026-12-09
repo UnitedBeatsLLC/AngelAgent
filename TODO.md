@@ -1,3 +1,7 @@
+# AngelAgent — TODO
+
+## Recently completed (moved here 2026-12-08 — this block used to sit above the H1)
+
 - [x] Dashboard UI tooltip/label audit (2026-12-08) — **PASSED, zero gaps**.
   All 99 controls on frontend/index.html carry tooltips (mostly detailed
   wrapping-label titles), accessible names, or self-explanatory visible text.
@@ -7,9 +11,18 @@
   the consolidation block of the standing directive is satisfied at current
   scope. (Tools: tag-level scans over-promise; label-wrapper context wins.)
 
-# AngelAgent — TODO
-
 ## Current queue (v0.43.x)
+
+- [ ] UI parity system follow-ups (spec: `docs/UI_PARITY_SYSTEM.md`):
+  PWA/mobile parity budget (touch targets + the install moment, PLAN P5);
+  store-wrapper parity rule (the wrapper may add/remove no elements — Apple
+  Guideline 4.3 constraints in `docs/BRANDED_APP_DISCUSSION.md`); tenant
+  `ui.mode` admin API wiring so a whitelabel tenant can pin its branded app to
+  parity; competitor-matrix completion — every element observed in QA sweeps
+  gets a row in the §3 matrix with an honest status before it ships.
+- [ ] Tag the remaining beyond-parity surfaces with `data-ui="enhanced"` +
+  registry rows (council/cross-agent bus, topic-level flow rules, hybrid
+  memory search, microVM view) — one commit each, per the §4 rule.
 
 - [x] Probe-as-agent-fixture (IDEAS.md #6, 2026-12-08): tools/qa-fixture.mjs - ONE entry point any scheduler can invoke (api-sweep + prod-audit by default, --rig opts into the A2A rig). Per-instrument PASS/FAIL by exit code (no output parsing), timed, JSON ledger entry to tools/qa-audit/out/fixture-<ts>.json even on failure, exit 1 if any instrument failed. GREEN-RUN VERIFIED on the live site (both instruments PASS, first execution). WIRED 2026-12-08: deploy/fixture-daily.sh (sister of soak-daily.sh - separate chain, separate ledger fixture-ledger.jsonl, never hooks the mid-run soak) + Windows scheduled task QA-Fixture-Nightly (daily 09:45, after the soak's 09:00 slot). GREEN-RUN VERIFIED from the workstation (api-sweep + prod-audit PASS, RESULT: OK, mirrored to J:/backups). GOTCHA earned: the fixture is CLIENT-side - the host run recorded FAIL 1/2 because the server has no browser/CDP (api-sweep passed as pure HTTP); nightly runs from the workstation, not via ssh.
 

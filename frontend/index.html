@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0b0d10" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.43.26" />
+    <meta name="angelagent-version" content="0.44.0" />
     <!-- Self-hosted fonts (2026-12-08): the Google Fonts stylesheet fetch was
          the ONLY blemish in production audits (reproducible reload flake,
          v0.43.41 finding). Local fonts.css + fonts/*.woff2 remove the external
@@ -728,6 +728,21 @@
         </p>
         <div class="panel">
           <h2
+            title="Interface mode (docs/UI_PARITY_SYSTEM.md): parity matches the reference products exactly; enhanced adds everything beyond them. Nothing is ever removed - only hidden until you flip the switch."
+          >
+            Interface mode
+          </h2>
+          <p class="sub">
+            <strong>Parity</strong> (default) shows the reference-matching
+            layout and function — identical to what the competing products do.
+            <strong>Enhanced</strong> reveals everything we do beyond them.
+            The choice is stored per browser; a whitelabel tenant can pin its
+            branded app to parity.
+          </p>
+          <div id="uiModeMount"></div>
+        </div>
+        <div class="panel">
+          <h2
             title="Read-only status from the AngelAgent backend API - green here means the stack is healthy"
           >
             Backend stack
@@ -847,8 +862,13 @@
           </details>
           <!-- R-4: key custody — the "place to PUT the keys" (browser-side vault).
                Keys stay in THIS browser's localStorage; the server keeps public
-               halves only (pinned by tests/key-custody.test.js). -->
+               halves only (pinned by tests/key-custody.test.js).
+               data-ui="enhanced": beyond-parity capability (browser-held keys have
+               no reference equivalent) — hidden in parity mode per the UI parity
+               system (docs/UI_PARITY_SYSTEM.md), visible via the Interface mode
+               switch. Same for any future beyond-parity feature: ship it tagged. -->
           <details
+            data-ui="enhanced"
             title="A browser-side vault for the one-time agent keys: save them so a reload doesn't lose them, import a key you saved elsewhere, export the vault as a file."
           >
             <summary>Key custody (agent keys)</summary>
@@ -1329,6 +1349,7 @@
         </div>
       </section>
     </main>
+    <script type="module" src="ui_mode.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

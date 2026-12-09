@@ -2,6 +2,20 @@
 
 Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`. Built-vs-planned honesty map of the reference architecture: `docs/REFERENCE-REALITY-MATRIX.md` (update it when a row changes state).
 
+## Now (v0.44.x) — UI parity system (2026-12-08)
+
+- [x] **UI parity system landed (v0.44.0)** — Robert's directive: customer-facing
+  surfaces are visually identical in layout and function to the competing
+  products by default; everything beyond parity is kept, developed, and hidden
+  behind one switch. Master spec `docs/UI_PARITY_SYSTEM.md` (competitor element
+  inventory method + muse.ai matrix, `parity|enhanced` mode, hidden-superiority
+  registry, variant/experiment engine). Wired: `frontend/ui_mode.js`
+  (URL > localStorage > tenant > parity, safe-default CSS gate), Admin →
+  Interface mode toggle, key-custody vault tagged as the first enhanced-only
+  element. VERIFY 225/225 (backend 115 + root suite 110).
+- [ ] Surface coverage: PWA/mobile, store wrapper, whitelabel tenant pinning,
+  matrix completion (see TODO.md queue).
+
 ## Now (v0.43.x) — Soak v2 in flight + memory cutover staged
 
 - [x] Six-defect campaign + v0.43.26-33 hardening wave: R-6 stakeholder import (close-all-six); P0 cross-tenant body-scope hole closed fail-closed (tenantFromBody); test-DB parallel-isolation flake fixed; double-submit idempotency guards; index-route reordering (404 before fall-through); DELETE surfaces for facts/tasks + PATCH tenant scope + QA residue cleaned live (7/7); connector v0.2 leg-2 injection (body-fetch filter + adapter hardening + 10 behavioral tests); idempotency probe CLEAN 4/4 on prod; health version + probe hardening. VERIFY 202/202.
