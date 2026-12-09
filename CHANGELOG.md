@@ -1,3 +1,9 @@
+## [0.44.36] - 2026-12-09
+
+- Zero-ambiguity affordances contract (master directive §1/§5): dashboard tooltip/label audit found every one of ~40 visible controls already labeled (title, visible text, or wrapping-label pattern) - now machine-pinned by tests/ui-tooltips.test.js so an unlabeled control fails VERIFY. Includes the icon-only button case (composer + keeps its tooltip)
+## [0.44.34] - 2026-12-09
+
+- crud-success probe (tools/qa-audit/crud-success.mjs): 24/24 success-path CRUD with deliberate cleanup across all five surfaces (tasks/spaces/memory/agents/channels) — full round trips, double-delete 404 honesty, needle-bound two-row isolation, zero-residue cleanup ledger; runtime-confirmed fact delete route is /api/memory/:id
 ## [0.44.32] - 2026-12-09
 
 - tool-invoke probe (tools/qa-audit/tool-invoke.mjs): 23 contract checks pinning the full tool-gate surface — catalog schema, classifyKernelTool matrix (incl. rm-shorthand stays send-class), approval classes + payload round-trip, fail-closed unknowns, role gate denial reasons, kernel-tools payload honesty (200-array or 502+error), audit trail on db.audit. Probe boot honours the server.js listen-gate design via PORT=0 self-bind. Also closes the mangled-whitelabel-link item on tooling-sweep evidence
