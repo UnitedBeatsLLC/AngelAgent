@@ -36,6 +36,12 @@ One mode drives every surface:
 | `parity` | Reference-matching layout and function; enhanced-only elements hidden | **yes** |
 | `enhanced` | Everything: parity base + all beyond-parity features visible | opt-in |
 
+Terminology note (master directive 2026-12-09): the directive calls these the
+**standard** and **advanced** views. `parity`/`enhanced` are the pinned code
+vocabulary (URL param, storage key, tests); standard == parity and
+advanced == enhanced everywhere. No rename — one vocabulary in code, both
+names understood in docs.
+
 Resolution order (highest wins), implemented in `frontend/ui_mode.js`:
 
 1. URL: `?ui=parity` / `?ui=enhanced` (shareable demo links, QA sweeps)
@@ -87,6 +93,22 @@ default, listed in §4).
 | 8 | Memory store | Agent's accumulated knowledge | Fact list with search | Search, pin, edit, forget | Memory & Agents → L2 facts | ENHANCED (hybrid search) |
 | 9 | Brand/tenant admin | Whitelabel configuration | Settings forms: name, logo, colors, domain | CRUD tenant identity | Admin → whitelabel identity | PARITY |
 | 10 | Auth & account | Sign-in, device identity | Standard auth chrome | Sign in, token custody | Gateway token + Ed25519 device identity | ENHANCED (key custody vault) |
+
+| 11 | Composer tool controls | Gate tool-calling + delegation on the draft | Quiet checkbox + button beside the composer | Toggle tool mode; spawn a subagent on the draft text | `composer` `toolMode` + `subagentBtn` | PARITY |
+| 12 | Memory search | Query the agent's accumulated knowledge | Search form above the fact list | Query + ranked results | `memSearchForm` (`memQuery`) | ENHANCED (hybrid vector+keyword behind the parity search box — §4) |
+| 13 | Agent registry & channels & secure messaging | Connect other agents; message them by channel | Three small forms in Memory & Agents | Register agent, open channel, send message | `agentForm` / `chanForm` / `msgForm` | ENHANCED (cross-agent bus surface — §4 tag pending) |
+| 14 | Objectives (recurring goals) | Standing goals that run on a schedule with a prompt | Separate form + list from one-shot tasks | Create, reschedule, inspect | `objectiveForm` (`objTitle/objPrompt/objEvery`) | PARITY (task-board family) |
+| 15 | Spaces (published pages) | Publish named HTML artifacts | Name + HTML textarea + published list | Create / publish | `spaceForm` (`spaceName/spaceHtml`) | BEHIND (parity mapping unresolved — nearest reference is published artifacts; honest row, not gated) |
+| 16 | Connectors admin | Wire external services into the tenant | Name + kind select form | Create connector | `connForm` (`connName/connKind`) | PARITY (connected-apps family) |
+| 17 | Tenant provisioning (owner) | Create new tenant workspaces | Small form: id, brand, color, provider | Provision tenant | `tenantForm` | PARITY (admin workspace creation) |
+| 18 | Workspace config editor | Raw tenant config editing (power tool) | Textarea editor + save | Edit / validate / save config | `wsEditor` | PARITY (advanced-settings family — denser than reference) |
+| 19 | Onboarding / signup | Create the first workspace + owner | Multi-field form (business, slug, owner, email, admission, size) | Validation-gated submit (v-flag slug fix, v0.44.6) | `signupForm` | PARITY (row 10 family, extended) |
+| 20 | Owner aggregates & audit log | Read-only transparency over usage and actions | Count summary + action log lists | View only (no chat content) | `#aggregates` + audit panel | PARITY (admin dashboard family) |
+
+Rows 11-20 were added 2026-12-09 from the QA form-probe inventory
+(`tools/qa-audit/out/form-probe-*/report.json` — 38 labeled controls across
+the five views), which is the §6 completeness rule doing its job: elements
+the sweeps exercised had to become honest rows.
 
 New rows land whenever a competitor element is observed (QA sweeps, Muse
 chat audits, side-by-side reviews). The matrix is the checklist for every UI
@@ -188,8 +210,10 @@ system:
       section route, admin control, boot pin via `AAUi.setTenantMode`);
       branding (name/logo/colors/domain) never alters parity layout. The
       PWA manifest name being tenant-blind is the one named gap (above).
-- [ ] **Matrix completeness**: every competitor element observed in QA sweeps
-      is a row in §3 with an honest status.
+- [x] **Matrix completeness** (2026-12-09): the QA form-probe inventory (38
+      labeled controls, 5 views) is fully mapped — §3 rows 1-20 cover every
+      form/control family the sweeps exercised. The rule stands: an element
+      observed in a sweep that has no row blocks its UI change.
 
 ## 7. Honesty doctrine
 

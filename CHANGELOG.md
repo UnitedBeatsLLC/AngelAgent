@@ -1,3 +1,6 @@
+## [0.44.24] - 2026-12-09
+
+- UI parity matrix complete (docs/UI_PARITY_SYSTEM.md §3 rows 11-20) - every element family from the QA form-probe inventory (38 labeled controls, 5 views) now has an honest status row; terminology map (standard=parity/advanced=enhanced) recorded; §6 completeness rule satisfied
 ## [0.44.22] - 2026-12-09
 
 - delete surface for the agent registry and channels (DELETE /api/agents/:id, /api/channels/:id under the memory.delete contract with cross-tenant 404s + audit tombstones), channel delete sweeps its secure-message history, channel-create tenant derivation fix (UI-created channels no longer land in default), row remove affordances, 5 contract tests
