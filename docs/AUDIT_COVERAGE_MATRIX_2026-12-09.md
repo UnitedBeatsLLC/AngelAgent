@@ -12,7 +12,7 @@ responses, 18 page events) + focused CDP re-checks below.
 ## 1. Coverage Matrix
 
 | Route / view | Local Edge CDP | Muse internal browser |
-|---|---|---|
+| --- | --- | --- |
 | `/` (SPA shell) | PASS — renders, no skeletons, no broken images | in crawl |
 | `/?view=signup` | PASS — view switches (focused re-check; see note A) | in crawl |
 | `/?view=console` | PASS | in crawl |
