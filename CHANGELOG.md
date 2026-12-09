@@ -1,9 +1,17 @@
 ## [0.44.5] - 2026-12-09
 
 - atomic release tool (tools/release.mjs) + post-commit proof - the parallel-lane race guard; tests/release.test.js pins the discipline; MEMORY.md records the convention; sitemap.xml completes the robots pair
-## [0.44.5] - 2026-12-09
+## [0.44.6] - 2026-12-09
 
-- **P1 fix: native slug validation was silently dead.** `pattern="[a-z0-9-]+"`
+> Renumbered from a colliding 0.44.5 (two lanes released the same number in
+> the same window — the sibling's atomic release tool entry keeps 0.44.5).
+> This release also RE-APPLIES the pattern fix below: the parallel-lane race
+> clobbered `index.html` back to the broken pattern after it first landed
+> (working-tree overwrite by a concurrent lane commit; app.js/robots/sitemap
+> survived intact). Lesson for the race guard: a release commit must include
+> the FIX BYTES, not just reference them.
+
+- **P1 fix (re-applied): native slug validation was silently dead.** `pattern="[a-z0-9-]+"`
   contains a literal trailing `-`, a SyntaxError under the RegExp `v` flag
   that Chromium uses to compile HTML `pattern` attributes since ~112 — per
   spec an uncompilable pattern drops the constraint with no error, so
