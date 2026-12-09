@@ -13,7 +13,7 @@
     <meta name="theme-color" content="#ffffff" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.44.24" />
+    <meta name="angelagent-version" content="0.44.26" />
     <!-- Self-hosted fonts (2026-12-08): the Google Fonts stylesheet fetch was
          the ONLY blemish in production audits (reproducible reload flake,
          v0.43.41 finding). Local fonts.css + fonts/*.woff2 remove the external
@@ -624,7 +624,18 @@
             title="Scored search hits - higher score means a stronger match"
           ></ul>
         </div>
-        <div class="panel">
+        <!-- data-ui="enhanced": the cross-agent bus surface (agent registry,
+             channels, secure messaging) is beyond parity - reference chat
+             products have no equivalent (docs/UI_PARITY_SYSTEM.md §4 row 2 +
+             matrix row 13). The §4 rule says: a surface ships tagged in the
+             same commit it lands. This panel landed untagged; the debt was
+             made visible by the 2026-12-09 matrix audit and is paid here.
+             The bureau-notice disconnect warning rides WITH the panel on
+             purpose: it warns about these integrations, and a parity view
+             (where the integrations are conceptually absent) must not carry
+             half the surface's chrome. NOT the flow-rules case - nothing in
+             PLAN.md P4 mandates these visible in parity mode. -->
+        <div class="panel" data-ui="enhanced">
           <h2
             title="Agents register an Ed25519 public key; messages are signed envelopes verified server-side (replay- and stale-timestamp-protected)"
           >

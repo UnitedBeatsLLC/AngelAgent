@@ -1,3 +1,6 @@
+## [0.44.26] - 2026-12-09
+
+- Pay the §4 tag debt (docs/UI_PARITY_SYSTEM.md matrix row 13): the cross-agent bus surface (agent registry, channels, Ed25519 signed messaging) now ships data-ui=enhanced with its rationale comment - matrix row 13 marked paid. New tests/parity-tags.test.js (4 contracts) pins both directions: council + bus surfaces gated, and both exemption classes protected (superior-behind-parity memory search and the governance-mandated flow-rules config stay visible in parity mode)
 ## [0.44.24] - 2026-12-09
 
 - UI parity matrix complete (docs/UI_PARITY_SYSTEM.md §3 rows 11-20) - every element family from the QA form-probe inventory (38 labeled controls, 5 views) now has an honest status row; terminology map (standard=parity/advanced=enhanced) recorded; §6 completeness rule satisfied
