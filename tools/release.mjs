@@ -90,6 +90,30 @@ export function nextFreePatch(version, taken) {
 	return candidate;
 }
 
+// contentProof(headVersion, headChangelog, headHtml, version): the
+// content-level proof that a release landed in HEAD regardless of WHICH
+// commit carried it. Returns the list of failed checks (empty = proved).
+// WHY (2026-12-09): a parallel lane's `git add .` sweep can commit these
+// release files into ITS commit between our writes and our commit — the
+// v0.44.36 release crashed exactly there while the content had already
+// landed in lane commit d7754a6. The file-list proof alone cannot tell "the
+// lane committed my bump" from "the lane reverted my bump" — only content
+// can. So an empty commit is not a failure; it is a claim to verify here.
+export function contentProof(headVersion, headChangelog, headHtml, version) {
+	const missing = [];
+	if (String(headVersion).trim() !== version) {
+		missing.push(`VERSION.md is ${headVersion || "(none)"} not ${version}`);
+	}
+	const headers = takenVersions(headChangelog).filter((v) => v === version).length;
+	if (headers !== 1) {
+		missing.push(`CHANGELOG.md has ${headers} x "## [${version}]" sections (want exactly 1)`);
+	}
+	if (!String(headHtml).includes(`content="${version}"`)) {
+		missing.push(`frontend/index.html version meta is not ${version}`);
+	}
+	return missing;
+}
+
 // ---- the release itself ----------------------------------------------------
 
 function git(...args) {
@@ -136,8 +160,26 @@ function main() {
 	}
 
 	// 4. Atomic commit with the version explicitly in the message (rule).
+	//    LANE-SWEEP TOLERANCE: when a parallel lane's `git add .` already
+	//    swept these files into its own commit, the tree is clean and
+	//    `git commit` exits non-zero ("nothing to commit") — which crashed
+	//    the 2026-12-09 v0.44.36 release with only a Node stack tail even
+	//    though the content had landed. An empty commit is therefore not a
+	//    failure: fall through to the content proof, which decides honestly
+	//    whether the release is really in HEAD.
 	git("add", "-A");
-	git("commit", "-m", `release: v${version} - ${summary}`);
+	let absorbedBy = null;
+	if (git("status", "--porcelain").trim()) {
+		try {
+			git("commit", "-m", `release: v${version} - ${summary}`);
+		} catch {
+			// Lost the race between the status check and the commit — same
+			// absorb path, decided by the proof below.
+			absorbedBy = git("rev-parse", "--short", "HEAD").trim();
+		}
+	} else {
+		absorbedBy = git("rev-parse", "--short", "HEAD").trim();
+	}
 
 	// 5. POST-COMMIT PROOF: the commit must actually contain the release
 	//    files. This is the check that would have caught the 2026-12-09
@@ -163,9 +205,27 @@ function main() {
 		console.error("then re-run with --skip-verify after checking git show --stat HEAD.");
 		process.exit(1);
 	}
+	// Content proof (not just file-list): in the absorb case this is the ONLY
+	// thing separating "the lane carried my release" from "the lane reverted
+	// my release". Prove the HEAD CONTENT matches the version we wrote.
+	const contentMissing = contentProof(
+		(git("show", "HEAD:VERSION.md").match(/\d+\.\d+\.\d+/) || [])[0],
+		git("show", "HEAD:CHANGELOG.md"),
+		git("show", "HEAD:frontend/index.html"),
+		version,
+	);
+	if (contentMissing.length) {
+		console.error("RELEASE PROOF FAILED (release content not in HEAD):");
+		for (const c of contentMissing) console.error(`  - ${c}`);
+		console.error("A parallel lane's commit raced or reverted the release files.");
+		console.error("Reconcile VERSION/CHANGELOG/index.html by hand, then re-run with --skip-verify.");
+		process.exit(1);
+	}
 
 	if (!noPush) git("push");
-	console.log(`RELEASE OK v${version} (proof: ${required.join(", ")} all in HEAD)`);
+	console.log(absorbedBy
+		? `RELEASE OK v${version} (absorbed by parallel-lane commit ${absorbedBy} - proof: ${required.join(", ")} all in HEAD with matching content)`
+		: `RELEASE OK v${version} (proof: ${required.join(", ")} all in HEAD)`);
 }
 
 // CLI entry only — importing this module in tests never runs a release.

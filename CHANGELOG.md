@@ -1,3 +1,6 @@
+## [0.44.38] - 2026-12-09
+
+- release.mjs hardening: lane-sweep tolerance (parallel-lane git-add sweeps no longer crash the atomic commit) + content proof (HEAD:VERSION.md / CHANGELOG section count / index.html meta must match the release version regardless of WHICH commit carried it) - separates 'the lane carried my release' from 'the lane reverted my release'. New contentProof() helper pinned by tests/release.test.js (11 tests)
 ## [0.44.36] - 2026-12-09
 
 - Zero-ambiguity affordances contract (master directive §1/§5): dashboard tooltip/label audit found every one of ~40 visible controls already labeled (title, visible text, or wrapping-label pattern) - now machine-pinned by tests/ui-tooltips.test.js so an unlabeled control fails VERIFY. Includes the icon-only button case (composer + keeps its tooltip)

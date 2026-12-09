@@ -16,6 +16,7 @@ import {
 	committedFiles,
 	takenVersions,
 	nextFreePatch,
+	contentProof,
 } from "../tools/release.mjs";
 
 test("bumpPatch: patch-only increment, formatting preserved", () => {
@@ -112,4 +113,33 @@ test("committedFiles: parses real --format= output, keeps only paths", () => {
 	// The proof check depends on this: a release file absent here == failure.
 	const clobbered = out.replace("CHANGELOG.md\n", "");
 	assert.ok(!committedFiles(clobbered).includes("CHANGELOG.md"));
+});
+
+test("contentProof: a lane-carried release passes with empty failure list", () => {
+	const v = "0.44.36";
+	assert.deepEqual(
+		contentProof(v, `## [${v}] - 2026-12-09\n\n- entry\n`, `<meta name="angelagent-version" content="${v}" />`, v),
+		[],
+	);
+});
+
+test("contentProof: a reverted or wrong VERSION.md is caught", () => {
+	const v = "0.44.36";
+	const bad = contentProof("0.44.34", `## [${v}] - 2026-12-09\n`, `<meta name="angelagent-version" content="${v}" />`, v);
+	assert.equal(bad.length, 1);
+	assert.match(bad[0], /VERSION\.md/);
+});
+
+test("contentProof: duplicate changelog sections are caught", () => {
+	const v = "0.44.36";
+	const dup = contentProof(v, `## [${v}] - 2026-12-09\n\n- a\n\n## [${v}] - 2026-12-09\n\n- b\n`, `<meta name="angelagent-version" content="${v}" />`, v);
+	assert.equal(dup.length, 1);
+	assert.match(dup[0], /CHANGELOG/);
+});
+
+test("contentProof: a missing version meta is caught", () => {
+	const v = "0.44.36";
+	const bad = contentProof(v, `## [${v}] - 2026-12-09\n`, `<meta name="angelagent-version" content="0.44.34" />`, v);
+	assert.equal(bad.length, 1);
+	assert.match(bad[0], /index\.html/);
 });
