@@ -271,16 +271,25 @@
   ?view= deep links (address bar syncs on area switch; hash routes are not
   crawler-fetchable). Contract: static-crawl-routes.test.js 3/3 (R-RB1,
   R-SM1, R-SM2 incl. the whitelabel host case).
-- **P2 — mangled generated link** observed in the RealEstateCRM surface:
+- [x] CLOSED (v0.44.32, tooling-sweep evidence) — mangled generated link
+  observed in the RealEstateCRM surface:
   `https://excellegacyrealtygroup.sitec/Program%20Files/Git/dashboard/settings`
-  (Git-Bash path mangling baked into a URL builder — likely a `/`-joined base
-  that got a Windows path concatenated in some environment).
+  (Git-Bash path mangling baked into a URL builder). Root cause was TOOLING,
+  not product: tools/cdp.mjs's `open` command took a relative path through
+  git-bash argv and got MSYS-mangled; the refuse-non-absolute-URL guard has
+  been in place since 2026-12-08. This cycle's sweep found NO product-side
+  generator (grep-clean across backend/frontend/deploy) — guest-exec.mjs takes
+  freeform commands and documents the MSYS class in HANDOFF gotchas.
 - **Verified good**: 28 form submit clicks across 5 views, **zero mutations
   fired** — empty/invalid validation gate holds on production. Mode gate:
   parity hides the 3 enhanced-only elements, enhanced reveals them.
 - **Next increment**: labeled `[QA-AUDIT-TEST]` success-path CRUD with
-  deliberate cleanup (needs the cleanup story per surface first), then the
-  muse.ai collaborative leg (blocked: Muse tab login + connector allow-site-access).
+  deliberate cleanup (needs the cleanup story per surface first — all five
+  surfaces now HAVE delete paths as of v0.44.22), then the muse.ai
+  collaborative leg (blocked: Muse tab login + connector allow-site-access).
+  DONE this cycle instead (directive's "MCP tool invocations and return
+  payloads" line): tools/qa-audit/tool-invoke.mjs, 23/23 tool-gate contract
+  checks (v0.44.32).
 - **Footnote on the v-flag pattern class**: the portfolio audit found one
   schema-driven constraint (`pattern="${schema.pattern}"`) — any schema that
   ever supplies a bare literal `-` (or other `v`-reserved punctuator) inside a
