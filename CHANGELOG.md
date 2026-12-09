@@ -1,3 +1,9 @@
+## [0.43.39] - 2026-12-08
+
+### Fixed
+
+- **Signed-out browsers no longer spam six console 401s or show a confusing "workspace is gated" banner** (user-reported: banner at the top of the page + `Failed to load resource: 401` for push/subscriptions, tenant, work-accounts, stakeholders, sessions, approvals). Root cause: the browser held no `angelagent-gateway-token` (the workspace's only credential), the SPA defaulted the tenant to `demo`, and every gated view fired its boot fetch anyway — the browser's *network* log cannot be suppressed from JS, so the only fix is to not fire the request. `api()` now short-circuits signed-out calls through `unauthedGate()`, with the allowlist mirroring the server's own auth exemptions (`/api/connector/claim`, `POST /api/tenants/provision`) so self-serve signup still works. Two auth states now get two messages: signed-out ("paste your gateway token in Config → Gateway token — or use Sign up") vs signed-in-but-rejected ("token was REJECTED — re-copy it"); the sessions empty-state tells you which problem you actually have. Pinned by `tests/frontend-failsafe.test.js` (contract asserts the old visitor-blaming copy stays dead).
+
 ## [0.43.38] - 2026-12-08
 
 ### Fixed

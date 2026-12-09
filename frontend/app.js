@@ -150,6 +150,10 @@ const TENANT =
 // banner that names the failure - even when a call site swallows the error.
 // A 401 gets its own actionable message (the workspace is gated).
 let bannerTimer = null;
+// Two distinct auth states deserve two distinct messages (2026-12-08):
+// signed-out (no credential in THIS browser) vs signed-in-but-rejected.
+const SIGNED_OUT_MSG =
+	"You're signed out of this workspace in this browser. Paste your gateway token in Config → Gateway token to open it. (No workspace yet? Use Sign up.)";
 function showBanner(text, kind = "error") {
 	const b = $("#globalBanner");
 	if (!b) return;
@@ -181,8 +185,34 @@ window.addEventListener("error", (e) => {
 	showBanner(`Unexpected error: ${String(e.message || "unknown")}`);
 });
 
+// SIGNED-OUT SHORT-CIRCUIT (2026-12-08): with no credential in the browser
+// every gated view's boot call fired a fetch that 401'd — six "Failed to
+// load resource: 401" console errors per page load (push/subscriptions,
+// tenant, work-accounts, stakeholders, sessions, approvals). The browser's
+// NETWORK log cannot be suppressed from JS (the unhandledrejection hook
+// covers exceptions, not resource loads), so the only fix is to not fire
+// the request. The allowlist mirrors the server's own auth exemptions
+// (backend/src/server.js: /api/connector/claim + POST /api/tenants/provision)
+// so self-serve signup still works signed-out.
+const PUBLIC_UNAUTHED = ["/api/connector/claim", "/api/tenants/provision"];
+function unauthedGate(path, quiet) {
+	const isPublic = PUBLIC_UNAUTHED.some(
+		(pub) => path === pub || path.startsWith(pub + "?"),
+	);
+	if (isPublic) return null; // caller fetches as normal
+	const err = new Error("signed out");
+	err.bannered = true; // the window hook must not double-report
+	err.signedOut = true;
+	if (!quiet) showBanner(SIGNED_OUT_MSG);
+	return err;
+}
+
 async function api(path, opts = {}) {
 	const token = localStorage.getItem("angelagent-gateway-token") || "";
+	if (!token) {
+		const gateErr = unauthedGate(path, opts.quiet);
+		if (gateErr) throw gateErr;
+	}
 	// opts.quiet: background refresh callers (refreshApprovals) must not
 	// re-banner over the specific message the user's own action just showed
 	// (Bobbi CDP probe #3, 2026-12-06: the demo-tools failure banner was
@@ -209,7 +239,9 @@ async function api(path, opts = {}) {
 		}
 		if (r.status === 401)
 			showBanner(
-				"This workspace is gated: the API rejected the request (401). Paste the gateway token in Config → Gateway token to unlock it.",
+				token
+					? "Your gateway token was REJECTED (401). Re-copy it from the server and paste it in Config → Gateway token."
+					: SIGNED_OUT_MSG,
 			);
 		else if (r.status === 429)
 			showBanner(
@@ -371,8 +403,12 @@ $("#ckptBtn").onclick = async () => {
 	// No-session used to be a bare `return` - a completely dead click
 	// (Bobbi CDP probe 2026-12-06). Say so inline instead.
 	if (!currentSession) {
-		$("#sessionInternals").textContent =
-			"No session selected - checkpoints live on a session. Start or open a chat first (while the workspace is gated, sessions cannot load: paste the gateway token in Config \u2192 Gateway token).";
+		// Say WHICH problem the user actually has (2026-12-08): signed-out and
+		// no-session-yet are different states with different next steps.
+		const signedOut = !localStorage.getItem("angelagent-gateway-token");
+		$("#sessionInternals").textContent = signedOut
+			? "No session selected - and this browser has no gateway token yet, so sessions can't load at all. Paste the token in Config \u2192 Gateway token first."
+			: "No session selected - checkpoints live on a session. Start or open a chat first.";
 		return;
 	}
 	try {
