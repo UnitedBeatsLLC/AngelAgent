@@ -1,4 +1,4 @@
-// Crawl-surface contract (v0.44.23) — the 2026-12-09 audit finding: robots.txt
+// Crawl-surface contract (v0.44.28) — the 2026-12-09 audit finding: robots.txt
 // and sitemap.xml both 404'd on unitedbeats.net ("route enumeration currently
 // depends on nav + code"). The five view URLs are real because frontend/app.js
 // wires ?view= deep links (hash routes would NOT be fetchable by crawlers and

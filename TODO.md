@@ -255,12 +255,12 @@
   slug regex), not literally empty ones — native `required`/`pattern` is the
   empty-submit guard and is now actually working.
 
-- [x] RESOLVED (v0.44.23) — signup validation a11y gap: superseded by the P1
+- [x] RESOLVED (v0.44.28) — signup validation a11y gap: superseded by the P1
   v-flag pattern fix (v0.44.6) plus the wired custom-error a11y signals
   (see the v0.44.6-era note at this file's "P2 — signup custom error path").
   Native `required`/`pattern` carry the constraint; the custom path mirrors
   failure with `aria-invalid` + `setCustomValidity`. Nothing left to wire.
-- [x] RESOLVED (v0.44.23) — no robots.txt / sitemap.xml on unitedbeats.net
+- [x] RESOLVED (v0.44.28) — no robots.txt / sitemap.xml on unitedbeats.net
   (was 404): server now serves both (/robots.txt allows + names the sitemap;
   /sitemap.xml lists root + the five view areas as absolute, request-host-
   scoped locs — whitelabel domains get self-referential sitemaps, zero
