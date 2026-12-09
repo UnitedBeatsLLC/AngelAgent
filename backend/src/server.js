@@ -2288,6 +2288,45 @@ const server = createServer(async (req, res) => {
 			return res.end(JSON.stringify(manifest, null, 2));
 		}
 
+		// Crawl surface (QA audit finding 2026-12-09: both 404'd): robots.txt +
+		// a sitemap of the five SPA areas. Views are in-page sections, so the
+		// ?view= deep links wired in frontend/app.js make each area a real URL a
+		// crawler can fetch — hash routes would NOT be sitemap-legal (crawlers
+		// drop fragments). locs are built from the request Host so whitelabel
+		// domains get self-referential sitemaps instead of a canonical leak.
+		if (p === "/robots.txt" || p === "/sitemap.xml") {
+			const host = String(req.headers.host || "unitedbeats.net").replace(
+				/[^a-z0-9.:[\]-]/gi,
+				"",
+			);
+			if (p === "/robots.txt") {
+				res.writeHead(200, {
+					"content-type": "text/plain; charset=utf-8",
+					"cache-control": "no-cache",
+					...SECURITY_HEADERS,
+				});
+				return res.end(
+					`User-agent: *\nAllow: /\n\nSitemap: https://${host}/sitemap.xml\n`,
+				);
+			}
+			const views = ["signup", "console", "automate", "memory", "admin"];
+			const locs = [
+				`https://${host}/`,
+				...views.map((v) => `https://${host}/?view=${v}`),
+			];
+			const body =
+				'<?xml version="1.0" encoding="UTF-8"?>\n' +
+				'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+				locs.map((l) => `  <url><loc>${l}</loc></url>`).join("\n") +
+				"\n</urlset>\n";
+			res.writeHead(200, {
+				"content-type": "application/xml; charset=utf-8",
+				"cache-control": "no-cache",
+				...SECURITY_HEADERS,
+			});
+			return res.end(body);
+		}
+
 		// static PWA frontend
 		const rel = p === "/" ? "index.html" : p.replace(/^\//, "");
 		const file = normalize(join(FRONTEND, rel));

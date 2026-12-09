@@ -1,3 +1,6 @@
+## [0.44.28] - 2026-12-09
+
+- crawl surface: /robots.txt + /sitemap.xml (root + five view areas, request-host-scoped absolute locs for whitelabel safety), ?view= deep-link routing with address-bar sync, 3 contract tests (static-crawl-routes: robots, sitemap, whitelabel-host)
 ## [0.44.26] - 2026-12-09
 
 - Pay the §4 tag debt (docs/UI_PARITY_SYSTEM.md matrix row 13): the cross-agent bus surface (agent registry, channels, Ed25519 signed messaging) now ships data-ui=enhanced with its rationale comment - matrix row 13 marked paid. New tests/parity-tags.test.js (4 contracts) pins both directions: council + bus surfaces gated, and both exemption classes protected (superior-behind-parity memory search and the governance-mandated flow-rules config stay visible in parity mode)

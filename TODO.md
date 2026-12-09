@@ -255,15 +255,19 @@
   slug regex), not literally empty ones — native `required`/`pattern` is the
   empty-submit guard and is now actually working.
 
-- **P2 — signup validation a11y gap**: after a submit click the signup form
-  exposes zero `:invalid`/`aria-invalid` state — validation is custom UI
-  without standard signals. Wire `aria-invalid` + `setCustomValidity` (or
-  native `required`/`pattern`) so screen readers and probes both see it.
-  *(Superseded by the P1 above: the native signals existed but were dead
-  under `v`-flag compilation; the custom path now mirrors its failure too.)*
-- **P2 — no robots.txt / sitemap.xml** on unitedbeats.net (both 404). Route
-  enumeration currently depends on nav + code; add at least a minimal
-  robots.txt and a sitemap of the five views.
+- [x] RESOLVED (v0.44.23) — signup validation a11y gap: superseded by the P1
+  v-flag pattern fix (v0.44.6) plus the wired custom-error a11y signals
+  (see the v0.44.6-era note at this file's "P2 — signup custom error path").
+  Native `required`/`pattern` carry the constraint; the custom path mirrors
+  failure with `aria-invalid` + `setCustomValidity`. Nothing left to wire.
+- [x] RESOLVED (v0.44.23) — no robots.txt / sitemap.xml on unitedbeats.net
+  (was 404): server now serves both (/robots.txt allows + names the sitemap;
+  /sitemap.xml lists root + the five view areas as absolute, request-host-
+  scoped locs — whitelabel domains get self-referential sitemaps, zero
+  canonical leak). The five URLs are real because frontend/app.js now wires
+  ?view= deep links (address bar syncs on area switch; hash routes are not
+  crawler-fetchable). Contract: static-crawl-routes.test.js 3/3 (R-RB1,
+  R-SM1, R-SM2 incl. the whitelabel host case).
 - **P2 — mangled generated link** observed in the RealEstateCRM surface:
   `https://excellegacyrealtygroup.sitec/Program%20Files/Git/dashboard/settings`
   (Git-Bash path mangling baked into a URL builder — likely a `/`-joined base

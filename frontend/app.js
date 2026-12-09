@@ -3070,8 +3070,28 @@ document.querySelectorAll(".nav").forEach(
 				loadWhitelabel();
 				loadConfig();
 			}
+			// Shareable area URLs (?view=console etc.): keep the address bar in
+			// sync on real area switches so views are bookmarkable and
+			// sitemap.xml can list real URLs (hash routes are dropped by crawlers
+			// and are not sitemap-legal). The Approvals entry is a panel jump,
+			// not an area — no URL change there.
+			if (b.id !== "apprNav" && view)
+				history.replaceState(null, "", "?view=" + encodeURIComponent(view));
 		}),
 );
+
+// Deep-link boot (?view=memory etc.): programmatic click of the matching nav
+// entry so highlighting, lazy-loads, scroll-reset and the URL sync all run
+// through the ONE code path a manual click uses — no duplicated view-switch
+// logic to drift (the crud-probe double-path lesson). Unknown values fall
+// through to the default view silently.
+{
+	const v = new URLSearchParams(location.search).get("view");
+	const btn = [...document.querySelectorAll(".nav")].find(
+		(b) => b.dataset.view === v,
+	);
+	if (btn) btn.click();
+}
 
 if ("serviceWorker" in navigator)
 	navigator.serviceWorker.register("sw.js").catch(() => {});
