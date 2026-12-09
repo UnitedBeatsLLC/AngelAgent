@@ -283,13 +283,14 @@
 - **Verified good**: 28 form submit clicks across 5 views, **zero mutations
   fired** — empty/invalid validation gate holds on production. Mode gate:
   parity hides the 3 enhanced-only elements, enhanced reveals them.
-- **Next increment**: labeled `[QA-AUDIT-TEST]` success-path CRUD with
-  deliberate cleanup (needs the cleanup story per surface first — all five
-  surfaces now HAVE delete paths as of v0.44.22), then the muse.ai
-  collaborative leg (blocked: Muse tab login + connector allow-site-access).
-  DONE this cycle instead (directive's "MCP tool invocations and return
-  payloads" line): tools/qa-audit/tool-invoke.mjs, 23/23 tool-gate contract
-  checks (v0.44.32).
+- [x] DONE (v0.44.34) — labeled `[QA-AUDIT-TEST]` success-path CRUD with
+  deliberate cleanup: tools/qa-audit/crud-success.mjs, 24/24 across all five
+  surfaces (tasks/spaces/memory/agents/channels) — full create→list→update→
+  delete→gone round trips, double-delete 404 honesty, needle-bound two-row
+  isolation (A dies, B survives), zero-residue cleanup ledger. Runtime-
+  confirmed: fact delete route is /api/memory/:id (the memMatch route), not
+  /api/memory/facts/:id. Next: the muse.ai collaborative leg (blocked: Muse
+  tab login + connector allow-site-access).
 - **Footnote on the v-flag pattern class**: the portfolio audit found one
   schema-driven constraint (`pattern="${schema.pattern}"`) — any schema that
   ever supplies a bare literal `-` (or other `v`-reserved punctuator) inside a

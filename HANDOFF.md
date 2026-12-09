@@ -1111,3 +1111,18 @@ tools/qa-audit/tool-invoke.mjs — 23/23 contract checks over the FULL tool-gate
 - **Release-timeout recovery**: the release's pre-commit verify step hit the wrapper's 120s timeout under parallel-lane box load. The release had ALREADY written 0.44.32 (guard correctly skipped a parallel lane's 0.44.30/31 in the shared CHANGELOG). Recovered by completing the release manually: standalone VERIFY (135/135) then a scoped commit of exactly the four release files. Lesson: a timed-out release is recoverable state, not a rollback — the CHANGELOG/VERSION writes are the version's evidence; finish with proof rather than re-running (a re-run would consume a second version number).
 - pi-lens's scope/array tracker produced four more line-level-incoherent claims this cycle (rel/schedulerMs on server.js, refreshApprovals at app.js:2285 where the identifier is absent, store.now as an out-of-scope local, array_pattern moving across static-crawl-routes.test.js lines 25->40->41 on a file with no destructuring). Each disproved by reading the cited line; the String-import root cause fix has shipped in the lens itself. Evidence-over-label disposition throughout.
 - Open queue: labeled success-path CRUD with deliberate cleanup (surfaces all have delete paths now), then the muse.ai leg (still blocked on the two user actions: Muse tab login + connector allow-site-access).
+
+---
+
+## 2026-12-09 — v0.44.34: crud-success probe (the TODO "Next increment", now executable)
+
+tools/qa-audit/crud-success.mjs — 24/24 success-path CRUD with DELIBERATE CLEANUP across all five surfaces. The cleanup story v0.44.22 enabled is now proven end to end:
+
+- Full round trips (create -> list-verify -> update -> delete -> gone) for tasks (incl. PATCH), spaces (incl. the served /spaces/:id 404 after delete), memory facts, agents, channels (incl. the sweptMessages report).
+- **X1**: double-delete returns 404 — deletes are single-shot and honest.
+- **X2**: two-row isolation — deleting row A leaves row B (needle-bound proof DELETE targets exactly one row; the crud-probe false-green class can't hide here).
+- **Cleanup ledger**: every created row is named in the output and asserted deleted+verified — zero residue by contract, not by hope.
+- **Runtime-confirmed route shape**: the single-fact delete is DELETE /api/memory/:id (the memMatch regex route with tenant-pinned getFact + pg-mirror delete), NOT /api/memory/facts/:id — my earlier notes had the wrong path; the probe's runtime discovery caught it. S3c logs whichever candidate path answered.
+- Boot follows the tool-invoke pattern (PORT=0 self-bind on the deliberate blocklist gate).
+- pi-lens jsts analysis was unavailable for this file (tooling outage — "not a clean result"); ground truth is node --check + the 24/24 run.
+- Queue after this: the muse.ai collaborative leg (still blocked on Muse tab login + connector allow-site-access), then whatever the parity sweep surfaces.
