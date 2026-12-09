@@ -1,6 +1,24 @@
 ## [0.44.5] - 2026-12-09
 
 - atomic release tool (tools/release.mjs) + post-commit proof - the parallel-lane race guard; tests/release.test.js pins the discipline; MEMORY.md records the convention; sitemap.xml completes the robots pair
+## [0.44.5] - 2026-12-09
+
+- **P1 fix: native slug validation was silently dead.** `pattern="[a-z0-9-]+"`
+  contains a literal trailing `-`, a SyntaxError under the RegExp `v` flag
+  that Chromium uses to compile HTML `pattern` attributes since ~112 — per
+  spec an uncompilable pattern drops the constraint with no error, so
+  "BAD SLUG!!" validated clean (`validity.valid: true`, proven live via CDP
+  probe). The custom `SLUG_RE` guard in app.js was silently carrying the whole
+  contract. Fixed to `pattern="[a-z0-9\-]+"`; the custom error path now also
+  mirrors failure into `setCustomValidity` + `aria-invalid` (cleared on
+  input), so screen readers and probes see it either way.
+- robots.txt + sitemap.xml added (both were 404s — filed by the audit).
+  robots.txt keeps `/api/` off crawlers; sitemap lists the base + the two
+  shareable `?ui=` variants (SPA views are nav-state, not routes).
+- TODO.md: the earlier "empty-submit" claim corrected — form-probe
+  pre-labels before clicking, so its no-mutations evidence covers labeled
+  invalid-input submits; native constraints are the empty-submit guard.
+
 ## [0.44.4] - 2026-12-09
 
 - **`tools/qa-audit/form-probe.mjs` — Phase 3 validation/submit probing.**

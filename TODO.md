@@ -209,10 +209,27 @@
 
 ## QA audit findings 2026-12-09 (tools/qa-audit sweep + form-probe)
 
+- **P1 (found & fixed same cycle) — native slug validation was silently DEAD**:
+  `pattern="[a-z0-9-]+"` has a literal trailing `-` in the character class,
+  which is a SyntaxError under the RegExp `v` flag Chromium uses for HTML
+  `pattern` since ~112 — and per spec an uncompilable pattern silently drops
+  the constraint (`validity.valid: true` for "BAD SLUG!!", proven live).
+  `SLUG_RE` in app.js was the only working guard. Fixed with an escaped dash
+  (`[a-z0-9\-]+`); probe-verified. **Portfolio implication: audit every
+  `pattern=` attribute with a bare literal dash or v-flag-reserved punctuator.**
+- **P2 — signup custom error path lacked a11y signals** (now wired:
+  `setCustomValidity` + `aria-invalid` mirror on the SLUG_RE path, cleared on
+  input). Probe-precision note: form-probe pre-labels before clicking, so its
+  "no mutations" finding covers labeled invalid-input submits (caught by the
+  slug regex), not literally empty ones — native `required`/`pattern` is the
+  empty-submit guard and is now actually working.
+
 - **P2 — signup validation a11y gap**: after a submit click the signup form
   exposes zero `:invalid`/`aria-invalid` state — validation is custom UI
   without standard signals. Wire `aria-invalid` + `setCustomValidity` (or
   native `required`/`pattern`) so screen readers and probes both see it.
+  *(Superseded by the P1 above: the native signals existed but were dead
+  under `v`-flag compilation; the custom path now mirrors its failure too.)*
 - **P2 — no robots.txt / sitemap.xml** on unitedbeats.net (both 404). Route
   enumeration currently depends on nav + code; add at least a minimal
   robots.txt and a sitemap of the five views.
