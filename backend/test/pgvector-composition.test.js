@@ -114,3 +114,68 @@ test("C-PV4 embeddings never leave the API (v0.27.1 leak contract)", async () =>
 	assert.equal(fact.embedding, undefined, "POST response echoed the embedding");
 	assert.equal(fact.embeddingModel, undefined, "POST response echoed the model id");
 });
+
+test("C-PV5 delete un-indexes the mirror (v0.44.8 staleness contract)", async () => {
+	setMode("ok");
+	// The stub's fixed COALESCE row (key 'k') plays the mirror; the store must
+	// agree for it to be searchable. Before the delete it passes read-repair.
+	const r = await write("k", "v");
+	assert.equal(r.status, 201);
+	const fact = await r.json();
+	const before = await (
+		await fetch(`${base}/api/memory/search?tenant=demo&q=k`)
+	).json();
+	assert.ok(
+		JSON.stringify(before).includes('"k"'),
+		"control: mirror hit passes read-repair while the store has the fact",
+	);
+
+	writeFileSync(logFile, ""); // reset the receipt log for a clean assertion
+	const del = await fetch(`${base}/api/memory/${fact.id}?tenant=demo`, {
+		method: "DELETE",
+	});
+	assert.equal(del.status, 200);
+	const sqlLog = readFileSync(logFile, "utf8");
+	assert.match(
+		sqlLog,
+		/DELETE FROM angelagent_facts/i,
+		"mirror delete never reached the vector index - delete is single-write",
+	);
+	assert.ok(
+		sqlLog.includes("'k'"),
+		"the mirror delete is not for the deleted fact's key",
+	);
+
+	// The stub STILL returns its fixed row — the exact shape of a legacy
+	// stale mirror row (what v0.44.7 and earlier left behind). Read-repair
+	// must drop it now that the store no longer has the fact.
+	const after = await (
+		await fetch(`${base}/api/memory/search?tenant=demo&q=k`)
+	).json();
+	assert.deepEqual(
+		after,
+		[],
+		`deleted fact still searchable via the mirror: ${JSON.stringify(after)}`,
+	);
+});
+
+test("C-PV6 mirror-delete outage stays fail-soft (store is authoritative)", async () => {
+	setMode("ok");
+	const r = await write("failsoft-del", "x");
+	assert.equal(r.status, 201);
+	const fact = await r.json();
+	setMode("down"); // mirror unreachable at delete time
+	const del = await fetch(`${base}/api/memory/${fact.id}?tenant=demo`, {
+		method: "DELETE",
+	});
+	assert.equal(
+		del.status,
+		200,
+		"mirror outage must not fail the delete - the store is authoritative",
+	);
+	assert.equal(
+		store.getFact(fact.id),
+		null,
+		"authoritative delete did not happen during the mirror outage",
+	);
+});

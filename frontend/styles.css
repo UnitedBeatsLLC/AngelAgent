@@ -910,3 +910,20 @@ h1, h2, h3, #brandName, .nav-title {
 :where(html:not([data-ui-mode="enhanced"])) [data-ui="enhanced"] {
 	display: none !important;
 }
+
+/* ---- PWA parity budget: touch targets (docs/UI_PARITY_SYSTEM.md §6) -------
+   The reference products ship 44px-class touch targets on phones; desktop
+   density stays compact because the floor applies only to coarse pointers.
+   Inline targets (chips, small links) keep their size but gain hit slop via
+   min-height on the control classes that carry real actions. */
+@media (pointer: coarse) {
+	button,
+	[role="button"],
+	input:not([type="checkbox"]):not([type="radio"]),
+	select,
+	textarea,
+	.msg-actions button,
+	nav a {
+		min-height: 2.75rem; /* 44px @ 16px root - the platform touch floor */
+	}
+}

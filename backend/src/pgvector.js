@@ -134,6 +134,17 @@ export class PgVectorStore {
       ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
 	}
 
+	// deleteFact (v0.44.8): the mirror delete the DELETE endpoint was missing.
+	// Create dual-writes (store.putFact + indexFact) but delete wrote only the
+	// store, so pg.search kept returning deleted facts (found live by
+	// tools/qa-audit/crud-probe.mjs, 2026-12-09). Keyed exactly like indexFact's
+	// PK (tenant_id, role, key) — 1:1 with the store's fact identity.
+	async deleteFact({ tenantId, role = "*", key }) {
+		await this.run(
+			`DELETE FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)} AND role = ${quote(role)} AND key = ${quote(key)}`,
+		);
+	}
+
 	// Hybrid search, same scoring contract as Store.searchFacts.
 	async search(tenantId, query, role = "*", limit = 10) {
 		const rowsJson =

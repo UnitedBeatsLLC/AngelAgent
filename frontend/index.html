@@ -6,7 +6,11 @@
     <title>Core Console — United Core · United Beats</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#0b0d10" />
+    <!-- theme-color MUST track styles.css --bg (the real first paint): it was
+         left at the retired dark design (#0b0d10) while the app shipped light,
+         so mobile browser chrome painted dark against a white app. See the
+         PWA parity budget in docs/UI_PARITY_SYSTEM.md §6. -->
+    <meta name="theme-color" content="#ffffff" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
     <meta name="angelagent-version" content="0.44.10" />

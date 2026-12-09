@@ -1957,15 +1957,20 @@ const server = createServer(async (req, res) => {
 			if (!q) return json(res, 400, { error: "q required" });
 			if (pg) {
 				try {
+					const hits = await pg.search(
+						t.id,
+						q,
+						url.searchParams.get("role") || "*",
+						Number(url.searchParams.get("limit") || 10),
+					);
+					// Read-repair (v0.44.8): the pg mirror is derived, and deletes
+					// before v0.44.8 never un-indexed — stale rows may already exist.
+					// Search must agree with the authoritative store: drop hits whose
+					// (role, key) the store no longer has.
 					return json(
 						res,
 						200,
-						await pg.search(
-							t.id,
-							q,
-							url.searchParams.get("role") || "*",
-							Number(url.searchParams.get("limit") || 10),
-						),
+						hits.filter((h) => store.hasFact(t.id, h.role, h.key)),
 					);
 				} catch {
 					/* fall through to the local index; the backend endpoint reports pg health honestly */
@@ -2029,6 +2034,21 @@ const server = createServer(async (req, res) => {
 			if (!fact || fact.tenantId !== t.id)
 				return json(res, 404, { error: "fact not found" });
 			store.deleteFact(memMatch[1]);
+			// Mirror delete (v0.44.8): create dual-writes store + pg.indexFact;
+			// delete used to write only the store, so pg.search kept returning
+			// deleted facts (found live by tools/qa-audit/crud-probe.mjs). The
+			// store stays authoritative (pgvector-failsoft doctrine) — fail-soft
+			// here, but LOUD: unlike create, a swallowed failure is unrecoverable
+			// through this endpoint (a retry 404s), so it must at least surface
+			// in the log.
+			if (pg)
+				await pg
+					.deleteFact({ tenantId: t.id, role: fact.role, key: fact.key })
+					.catch((e) =>
+						console.error(
+							`memory.delete mirror failed for ${fact.key}: ${String(e?.message || e).slice(0, 200)}`,
+						),
+					);
 			store.audit(t.id, "owner", "memory.delete", {
 				factId: memMatch[1],
 				key: fact.key,

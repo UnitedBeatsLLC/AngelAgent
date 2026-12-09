@@ -78,18 +78,27 @@ async function spawnBackend() {
 
 function watchRequests(c) {
 	const log = [];
+	const apiLog = []; // ALL /api/ traffic (incl. GET) — the post-delete search audit
 	const byId = new Map(); // requestId -> entry: URL matching misses redirects
 	c.on("Network.requestWillBeSent", (p) => {
 		const m = p.request?.method || "GET";
+		const url = p.request?.url || "";
+		if (url.includes("/api/")) {
+			const e2 = { method: m, url, status: null, cache: null };
+			apiLog.push(e2);
+			byId.set(p.requestId, e2);
+		}
 		if (m !== "GET") {
-			const entry = { method: m, url: p.request.url, status: null };
+			const entry = { method: m, url, status: null };
 			log.push(entry);
-			byId.set(p.requestId, entry);
+			byId.set(p.requestId + "#mut", entry);
 		}
 	});
 	c.on("Network.responseReceived", (p) => {
-		const hit = byId.get(p.requestId);
-		if (hit) hit.status = p.response.status;
+		const a = byId.get(p.requestId);
+		if (a) { a.status = p.response.status; a.cache = p.response.headers?.["cache-control"] || p.response.headers?.["age"] || ""; }
+		const b = byId.get(p.requestId + "#mut");
+		if (b) b.status = p.response.status;
 	});
 	return {
 		// settle: wait for every observed response before asserting on
@@ -98,11 +107,12 @@ function watchRequests(c) {
 		settle: async (ms = 4000) => {
 			const end = Date.now() + ms;
 			while (Date.now() < end) {
-				if (log.every((e) => e.status !== null)) return;
+				if (log.every((e) => e.status !== null) && apiLog.every((e) => e.status !== null)) return;
 				await sleep(150);
 			}
 		},
 		drain: () => log.splice(0),
+		drainApi: () => apiLog.splice(0),
 	};
 }
 
@@ -246,16 +256,37 @@ try {
 		const btns = document.querySelectorAll('button[title*="Remove this fact"]').length;
 		const strays = Array.from(document.querySelectorAll('li')).filter((el) => !el.closest('#facts') && el.innerText.toLowerCase().includes(needle))
 			.map((el) => ({ where: el.parentElement?.id || el.parentElement?.className || 'anon', text: el.innerText.slice(0, 50).replace(/\\s+/g, ' ') }));
-		return { factsHas: facts.includes(needle), labelRows: rows, removeButtons: btns, strays };
+		// Disambiguate the #memResults stray: a search-mode ECHO line (query
+		// rendered as a label — app.js:1190) is cosmetic; a RESULT row carrying
+		// the fact's VALUE would mean search returned a deleted fact.
+		const mr = document.getElementById('memResults');
+		return {
+			factsHas: facts.includes(needle), labelRows: rows, removeButtons: btns, strays,
+			memResultsText: (mr?.innerText || '').slice(0, 240).replace(/\\s+/g, ' '),
+			memResultsRows: (mr?.querySelectorAll('li') || []).length,
+		};
 	})()`);
 	// SERVER TRUTH: the facts endpoint decides whether the delete took effect.
 	// A stale UI render is a tool/UX note; a fact still in the store after a
 	// 200 DELETE is a product bug and must fail the probe.
 	const server = await fetch(`${BASE}/api/memory?tenant=demo`).then((r) => r.json()).catch((e) => ({ error: String(e) }));
 	const serverHas = JSON.stringify(server).toLowerCase().includes(LABEL.toLowerCase());
-	allPass = assert("fact gone after delete (UI + server)", gone.factsHas === false && gone.labelRows === 0 && gone.removeButtons === 0 && !serverHas, JSON.stringify({ ...gone, serverHas })) && allPass;
-	if (gone.strays.length)
-		console.log(`  WARN  stale strays outside #facts (search-echo or render cache): ${JSON.stringify(gone.strays)}`);
+	// SEARCH-PATH TRUTH: fetch the search endpoint DIRECTLY from node (bypasses
+	// any browser HTTP cache). If the server itself still scores the deleted
+	// fact, the search read path is stale vs the store (product bug); if clean,
+	// the stale UI row is browser replay of the pre-delete GET (cache headers).
+	const srvSearch = await fetch(`${BASE}/api/memory/search?q=${encodeURIComponent(LABEL)}&tenant=demo`).then((r) => r.json()).catch((e) => ({ error: String(e) }));
+	const serverSearchHas = JSON.stringify(srvSearch).toLowerCase().includes(LABEL.toLowerCase());
+	// Did a FRESH search request actually fire after the delete? If none did,
+	// #memResults is a stale client render (the form dedups or never re-queried);
+	// if one fired 2xx and still scored the deleted fact, the search path has
+	// its own staleness — a product bug worth reporting.
+	await reqs.settle();
+	const postApi = reqs.drainApi().map((m) => `${m.method} ${m.url.replace(BASE, '')} -> ${m.status}${m.cache ? ` [${m.cache}]` : ''}`);
+	const freshSearch = postApi.some((s) => /search/i.test(s));
+	allPass = assert("fact gone after delete (UI + server)", gone.factsHas === false && gone.labelRows === 0 && gone.removeButtons === 0 && !serverHas, JSON.stringify({ ...gone, serverHas, serverSearchHas, postApi })) && allPass;
+	if (gone.strays.length || gone.memResultsText.toLowerCase().includes(LABEL.toLowerCase()))
+		console.log(`  WARN  strays outside #facts: ${JSON.stringify(gone.strays)} | fresh-search-after-delete=${freshSearch} | serverSearchHas=${serverSearchHas} | #memResults now: "${gone.memResultsText}"`);
 
 	console.log(`\nmutation endpoints observed: ${[...mut1, ...mut2].map((m) => `${m.method} ${m.url.replace(BASE, "")} -> ${m.status}`).join(" | ")}`);
 	console.log(`RESULT: ${allPass ? "PASS" : "FAIL"}  (${LABEL})`);

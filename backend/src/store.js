@@ -359,6 +359,13 @@ export class Store {
       if (f.id === id) { delete this.db.facts[k]; this.save(); return true; }
     return false;
   }
+  // Mirror read-repair needs "does the authoritative store still have this
+  // (tenantId, role, key)?" — keyed like putFact's identity, unlike getFact
+  // which scans by the row id (v0.43.31 lesson).
+  hasFact(tenantId, role, key) {
+    return Object.values(this.db.facts).some(
+      f => f.tenantId === tenantId && f.role === role && f.key === key);
+  }
 
   // ---- tenant teardown (ONBOARDING.md finding R-3) ----
   // One cascade for BOTH store backends (SqliteStore subclasses this and
