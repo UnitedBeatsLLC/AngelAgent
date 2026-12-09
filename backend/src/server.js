@@ -2195,6 +2195,60 @@ const server = createServer(async (req, res) => {
 			});
 		}
 
+		// Tenant-generated PWA manifest (docs/UI_PARITY_SYSTEM.md §6 named gap,
+		// closed 2026-12-09): a branded install must read the TENANT's name,
+		// not the hardcoded platform name. This runs pre-auth because the
+		// browser fetches the manifest before any login. Resolution order:
+		//   1. Host header matching a tenant's whitelabel `domain` (the real
+		//      multi-tenant key - a branded domain gets its branded manifest),
+		//   2. `?tenant=<id>` (explicit, used by tests and shared links),
+		//   3. the generic static file (frontend/manifest.webmanifest) for the
+		//      platform's own host - parity default, unchanged behavior.
+		// Parity discipline holds regardless of brand: theme_color and
+		// background_color stay the real first paint (#ffffff) - a brand color
+		// leaking into browser chrome is exactly the seam the PWA budget fixed.
+		if (p === "/manifest.webmanifest" && req.method === "GET") {
+			const host = String(req.headers.host || "").toLowerCase().split(":")[0];
+			const wantId = new URL(req.url, "http://x").searchParams.get("tenant");
+			let t = null;
+			if (wantId) t = store.getTenant(wantId);
+			else if (host)
+				t = (store.listTenants() || []).find(
+					(x) => String(x.domain || "").toLowerCase() === host,
+				) || null;
+			if (!t) {
+				// Generic default: serve the static file verbatim.
+				const generic = normalize(join(FRONTEND, "manifest.webmanifest"));
+				if (existsSync(generic)) {
+					res.writeHead(200, {
+						"content-type": MIME[".webmanifest"],
+						"cache-control": "no-cache",
+						...SECURITY_HEADERS,
+					});
+					return res.end(await readFile(generic));
+				}
+			}
+			const base = JSON.parse(
+				await readFile(join(FRONTEND, "manifest.webmanifest"), "utf8"),
+			);
+			const manifest = {
+				...base,
+				name: t?.brand?.displayName || base.name,
+				// short_name has a ~12-char budget on most launchers; the logo
+				// text (1-2 letters) or a trimmed display name keeps it tight.
+				short_name: t?.brand?.logoText || String(t?.brand?.displayName || base.short_name).slice(0, 12),
+				description: t
+					? `${t.brand?.displayName || t.name} — powered by AngelAgent.`
+					: base.description,
+			};
+			res.writeHead(200, {
+				"content-type": MIME[".webmanifest"],
+				"cache-control": "no-cache",
+				...SECURITY_HEADERS,
+			});
+			return res.end(JSON.stringify(manifest, null, 2));
+		}
+
 		// static PWA frontend
 		const rel = p === "/" ? "index.html" : p.replace(/^\//, "");
 		const file = normalize(join(FRONTEND, rel));

@@ -1,3 +1,6 @@
+## [0.44.16] - 2026-12-09
+
+- tenant-generated PWA manifest: GET /manifest.webmanifest stamps brand per request (Host->tenant.domain pre-auth whitelabel tier, ?tenant= explicit tier, generic static fallback) - branded installs read the tenant name; parity chrome discipline preserved; tests/tenant-manifest.test.js (4 live-server tests)
 ## [0.44.14] - 2026-12-09
 
 - PWA/mobile parity budget (docs/UI_PARITY_SYSTEM.md §6): theme-color discipline fixed (meta said retired dark #0b0d10, manifest said purple - both now match the real first paint #ffffff), 44px coarse-pointer touch floor, manifest install-prompt completeness; store-wrapper rule locked (no add/remove elements); tests/pwa-parity.test.js (4 contract tests)

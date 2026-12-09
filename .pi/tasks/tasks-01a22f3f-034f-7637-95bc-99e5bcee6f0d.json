@@ -1,41 +1,41 @@
 {
-  "nextId": 4,
+  "nextId": 5,
   "tasks": [
     {
       "id": "1",
       "subject": "Repo sanitization pass (fetch/pull, branch check)",
       "description": "Section 2 of the standing directive: fetch all + tags, pull main, verify no unmerged robertpelloni feature branches remain (fix/test-local-embed-recovered is DO-NOT-MERGE per prior audit), tree-check any merges. Live-lane guardrail: git status first, hands-off if another lane is mid-flight.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Running repo sanitization pass",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796840060874,
-      "updatedAt": 1796840060874
+      "updatedAt": 1796840195568
     },
     {
       "id": "2",
       "subject": "Create TODO.md (Section 3 granular task ledger)",
       "description": "Section 3 requires two files: ROADMAP.md (landed earlier, commit 08cb786) and TODO.md (granular short-term features, immediate bug fixes, explicit tasks). Build TODO.md from the live backlog: filed fixes (signup invalid-mark a11y P2, robots.txt/sitemap.xml missing, Git-Bash mangled link in RealEstateCRM surface), QA-audit next increments (PWA/whitelabel/mobile surfaces, forms mutation probes, UI_PARITY_MATRIX.md), cutover-adjacent items, and the user-action blockers with their unlock value.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Writing TODO.md task ledger",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796840060890,
-      "updatedAt": 1796840060890
+      "updatedAt": 1796840203655
     },
     {
-      "id": "3",
-      "subject": "PWA + whitelabel + mobile surface sweep increment",
-      "description": "Extend tools/qa-audit coverage to the surfaces named in HANDOFF next-increments: PWA (manifest/service-worker/install), whitelabel pages (data-ui-mode=enhanced gate check), and mobile viewport (375px) across the main views. Build as tools/qa-audit/surface-sweep.mjs reusing ui-sweep.mjs patterns (wsEvents, computed-style gate checks, throwaway profile). Labeled read-only probes only ([QA-AUDIT-TEST] where mutation is unavoidable, with cleanup).",
+      "id": "4",
+      "subject": "Forms mutation probe with cleanup (non-colliding increment)",
+      "description": "Generalize the crud-probe pattern to the remaining interactive forms: inventory forms in frontend/index.html, probe each with [QA-AUDIT-TEST]-labeled payloads via real submit paths (requestSubmit), verify created rows render, clean up via the in-app remove affordance, verify gone (UI + server). Id round-trip invariant (deleted==created). Build tools/qa-audit/form-mutate.mjs on the crud-probe topology (throwaway profile, fresh temp store, open-dev backend, request-id sentry with settle). PWA/whitelabel surfaces are a LIVE LANE (docs/UI_PARITY_SYSTEM.md uncommitted) — hands-off.",
       "status": "pending",
-      "activeForm": "Building surface sweep increment",
+      "activeForm": "Building forms mutation probe",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
-      "createdAt": 1796840060907,
-      "updatedAt": 1796840060907
+      "createdAt": 1796840219869,
+      "updatedAt": 1796840219869
     }
   ]
 }
