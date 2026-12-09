@@ -962,7 +962,7 @@ const removeTask = (id) => async () => {
 	showBanner("Task removed.", "info");
 	loadTasks();
 };
-// Registry + channel removal (v0.44.19): same contract as removeFact — the
+// Registry + channel removal (v0.44.22): same contract as removeFact — the
 // row's own × is the ONLY sanctioned cleanup path, bound to the row's id
 // (never a sole-candidate fallback — the crud-probe false-green lesson).
 const removeAgent = (id) => async () => {

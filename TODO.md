@@ -14,7 +14,7 @@
 ## Current queue (v0.44.x)
 
 - [x] CRUD delete-surface gap (found 2026-12-09 by tools/qa-audit/form-mutate.mjs;
-  FIXED v0.44.19): agents and channels had NO removal path — no DELETE route,
+  FIXED v0.44.22): agents and channels had NO removal path — no DELETE route,
   no in-app remove affordance. Same "QA residue with no way out" gap memory had
   before v0.43.31. Fixed: DELETE /api/agents/:id and /api/channels/:id under the
   v0.43.31 contract (404 on missing OR cross-tenant, audit tombstone) +

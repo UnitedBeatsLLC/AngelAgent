@@ -191,7 +191,7 @@ export class Store {
   // ---- agent registry, channels, secure messages (docs/MESSAGING.md) ----
   putAgent(a) { this.db.agents[a.id] = a; this.save(); return a; }
   getAgent(id) { return this.db.agents[id] || null; }
-  // deleteAgent (v0.44.19): the registry had no removal path at all (the gap
+  // deleteAgent (v0.44.22): the registry had no removal path at all (the gap
   // memory had before v0.43.31) - QA residue piled up with no way out.
   deleteAgent(id) { if (!this.db.agents[id]) return false; delete this.db.agents[id]; this.save(); return true; }
   listAgents() { return Object.values(this.db.agents); }
@@ -206,7 +206,7 @@ export class Store {
     return m || null;
   }
   listSecureMessages() { return this.db.secureMessages; }
-  // deleteSecureMessagesFor (v0.44.19): channelHistory reads secure messages
+  // deleteSecureMessagesFor (v0.44.22): channelHistory reads secure messages
   // by channelId - deleting a channel without them orphans rows whose only
   // read path is already gone. The channel DELETE route sweeps them WITH the
   // row and reports the count (audit honesty).

@@ -177,8 +177,8 @@ const SCENARIOS = [
 		listApi: "/api/agents?tenant=demo",
 		match: (row) => row.id === `qa-audit-test-${TS}`,
 		action: { title: "Refresh this agent's heartbeat" },
-		// v0.44.19 ships the registry delete surface — this probe now proves the
-		// FULL round trip (the pre-v0.44.19 WARN finding is resolved).
+		// v0.44.22 ships the registry delete surface — this probe now proves the
+		// FULL round trip (the pre-v0.44.22 WARN finding is resolved).
 		remove: { title: "Remove this agent from the registry" },
 	},
 	{
@@ -190,7 +190,7 @@ const SCENARIOS = [
 		list: "#channelList",
 		listApi: "/api/channels?tenant=demo",
 		match: (row) => row.name === LABEL,
-		// v0.44.19: channel delete surface (row + secure-message history sweep).
+		// v0.44.22: channel delete surface (row + secure-message history sweep).
 		remove: { title: "Remove this channel entirely" },
 	},
 ];

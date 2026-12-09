@@ -1107,7 +1107,7 @@ const server = createServer(async (req, res) => {
 				? json(res, 200, a)
 				: json(res, 404, { error: "agent not found" });
 		}
-		// Registry removal (v0.44.19): the agent registry had NO delete
+		// Registry removal (v0.44.22): the agent registry had NO delete
 		// surface - QA residue piled up with no way out (the same gap memory
 		// had before v0.43.31; found by tools/qa-audit/form-mutate.mjs).
 		// Contract mirrors memory.delete: 404 on missing OR cross-tenant,
@@ -1149,7 +1149,7 @@ const server = createServer(async (req, res) => {
 				});
 			}
 		}
-		// Channel removal (v0.44.19): same gap as the agent registry - no
+		// Channel removal (v0.44.22): same gap as the agent registry - no
 		// delete surface at all. Contract mirrors memory.delete (404 on missing
 		// OR cross-tenant, audit tombstone, 200 ack); the secure-message history
 		// goes WITH the channel so no orphan rows outlive their only read path

@@ -1,4 +1,4 @@
-// Agent + channel delete-surface contract (v0.44.19) — the finding
+// Agent + channel delete-surface contract (v0.44.22) — the finding
 // tools/qa-audit/form-mutate.mjs filed on 2026-12-09: the agent registry and
 // channels had NO removal path (no DELETE route, no in-app affordance), the
 // same "QA residue with no way out" gap memory had before v0.43.31. The
@@ -11,7 +11,7 @@
 //          (no orphan rows outlive channelHistory, their only read path).
 //   R-CH2: unknown / cross-tenant channel delete is 404.
 //   R-CH3: a UI-shaped create (body without tenantId, ?tenant=demo) lands in
-//          tenant "demo" — pins the v0.44.19 tenant-derivation fix (before it,
+//          tenant "demo" — pins the v0.44.22 tenant-derivation fix (before it,
 //          every UI-created channel silently landed in "default").
 //
 // Boot pattern: memory-role-visibility.test.js (local mode, fresh temp DB).

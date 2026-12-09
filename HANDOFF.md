@@ -1075,7 +1075,7 @@ INTERFACE_TEST_PLAN.md §3 mutation phase. `tools/qa-audit/form-mutate.mjs` gene
 
 ---
 
-## 2026-12-09 — v0.44.19: agents/channels delete surface (the finding closes itself)
+## 2026-12-09 — v0.44.22: agents/channels delete surface (the finding closes itself)
 
 The form-mutate.mjs WARN finding (agents + channels have no removal path) is fixed, contract-tested, and proven by the same probe that found it.
 
@@ -1084,4 +1084,4 @@ The form-mutate.mjs WARN finding (agents + channels have no removal path) is fix
 - **Latent tenant bug found and fixed in the same pass**: POST /api/channels never derived the tenant from the request — every UI-created channel landed in tenant "default" regardless of ?tenant=. Now mirrors registerAgent's derivation doctrine (body claim wins, else request context, else "default"). Pinned by test R-CH3.
 - **Frontend**: row × affordances ("Remove this agent from the registry entirely" / "Remove this channel entirely - members lose history access") via removeAgent/removeChannel (id-bound closures — the crud-probe no-fallback lesson).
 - **Proof**: agent-channel-delete.test.js 5/5 (R-AG1/2, R-CH1/2/3 incl. cross-tenant 404s + tombstones + sweep count); VERIFY OK (whole suite, no regressions); form-mutate.mjs now proves FULL round trips on all four forms (agent: create -> heartbeat -> remove -> gone; channel: create -> remove -> gone) — the WARN findings are resolved.
-- Comments pin v0.44.19; if the release collision guard advances past it (parallel lanes are active), re-pin in a follow-up docs commit — the version history in CHANGELOG is the arbiter either way.
+- Comments re-pinned to v0.44.22 — the collision guard advanced past 0.44.19-21 (claimed mid-flight by parallel lanes); CHANGELOG version history is the arbiter.
