@@ -154,14 +154,39 @@ system:
 
 - [x] **Web client** (`frontend/`): `ui_mode.js` flag mechanism + CSS gate +
       Settings toggle + URL override.
-- [ ] **PWA / mobile** (`manifest.webmanifest`): shares the same web client and
-      flag; parity budget includes touch targets and the install moment
-      (`PLAN.md` P5 — the install is an in-person delivery moment).
-- [ ] **Store wrapper (Capacitor/TWA)**: only under the client's own store
-      account (Apple Guideline 4.3 — `docs/BRANDED_APP_DISCUSSION.md`); the
-      wrapper must not add or remove parity elements.
-- [ ] **Whitelabel branded pages**: tenant `ui.mode` defaults to `parity`;
-      branding (name/logo/colors/domain) never alters parity layout.
+- [x] **PWA / mobile parity budget** (2026-12-09, verified by
+      `tests/pwa-parity.test.js`):
+      1. **Touch targets**: 44px-class floor (`2.75rem`) on interactive
+         controls under `@media (pointer: coarse)`; desktop density untouched.
+      2. **Chrome color discipline**: `theme-color` meta == manifest
+         `theme_color` == the app's real first paint (`styles.css --bg`,
+         `#ffffff`). This caught live drift: the meta still said the retired
+         dark design (`#0b0d10`) and the manifest said brand purple — mobile
+         browser chrome painted dark against a white app. The test pins all
+         three together so they cannot drift apart silently again.
+      3. **Install moment** (PLAN.md P5 — "the install is an in-person
+         delivery moment"): `manifest.webmanifest` carries name, short_name,
+         start_url, standalone display, description, and a maskable icon —
+         enough for the install prompt.
+      Named gaps (honest, tracked): a real PNG icon set (192px + 512px) for
+      maximal Android install fidelity — the current SVG `any maskable` icon
+      is valid in Chromium but thin elsewhere; and a **tenant-generated
+      manifest** (the manifest name is hardcoded "AngelAgent" while the
+      dashboard brand is per-tenant — a branded install should read the
+      tenant's name). Both are TODO.md items.
+- [ ] **Store wrapper (Capacitor/TWA)**: rule locked (not yet applicable — no
+      wrapper is built): the wrapper **must add or remove NO element** — the
+      wrapped web client is the parity surface, full stop. Wrapper-only chrome
+      (status-bar padding, back-button handling, splash) is allowed only where
+      the platform forces it and must not displace parity elements. Ship only
+      under the client's own store account (Apple Guideline 4.3 —
+      `docs/BRANDED_APP_DISCUSSION.md`). Verification when built: the ui-sweep
+      surface inventory must match the web client's exactly.
+- [x] **Whitelabel branded pages** (2026-12-09, v0.44.10): tenant `uiMode`
+      defaults to `parity` (fail-closed validation, `/api/tenant/uiMode`
+      section route, admin control, boot pin via `AAUi.setTenantMode`);
+      branding (name/logo/colors/domain) never alters parity layout. The
+      PWA manifest name being tenant-blind is the one named gap (above).
 - [ ] **Matrix completeness**: every competitor element observed in QA sweeps
       is a row in §3 with an honest status.
 

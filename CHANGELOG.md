@@ -1,3 +1,6 @@
+## [0.44.14] - 2026-12-09
+
+- PWA/mobile parity budget (docs/UI_PARITY_SYSTEM.md §6): theme-color discipline fixed (meta said retired dark #0b0d10, manifest said purple - both now match the real first paint #ffffff), 44px coarse-pointer touch floor, manifest install-prompt completeness; store-wrapper rule locked (no add/remove elements); tests/pwa-parity.test.js (4 contract tests)
 ## [0.44.12] - 2026-12-09
 
 - memory read-path consistency: role='*' wildcard fix (tagged facts were hidden from the UI list and dropped by export while searchable), pg mirror delete + search read-repair, crud-probe hardening (id round-trip, no fail-open deletes)

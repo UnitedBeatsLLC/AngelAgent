@@ -13,6 +13,14 @@
 
 ## Current queue (v0.43.x)
 
+- [ ] PWA named gaps (docs/UI_PARITY_SYSTEM.md §6, from the 2026-12-09 parity
+  budget pass): (1) real PNG icon set 192px + 512px for maximal Android
+  install fidelity — the current SVG `any maskable` icon is valid in Chromium
+  but thin elsewhere; (2) tenant-generated manifest — the manifest name is
+  hardcoded "AngelAgent" while the dashboard brand is per-tenant, so a
+  branded install should read the tenant's name (needs a manifest-serving
+  route that stamps tenant brand at request time).
+
 - [ ] UI parity system follow-ups (spec: `docs/UI_PARITY_SYSTEM.md`):
   PWA/mobile parity budget (touch targets + the install moment, PLAN P5);
   store-wrapper parity rule (the wrapper may add/remove no elements — Apple
