@@ -2830,6 +2830,11 @@ $("#signupBusiness")?.addEventListener("input", () => {
 });
 $("#signupSlug")?.addEventListener("input", (e) => {
 	e.target.dataset.touched = "1";
+	// Clear the custom validity mirror set by the submit-path check above —
+	// stale validity would block a corrected resubmit (native v-flag pattern
+	// is the primary guard; this keeps the custom mirror from outliving it).
+	e.target.setCustomValidity("");
+	e.target.removeAttribute("aria-invalid");
 });
 
 $("#signupForm")?.addEventListener("submit", async (e) => {
@@ -2843,6 +2848,15 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 	const email = $("#signupEmail").value.trim();
 	const size = $("#signupSize").value;
 	if (!SLUG_RE.test(slug)) {
+		// A11y + probe parity (2026-12-09 audit): the custom error used to be a
+		// bare <p class="error"> — invisible to :invalid/aria-invalid consumers.
+		// Mirror the failure into the constraint-validation surface so screen
+		// readers and QA probes both see it. Cleared on the next input event.
+		const el = $("#signupSlug");
+		if (el) {
+			el.setCustomValidity("Organization id must be lowercase letters, digits and dashes.");
+			el.setAttribute("aria-invalid", "true");
+		}
 		out.textContent = "";
 		out.append(h("p", { class: "error" }, "Organization id must be lowercase letters, digits and dashes."));
 		return;

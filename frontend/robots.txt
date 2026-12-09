@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+# unitedbeats.net — minimal robots policy (filed by the 2026-12-09 QA audit:
+# robots.txt and sitemap.xml were both 404). API routes are machine-facing;
+# the five workspace views are all public SPA surfaces.
+Sitemap: https://unitedbeats.net/sitemap.xml
