@@ -1,0 +1,2148 @@
+{
+  "base": "https://unitedbeats.net",
+  "startedAt": "2026-12-09T13:55:34.230Z",
+  "views": {
+    "console": {
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          },
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "hierarchyJson",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "custodyImportTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportPem",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "workAccountAddress",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountSpan",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "stakeholderCsv",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "stakeholderSource",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "manifestScope",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "flowEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "flowNotify",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 49,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          },
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          },
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          },
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          },
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 18
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out",
+          "Organization id must be lowercase letters, digits and dashes.",
+          "Organization id must be lowercase letters, digits and dashes."
+        ]
+      },
+      "mutations": []
+    },
+    "memory": {
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          },
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "hierarchyJson",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "custodyImportTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportPem",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "workAccountAddress",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountSpan",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "stakeholderCsv",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "stakeholderSource",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "manifestScope",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "flowEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "flowNotify",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 49,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          },
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          },
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          },
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          },
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 18
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out",
+          "Organization id must be lowercase letters, digits and dashes.",
+          "Organization id must be lowercase letters, digits and dashes."
+        ]
+      },
+      "mutations": []
+    },
+    "automate": {
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          },
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "hierarchyJson",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "custodyImportTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportPem",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "workAccountAddress",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountSpan",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "stakeholderCsv",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "stakeholderSource",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "manifestScope",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "flowEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "flowNotify",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 49,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          },
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          },
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          },
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          },
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 18
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out",
+          "Organization id must be lowercase letters, digits and dashes.",
+          "Organization id must be lowercase letters, digits and dashes."
+        ]
+      },
+      "mutations": []
+    },
+    "admin": {
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          },
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "hierarchyJson",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "custodyImportTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportPem",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "workAccountAddress",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountSpan",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "stakeholderCsv",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "stakeholderSource",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "manifestScope",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "flowEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "flowNotify",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 49,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          },
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          },
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          },
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          },
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 18
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out",
+          "Organization id must be lowercase letters, digits and dashes.",
+          "Organization id must be lowercase letters, digits and dashes."
+        ]
+      },
+      "mutations": []
+    },
+    "signup": {
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          },
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "hierarchyJson",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "custodyImportTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "custodyImportPem",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "workAccountAddress",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountSpan",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "workAccountAgent",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "stakeholderCsv",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "stakeholderSource",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "manifestScope",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "flowEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "flowNotify",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 49,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          },
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          },
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          },
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          },
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 18
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out",
+          "Organization id must be lowercase letters, digits and dashes.",
+          "Organization id must be lowercase letters, digits and dashes."
+        ]
+      },
+      "mutations": []
+    }
+  },
+  "requests": [],
+  "finishedAt": "2026-12-09T13:57:08.351Z"
+}

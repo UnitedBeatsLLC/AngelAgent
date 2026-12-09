@@ -1,3 +1,20 @@
+## [0.44.4] - 2026-12-09
+
+- **`tools/qa-audit/form-probe.mjs` — Phase 3 validation/submit probing.**
+  Discovers every form + submit control per view, pre-labels inputs with
+  `[QA-AUDIT-TEST]`, probes empty/invalid submits and double-clicks, and runs
+  a mutation sentry (every non-GET the page issues is logged with URL +
+  status). Two tool bugs found by its own output and fixed: computed-style
+  visibility sees hidden views' forms (ancestor-aware `checkVisibility()` now)
+  and `:invalid` queries were DOM-global. Findings from production:
+  **28 submit clicks, zero mutations fired — the validation gate holds**;
+  per-view inventory: console 1 form, memory 5, automate 4, admin 3,
+  signup 1. P2: signup's validation is invisible to `:invalid`/`aria-invalid`
+  (0 marks after submit) — custom UI without standard a11y signals.
+  Also filed: no `robots.txt`/`sitemap.xml` on unitedbeats.net (404s), and a
+  Git-Bash-mangled link observed in the RealEstateCRM surface
+  (`...sitec/Program%20Files/Git/dashboard/settings`).
+
 ## [0.44.2] - 2026-12-09
 
 - **`tools/qa-audit/ui-sweep.mjs` — the per-view × per-mode interface sweep**
