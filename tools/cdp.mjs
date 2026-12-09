@@ -25,7 +25,7 @@ const CDP = "http://127.0.0.1:9222";
 // Library exports (2026-12-08): the CLI IIFE below still works unchanged, but
 // scripts like tools/muse-peek.mjs need the functions as a module. Function
 // declarations hoist, so this is valid regardless of placement.
-export { targets, ws, withPage, clickEl, post };
+export { targets, ws, wsEvents, withPage, clickEl, post };
 
 const cmd = process.argv[2];
 const arg1 = process.argv[3];
@@ -66,6 +66,64 @@ function ws(url) {
 				const { res, rej } = pending.get(msg.id);
 				pending.delete(msg.id);
 				msg.error ? rej(new Error(msg.error.message)) : res(msg.result);
+			}
+		};
+		sock.onerror = (err) => reject(err);
+	});
+}
+
+// wsEvents: like ws(), but unsolicited CDP EVENTS (Runtime.consoleAPICalled,
+// Runtime.exceptionThrown, Log.entryAdded, Network.loadingFailed,
+// Network.responseReceived...) are dispatched to registered handlers instead
+// of being dropped. ws() resolves only request/response by id, so any audit
+// that must HEAR the page (error sweeps) needs this variant. Additive on
+// purpose: existing ws() callers keep their exact behavior.
+function wsEvents(url) {
+	return new Promise((resolve, reject) => {
+		const sock = new WebSocket(url);
+		let id = 0;
+		const pending = new Map();
+		const listeners = new Map(); // method -> [fn]
+		sock.onopen = () =>
+			resolve({
+				send(method, params = {}) {
+					return new Promise((res, rej) => {
+						const mid = ++id;
+						pending.set(mid, { res, rej });
+						sock.send(JSON.stringify({ id: mid, method, params }));
+					});
+				},
+				on(method, fn) {
+					if (!listeners.has(method)) listeners.set(method, []);
+					listeners.get(method).push(fn);
+				},
+				close: () => sock.close(),
+			});
+		sock.onmessage = (e) => {
+			// Defensive parse: one malformed frame must not kill the handler and
+			// strand every pending promise on the connection.
+			let msg;
+			try {
+				msg = JSON.parse(e.data);
+			} catch {
+				return;
+			}
+			if (msg.id && pending.has(msg.id)) {
+				const { res, rej } = pending.get(msg.id);
+				pending.delete(msg.id);
+				msg.error ? rej(new Error(msg.error.message)) : res(msg.result);
+				return;
+			}
+			// Event fan-out: a listener that throws must not take down the socket
+			// (the sweep is the thing being kept alive, not the handlers).
+			if (msg.method) {
+				for (const fn of listeners.get(msg.method) || []) {
+					try {
+						fn(msg.params);
+					} catch {
+						/* keep listening */
+					}
+				}
 			}
 		};
 		sock.onerror = (err) => reject(err);
