@@ -1,3 +1,13 @@
+## [0.43.42] - 2026-12-08
+
+- **Self-hosted fonts: production audit is now spotless.** Google Fonts
+  (Inter/Manrope/JetBrains Mono) localized to frontend/fonts.css +
+  fonts/*.woff2 (19 files); the external css2 link + preconnects removed.
+  Kills the v0.43.41 P2 finding (reproducible reload flake on
+  fonts.googleapis.com). Post-deploy live audit: 0 exceptions, 0 log entries,
+  0 failed requests, 0 4xx/5xx - zero findings of any kind. No CDN dependency,
+  no reload race, no third-party font leak. VERIFY OK (220 tests).
+
 ## [0.43.41] - 2026-12-08
 
 - **prod-audit netFailed events now name the request URL.** The capture kept
