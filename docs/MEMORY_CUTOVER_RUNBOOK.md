@@ -61,7 +61,10 @@ data loss**. That property is what makes this window low-risk.
   "embed fallback"` should be ABSENT. Fallback events mean the runner failed —
   check `deploy/embed-model-runner` stderr before proceeding.
 - Search latency sanity: `/api/memory/search?q=<probe>` should return well
-  under 2s (runner one-shot p50 666ms + store scan).
+  under 2s (runner one-shot p50 666ms + store scan). MEASURED 2026-12-09 on
+  hetzner (n=30, warm model, one-shot spawn per call): min 544ms / p50 574ms
+  / p95 865ms / max 914ms — the p95-margin debt is CLOSED with data: even
+  p95 + a store scan stays comfortably under the 2s gate.
 
 ## 3. Blend recalibration (the measured default)
 
