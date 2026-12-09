@@ -191,6 +191,9 @@ export class Store {
   // ---- agent registry, channels, secure messages (docs/MESSAGING.md) ----
   putAgent(a) { this.db.agents[a.id] = a; this.save(); return a; }
   getAgent(id) { return this.db.agents[id] || null; }
+  // deleteAgent (v0.44.19): the registry had no removal path at all (the gap
+  // memory had before v0.43.31) - QA residue piled up with no way out.
+  deleteAgent(id) { if (!this.db.agents[id]) return false; delete this.db.agents[id]; this.save(); return true; }
   listAgents() { return Object.values(this.db.agents); }
   putChannel(c) { this.db.channels[c.id] = c; this.save(); return c; }
   getChannel(id) { return this.db.channels[id] || null; }
@@ -203,6 +206,16 @@ export class Store {
     return m || null;
   }
   listSecureMessages() { return this.db.secureMessages; }
+  // deleteSecureMessagesFor (v0.44.19): channelHistory reads secure messages
+  // by channelId - deleting a channel without them orphans rows whose only
+  // read path is already gone. The channel DELETE route sweeps them WITH the
+  // row and reports the count (audit honesty).
+  deleteSecureMessagesFor(channelId) {
+    const before = this.db.secureMessages.length;
+    this.db.secureMessages = this.db.secureMessages.filter(m => m.channelId !== channelId);
+    this.save();
+    return before - this.db.secureMessages.length;
+  }
   seenNonce(sender, nonce) { return Boolean(this.db.nonces[`${sender}:${nonce}`]); }
   // Nonce records carry the envelope signature. Ed25519 is deterministic and
   // the signature canon covers every envelope field, so an identical signature

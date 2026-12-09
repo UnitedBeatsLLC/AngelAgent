@@ -1107,6 +1107,22 @@ const server = createServer(async (req, res) => {
 				? json(res, 200, a)
 				: json(res, 404, { error: "agent not found" });
 		}
+		// Registry removal (v0.44.19): the agent registry had NO delete
+		// surface - QA residue piled up with no way out (the same gap memory
+		// had before v0.43.31; found by tools/qa-audit/form-mutate.mjs).
+		// Contract mirrors memory.delete: 404 on missing OR cross-tenant,
+		// audit tombstone, 200 ack.
+		const agentDel = p.match(/^\/api\/agents\/([\w.-]+)$/);
+		if (agentDel && req.method === "DELETE") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const a = store.getAgent(agentDel[1]);
+			if (!a || (a.tenantId || "default") !== t.id)
+				return json(res, 404, { error: "agent not found" });
+			store.deleteAgent(a.id);
+			store.audit(t.id, "owner", "agent.deleted", { agentId: a.id, platform: a.platform });
+			return json(res, 200, { ok: true, deleted: a.id });
+		}
 		if (p === "/api/channels/coordinator" && req.method === "POST") {
 			const b = await body(req);
 			return json(
@@ -1120,12 +1136,35 @@ const server = createServer(async (req, res) => {
 		if (p === "/api/channels" && req.method === "POST") {
 			const b = await body(req);
 			try {
-				return json(res, 201, messaging.createChannel(b));
+				// Tenant derivation matches registerAgent's doctrine (v0.43.26):
+				// request context supplies the tenant when the body doesn't.
+				// Before this, every UI-created channel silently landed in
+				// "default" regardless of ?tenant= (found 2026-12-09 while
+				// building the delete surface - strict tenant-scoped deletes
+				// exposed it).
+				return json(res, 201, messaging.createChannel({ ...b, tenantId: b.tenantId || tenantOf(req)?.id || "default" }));
 			} catch (err) {
 				return json(res, err.status || 400, {
 					error: String(err?.message || err),
 				});
 			}
+		}
+		// Channel removal (v0.44.19): same gap as the agent registry - no
+		// delete surface at all. Contract mirrors memory.delete (404 on missing
+		// OR cross-tenant, audit tombstone, 200 ack); the secure-message history
+		// goes WITH the channel so no orphan rows outlive their only read path
+		// (channelHistory 404s once the row is gone).
+		const chanDel = p.match(/^\/api\/channels\/([\w-]+)$/);
+		if (chanDel && req.method === "DELETE") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const ch = store.getChannel(chanDel[1]);
+			if (!ch || (ch.tenantId || "default") !== t.id)
+				return json(res, 404, { error: "channel not found" });
+			const swept = store.deleteSecureMessagesFor(ch.id);
+			store.deleteChannel(ch.id);
+			store.audit(t.id, "owner", "channel.deleted", { channelId: ch.id, name: ch.name, sweptMessages: swept });
+			return json(res, 200, { ok: true, deleted: ch.id, sweptMessages: swept });
 		}
 		const joinMatch = p.match(/^\/api\/channels\/([\w-]+)\/join$/);
 		if (joinMatch && req.method === "POST") {
