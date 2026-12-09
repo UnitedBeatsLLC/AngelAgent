@@ -1085,3 +1085,16 @@ The form-mutate.mjs WARN finding (agents + channels have no removal path) is fix
 - **Frontend**: row × affordances ("Remove this agent from the registry entirely" / "Remove this channel entirely - members lose history access") via removeAgent/removeChannel (id-bound closures — the crud-probe no-fallback lesson).
 - **Proof**: agent-channel-delete.test.js 5/5 (R-AG1/2, R-CH1/2/3 incl. cross-tenant 404s + tombstones + sweep count); VERIFY OK (whole suite, no regressions); form-mutate.mjs now proves FULL round trips on all four forms (agent: create -> heartbeat -> remove -> gone; channel: create -> remove -> gone) — the WARN findings are resolved.
 - Comments re-pinned to v0.44.22 — the collision guard advanced past 0.44.19-21 (claimed mid-flight by parallel lanes); CHANGELOG version history is the arbiter.
+
+---
+
+## 2026-12-09 — v0.44.28: crawl surface + ?view= deep links (filed-finding batch)
+
+Closed the "no robots.txt / sitemap.xml (both 404)" finding from the QA audit, live-verified on unitedbeats.net (robots 200, sitemap 200 with 6 locs, /?view=memory 200).
+
+- **Server** (server.js, static region before the PWA fallback): /robots.txt (allow + names the sitemap) and /sitemap.xml (root + the five view areas). locs are ABSOLUTE and built from the request Host — whitelabel domains (the excellegacyrealtygroup.site class) get self-referential sitemaps with zero canonical leak (pinned R-SM2). Host is sanitized to a hostname-ish charset before embedding.
+- **Frontend** (app.js): ?view= deep-link routing. Area switches sync the address bar via history.replaceState (the Approvals panel-jump exempt); on boot a programmatic CLICK of the matching nav entry runs the one existing switch path (highlight + lazy-loads + scroll reset + URL sync) — zero duplicated view logic. Hash routes were deliberately rejected: crawlers drop fragments, so a hash-based sitemap would be fiction. p = url.pathname (query stripped) means ?view= serves index.html safely — verified before wiring.
+- **Contract**: static-crawl-routes.test.js 3/3 (R-RB1 robots, R-SM1 sitemap 6-locs-and-absolute, R-SM2 whitelabel-host case) — raw http helper because fetch forbids Host headers. Full suite VERIFY OK.
+- Also closed the stale "signup validation a11y gap" TODO item — superseded by the v0.44.6 v-flag P1 fix + the wired custom-error a11y signals; recorded as resolved with the evidence pointer.
+- Release collision guard dodged FIVE more mid-flight claims this pass (0.44.23-27 -> landed v0.44.28; tokens re-pinned). Parallel-lane version traffic is the heaviest observed — the guard is carrying real weight.
+- Open items unchanged: mangled-whitelabel-link finding is tooling-side (cdp.mjs refuses non-absolute URLs since 2026-12-08; no product-side generator exists — grep-clean) and can be marked closed after the next tooling sweep; muse.ai leg still blocked on the two user actions.

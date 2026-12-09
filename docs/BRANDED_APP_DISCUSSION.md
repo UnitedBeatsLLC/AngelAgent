@@ -33,3 +33,38 @@ The v2 governing rule (post-roast) freezes new features until the offer has been
 ## Bobbi's holdings on the four decisions (same reply, 2026-11-24)
 
 All four are still OPEN — none are Robert-confirmed. Decided on Robert's word: the app exists with per-tenant branding; the platform is our own Muse-like clone combined with HyperNexus; never a Muse resale; the twin exists as a concept. PWA-first: Bobbi's position as above (the P0/P1 static-PWA default matches her recommendation). Model keys: keep the gateway adapter-shaped so BYOK vs platform keys stays a config choice. Employee privacy: OPEN, recommendation employee-private by default (implemented as the session-core default in `backend/`, so no owner-visibility assumption is baked in). Twin: first-run suggestion, never silent/inferred/reported; gates P4 persona work, nothing in P0/P1.
+
+## Store wrapper rule (Apple Guideline 4.3) — added 2026-12-09
+
+The PWA is the reference parity surface. A native store wrapper exists only to
+add platform capability, never to change the product — and Apple's Guideline
+4.3 (minimum functionality / spam) binds both halves of that sentence.
+
+**Parity contract for wrappers**: a wrapper may add or remove NO elements
+versus the parity web surface. It ships parity-by-default (the enhanced tier
+behind the same `?ui=enhanced` / localStorage / tenant switch as web), and
+store-review builds show the default customer surface. Native chrome
+navigation and safe areas wrap the parity layout without rearranging it.
+
+**4.3 compliance — two viable shapes**:
+1. **One container app per store, tenant switching at login** (recommended):
+   one review entity, no spam pattern; tenant branding applies inside the app
+   from the whitelabel record.
+2. **Per-tenant apps** (only when a contract requires a tenant's own store
+   presence): each listing needs differentiated metadata, screenshots, and at
+   least one tenant-specific native capability, or Apple groups them as spam
+   and rejects. Record the differentiation in the per-app release checklist.
+
+**Minimum native surface** (what makes a wrapper legitimate rather than a
+webview clone):
+- Native push (APNs/FCM) mapped to the notification prefs panel (parity
+  toggles — matrix row 23's first shippable).
+- Biometric app lock.
+- Share-sheet + open-in handling (files, links).
+- Offline shell caching with the reconnect banner.
+- Store privacy labels matching the session-core default (employee-private).
+
+**Branding carry-through**: icon, splash, display name, theme color, and
+store listing metadata derive from the tenant whitelabel record — the same
+source the `/manifest.webmanifest` route stamps. No hardcoded AngelAgent
+branding in a tenant build.

@@ -44,13 +44,16 @@
   (spec-forbidden), and spreading a URL instance yields no own host/port.
 
 
-- [ ] UI parity system follow-ups (spec: `docs/UI_PARITY_SYSTEM.md`):
-  PWA/mobile parity budget (touch targets + the install moment, PLAN P5);
-  store-wrapper parity rule (the wrapper may add/remove no elements — Apple
-  Guideline 4.3 constraints in `docs/BRANDED_APP_DISCUSSION.md`); tenant
-  `ui.mode` admin API wiring so a whitelabel tenant can pin its branded app to
-  parity; competitor-matrix completion — every element observed in QA sweeps
-  gets a row in the §3 matrix with an honest status before it ships.
+- [x] UI parity system follow-ups (spec: `docs/UI_PARITY_SYSTEM.md`) — all
+  four shipped: PWA/mobile parity budget (viewport meta + PWA icon set, PLAN
+  P5, v0.44.13/20); store-wrapper parity rule (v0.44.27: spec §8 + the
+  operational §Store wrapper rule in `docs/BRANDED_APP_DISCUSSION.md` —
+  wrappers add/remove no elements, parity-by-default on review builds, the
+  4.3 anti-spam shapes and minimum native surface recorded); tenant `ui.mode`
+  admin API wiring (v0.44.12: PATCH whitelabel admin route, fail-closed
+  under REJECT_ADMIN=1); competitor-matrix completion (v0.44.24: §3 rows
+  11-20 from the QA form-probe inventory — 38 labeled controls, honest
+  statuses including a BEHIND row).
 - [x] Beyond-parity surface tagging (v0.44.1): council controls tagged
   `data-ui="enhanced"` + registry review caught three WRONG gates — flow rules
   (PLAN P4 visibility contract: rules must be displayed in-app), hybrid memory

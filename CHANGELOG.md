@@ -1,3 +1,6 @@
+## [0.44.30] - 2026-12-09
+
+- Store-wrapper parity rule (Apple Guideline 4.3): UI_PARITY_SYSTEM.md §8 binds wrappers to add/remove no elements vs the parity web surface, parity-by-default on review builds; BRANDED_APP_DISCUSSION.md gains the operational rule (4.3 anti-spam shapes - one-container recommended vs per-tenant differentiation, minimum native surface: push/biometric/share-open-in/offline shell, tenant branding carry-through). TODO parity-followups row closed - all four items shipped
 ## [0.44.28] - 2026-12-09
 
 - crawl surface: /robots.txt + /sitemap.xml (root + five view areas, request-host-scoped absolute locs for whitelabel safety), ?view= deep-link routing with address-bar sync, 3 contract tests (static-crawl-routes: robots, sitemap, whitelabel-host)

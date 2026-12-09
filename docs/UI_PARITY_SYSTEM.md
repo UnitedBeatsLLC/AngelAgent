@@ -223,3 +223,15 @@ support. "Parity" claims are verified by the QA audit tooling
 (`tools/qa-audit/`) against live pages, not by aspiration. When a row is
 wishful, it says `GAP`, and `GAP` rows never render in parity mode as if they
 worked.
+
+## 8. Store wrapper parity rule (Apple Guideline 4.3)
+
+A native store wrapper is a PARITY surface: it may add or remove **no
+elements** versus the parity web view (the §3 matrix applies verbatim), and it
+ships parity-by-default — the enhanced tier behind the same switch, hidden on
+store-review builds. The PWA remains the reference parity implementation; a
+wrapper exists only to add platform capability (native push, biometric lock,
+share/open-in handling), never to change the product. Operational detail —
+Guideline 4.3 anti-spam shapes, the minimum native surface, and tenant
+branding carry-through — lives in `docs/BRANDED_APP_DISCUSSION.md`
+§ Store wrapper rule.
