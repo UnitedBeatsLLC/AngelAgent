@@ -2973,6 +2973,12 @@ document.querySelectorAll(".nav").forEach(
 			document
 				.querySelectorAll(".view")
 				.forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
+			// Every area switch starts at the top: <main> keeps its scroll
+			// position across views, so a taller previous view lands the new
+			// one scrolled down (the offer card's first line was clipped on
+			// Get Started). The Approvals jump scrolls to its panel instead
+			// and is exempt.
+			if (b.id !== "apprNav") document.querySelector("main").scrollTop = 0;
 			if (b.id === "apprNav") {
 				// "Approvals" nav entry is a jump-to-panel shortcut, not a fifth area.
 				$("#approvalsPanel").scrollIntoView({
