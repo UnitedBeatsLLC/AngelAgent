@@ -1,5 +1,11 @@
 ## [0.44.8] - 2026-12-09
 
+> Why no 0.44.7 section: a parallel lane bumped VERSION.md to 0.44.7
+> mid-flight and aborted before landing anything. The collision guard read
+> that bump and correctly advanced past the half-claimed number (its contract
+> is to never REUSE a number, not to explain every gap). Recorded here so the
+> numbering gap is not read as a lost release.
+
 - release tool hardening: version-collision guard (auto-advance past claimed versions via nextFreePatch) + duplicate-header post-commit proof - two more races on 2026-12-09 demanded the mechanical guard; tests/release.test.js now 7 contract tests
 ## [0.44.6] - 2026-12-09
 
