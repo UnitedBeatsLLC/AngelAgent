@@ -1,0 +1,470 @@
+{
+  "base": "https://unitedbeats.net",
+  "startedAt": "2026-12-09T15:11:47.223Z",
+  "views": {
+    "console": {
+      "onView": "view-console",
+      "discovery": {
+        "forms": [
+          {
+            "id": "composer",
+            "inputs": 1,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "input",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "toolMode",
+            "type": "checkbox",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 1,
+      "probe": {
+        "clicked": [
+          {
+            "label": "+"
+          },
+          {
+            "label": "↑"
+          }
+        ],
+        "total": 2
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Couldn't start the chat: signed out"
+        ]
+      },
+      "mutations": []
+    },
+    "memory": {
+      "onView": "view-memory",
+      "discovery": {
+        "forms": [
+          {
+            "id": "factForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "memSearchForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "agentForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "chanForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "msgForm",
+            "inputs": 2,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "factKey",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factValue",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "factRole",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "memQuery",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "agentPlatform",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "chanName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgChannel",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "msgBody",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      "labeled": 9,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Add fact"
+          },
+          {
+            "label": "Search memory"
+          },
+          {
+            "label": "Register this device (generates key)"
+          },
+          {
+            "label": "Create channel"
+          },
+          {
+            "label": "Send signed"
+          }
+        ],
+        "total": 5
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Register device failed: signed out"
+        ]
+      },
+      "mutations": []
+    },
+    "automate": {
+      "onView": "view-automate",
+      "discovery": {
+        "forms": [
+          {
+            "id": "sandboxForm",
+            "inputs": 1,
+            "hasSubmit": true
+          },
+          {
+            "id": "taskForm",
+            "inputs": 2,
+            "hasSubmit": true
+          },
+          {
+            "id": "objectiveForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "spaceForm",
+            "inputs": 1,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "sandboxUser",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "taskEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "objTitle",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objPrompt",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "objEvery",
+            "type": "number",
+            "required": false
+          },
+          {
+            "name": "spaceName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "spaceHtml",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 8,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create sandbox"
+          },
+          {
+            "label": "Refresh"
+          },
+          {
+            "label": "Add task"
+          },
+          {
+            "label": "Run heartbeat now"
+          },
+          {
+            "label": "Add objective"
+          },
+          {
+            "label": "Run due objectives"
+          },
+          {
+            "label": "Publish space"
+          }
+        ],
+        "total": 7
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "You're signed out of this workspace in this browser. Paste your gateway token in Config → Gateway token to open it. (No workspace yet? Use Sign up.)"
+        ]
+      },
+      "mutations": []
+    },
+    "admin": {
+      "onView": "view-admin",
+      "discovery": {
+        "forms": [
+          {
+            "id": "tenantForm",
+            "inputs": 4,
+            "hasSubmit": true
+          },
+          {
+            "id": "wlBrandForm",
+            "inputs": 3,
+            "hasSubmit": true
+          },
+          {
+            "id": "connForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "uiModeToggle",
+            "type": "checkbox",
+            "required": false
+          },
+          {
+            "name": "tenantId",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantBrand",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "tenantColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "tenantProvider",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "wlDisplayName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "wlColor",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlLogo",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "wlPersona",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "wsEditor",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "name": "connName",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "connKind",
+            "type": "select-one",
+            "required": false
+          },
+          {
+            "name": "connUrl",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connCommand",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connArgs",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "connRef",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "importFile",
+            "type": "file",
+            "required": false
+          },
+          {
+            "name": "cfgTenant",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "gwToken",
+            "type": "text",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 15,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create tenant"
+          },
+          {
+            "label": "Save brand"
+          },
+          {
+            "label": "Add connector"
+          }
+        ],
+        "total": 3
+      },
+      "evidence": {
+        "invalid": [],
+        "inlineErrors": [
+          "Add connector failed: signed out"
+        ]
+      },
+      "mutations": []
+    },
+    "signup": {
+      "onView": "view-signup",
+      "discovery": {
+        "forms": [
+          {
+            "id": "signupForm",
+            "inputs": 6,
+            "hasSubmit": true
+          }
+        ],
+        "looseSubmits": [],
+        "visibleInputs": [
+          {
+            "name": "business",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "slug",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "required": true
+          },
+          {
+            "name": "admission",
+            "type": "text",
+            "required": false
+          },
+          {
+            "name": "size",
+            "type": "select-one",
+            "required": false
+          }
+        ]
+      },
+      "labeled": 5,
+      "probe": {
+        "clicked": [
+          {
+            "label": "Create my organization"
+          }
+        ],
+        "total": 1
+      },
+      "evidence": {
+        "invalid": [
+          "signupForm",
+          "slug"
+        ],
+        "inlineErrors": [
+          "Add connector failed: signed out"
+        ]
+      },
+      "mutations": []
+    }
+  },
+  "requests": [],
+  "finishedAt": "2026-12-09T15:11:57.843Z"
+}
