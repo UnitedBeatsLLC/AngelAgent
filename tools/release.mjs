@@ -64,6 +64,32 @@ export function committedFiles(nameOnlyOutput) {
 			!l.startsWith("Date:") && !/^\d+ files? changed/.test(l));
 }
 
+// takenVersions(changelogText): every `## [x.y.z]` header already in the
+// changelog. These numbers are CLAIMED — a release must never reuse one.
+export function takenVersions(changelogText) {
+	return [...String(changelogText).matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)]
+		.map((m) => m[1]);
+}
+
+// nextFreePatch(version, taken): the first patch number after `version` that
+// no existing changelog header claims. WHY: two lanes can both read
+// 0.44.6 and both compute 0.44.7 (it happened twice on 2026-12-09 — colliding
+// sibling `## [0.44.5]` headers, one clobbered fix). Walking past taken
+// numbers shrinks the collision to a millisecond window instead of a
+// minutes-long hand-rolled one; the post-commit duplicate proof catches any
+// remainder.
+export function nextFreePatch(version, taken) {
+	const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version).trim());
+	if (!m) throw new Error(`nextFreePatch: not a clean x.y.z version: ${JSON.stringify(version)}`);
+	const claimed = new Set(taken);
+	let patch = Number(m[3]);
+	let candidate;
+	do {
+		candidate = `${m[1]}.${m[2]}.${++patch}`;
+	} while (claimed.has(candidate));
+	return candidate;
+}
+
 // ---- the release itself ----------------------------------------------------
 
 function git(...args) {
@@ -84,7 +110,9 @@ function main() {
 	//    backend/src/version.js, which reads it live at runtime).
 	const oldVersion = (readFileSync("VERSION.md", "utf8").match(/\d+\.\d+\.\d+/) || [])[0];
 	if (!oldVersion) throw new Error("VERSION.md holds no semver token");
-	const version = bumpPatch(oldVersion);
+	// Skip past any version a parallel lane already claimed in the changelog.
+	const changelogBefore = readFileSync("CHANGELOG.md", "utf8");
+	const version = nextFreePatch(bumpPatch(oldVersion), takenVersions(changelogBefore));
 	const date = new Date().toISOString().slice(0, 10);
 
 	// 2. All three release-file writes in ONE process — this is the race
@@ -93,8 +121,7 @@ function main() {
 	writeFileSync("VERSION.md", version + "\n");
 	const html = readFileSync("frontend/index.html", "utf8");
 	writeFileSync("frontend/index.html", syncMeta(html, version));
-	const changelog = readFileSync("CHANGELOG.md", "utf8");
-	writeFileSync("CHANGELOG.md", changelogEntry(version, date, summary) + changelog);
+	writeFileSync("CHANGELOG.md", changelogEntry(version, date, summary) + changelogBefore);
 	console.log(`version: ${oldVersion} -> ${version}`);
 
 	// 3. The repo gate BEFORE the commit: a release never lands unverified.
@@ -120,6 +147,16 @@ function main() {
 	const files = committedFiles(git("show", "--name-only", "--format=", "HEAD"));
 	const required = ["VERSION.md", "CHANGELOG.md", "frontend/index.html"];
 	const missing = required.filter((f) => !files.includes(f));
+	// Duplicate-header proof: exactly ONE `## [version]` section may exist —
+	// two colliding siblings is precisely the failure mode of 2026-12-09.
+	const headers = takenVersions(readFileSync("CHANGELOG.md", "utf8"))
+		.filter((v) => v === version).length;
+	if (headers !== 1) {
+		console.error(`RELEASE PROOF FAILED: CHANGELOG.md has ${headers} x "## [${version}]" sections (want exactly 1)`);
+		console.error("A parallel lane collided on this version. Merge the sibling entries");
+		console.error("into one section, then re-run with --skip-verify.");
+		process.exit(1);
+	}
 	if (missing.length) {
 		console.error(`RELEASE PROOF FAILED: HEAD does not contain ${missing.join(", ")}`);
 		console.error("A parallel write raced the commit. Reconcile CHANGELOG/VERSION by hand,");

@@ -1,3 +1,6 @@
+## [0.44.8] - 2026-12-09
+
+- release tool hardening: version-collision guard (auto-advance past claimed versions via nextFreePatch) + duplicate-header post-commit proof - two more races on 2026-12-09 demanded the mechanical guard; tests/release.test.js now 7 contract tests
 ## [0.44.6] - 2026-12-09
 
 > Renumbered from a colliding 0.44.5 (two lanes released the same number in

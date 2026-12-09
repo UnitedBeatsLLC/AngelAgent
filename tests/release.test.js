@@ -14,6 +14,8 @@ import {
 	changelogEntry,
 	syncMeta,
 	committedFiles,
+	takenVersions,
+	nextFreePatch,
 } from "../tools/release.mjs";
 
 test("bumpPatch: patch-only increment, formatting preserved", () => {
@@ -53,6 +55,35 @@ test("syncMeta: exactly-one rule", () => {
 			),
 		/expected exactly 1/,
 	);
+});
+
+test("takenVersions: claims every version header a release must not reuse", () => {
+	const log = [
+		"## [0.44.6] - 2026-12-09",
+		"",
+		"- some entry",
+		"## [0.44.5] - 2026-12-09",
+		"",
+		"## [0.44.4] - 2026-12-09",
+		"",
+		"### not a header, and not a version",
+		"## [unreleased] - never matches",
+	].join("\n");
+	assert.deepEqual(takenVersions(log), ["0.44.6", "0.44.5", "0.44.4"]);
+	assert.deepEqual(takenVersions(""), []);
+});
+
+test("nextFreePatch: walks past versions a parallel lane already claimed", () => {
+	// The exact 2026-12-09 scenario: two lanes both read 0.44.6 and both
+	// compute 0.44.7 — the second one must skip to 0.44.8.
+	const taken = ["0.44.7", "0.44.5"];
+	assert.equal(nextFreePatch("0.44.6", taken), "0.44.8");
+	// No collisions -> plain patch bump.
+	assert.equal(nextFreePatch("0.44.6", []), "0.44.7");
+	// Dense claims -> keeps walking.
+	assert.equal(nextFreePatch("1.0.0", ["1.0.1", "1.0.2", "1.0.3"]), "1.0.4");
+	// Dirty input throws, same contract as bumpPatch.
+	assert.throws(() => nextFreePatch("nope", []), /not a clean/);
 });
 
 test("committedFiles: parses real --format= output, keeps only paths", () => {
