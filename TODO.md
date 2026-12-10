@@ -321,7 +321,17 @@
 
 ## 2026-12-09 dual-agent audit findings (docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md)
 
-- [ ] **P1 F4 — signed-out silent no-ops** (Muse's crawl; root cause found):
+- [ ] **P1 F4 — signed-out silent no-ops** (Muse crawl) — REFINED 2026-12-09:
+  code-side investigation CONFIRMS the named handlers are guarded (startChat
+  try/catch + banner; #sandboxForm try/catch + inlineFail to #sandboxStatus;
+  quiet:true only on the approvals background refresh BY DESIGN; api() gate
+  toasts on every non-quiet call). Residual mystery is per-control VISIBILITY
+  in a signed-out vantage (toast is 15s-transient; Muse quoted toast text for
+  some controls while calling others silent). Closing artifact:
+  tools/qa-audit/feedback-probe.mjs — throwaway-profile signed-out click
+  probe that clicks each Muse-listed control and records exactly what
+  appeared (toast/inline/nothing) -> mechanical truth table -> fix ONLY the
+  genuinely silent rows. Original report:
   ~17 controls (Console: + New chat, Checkpoints, composer +, Copy; Automate:
   Create sandbox, Refresh, Add task, Add objective, Publish space; Memory:
   Add fact; Admin: Create tenant, Save brand/persona, Add role, Save roles,
