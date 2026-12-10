@@ -1141,3 +1141,64 @@ The Muse collaboration blocker was STALE: Muse is logged in, and the project thr
 - **CORRECTIONS to Muse findings**: "no links to any spaces" is a signed-out load gap — loadSpaces() renders /spaces/:id anchors (app.js). Muse's own evidence-limits contract (no raw console/network in its browser) held to the letter — it refused to invent log lines; local CDP telemetry covers that side (0/0/0).
 - **Probe learning**: cdp.mjs eval with a URL matcher can hit MULTIPLE same-site tabs (two unitedbeats tabs open this cycle) — always carry a state marker in eval returns; one "fix failed" scare was a first-paint/eval race, disproven by a synchronous diagnostic click (before/after search in one eval).
 - Open owner calls unchanged: 3-tenant production purge, Dec 13 cutover flip-or-hold, connector allow-site-access (still needed for the A2A connector leg).
+
+---
+
+## 2026-12-10 — v0.44.42: F4 truth table closed + F5/F6/F7/F9 fixed (this lane)
+
+Context restore from the Pi lane (quota-dead after 2026-12-10T02:42Z) and the
+MiMo compact; this MiMo lane is the live continuation. Autopilot loop
+`4256b46f` every 30m carries the master directive.
+
+- **F4 truth table (closing artifact ran)**: `tools/qa-audit/feedback-probe.mjs`
+  against `https://unitedbeats.net` via throwaway signed-out headless Edge
+  (`:9333`, unique profile — never the user `:9222`). Result: **12 visible /
+  3 real SILENT / 1 not-found**. The "silent" rows Muse reported that showed
+  visible here were capture-timing artifacts (15s toast vs probe settle).
+- **F4 fixed (3 genuine SILENT rows)**:
+  - `admin/Add role` (`#wlAddRole`) — writes `#wlStatus` + `showBanner`
+    ("Role row added (draft only)… Save roles to persist").
+  - `admin/Enable push` (`#pushBtn`) — new `say()` helper speaks *before*
+    `Notification.requestPermission()`, handles a missing Notification API,
+    and reports every outcome via `#pushStatus` + `showBanner`.
+  - `console/Checkpoints` (`#ckptBtn`) — opens `<details id="sessionTools">`
+    first (a closed details made `body.innerText` miss the message = false
+    SILENT); banners on empty-session and on results; `inlineFail` + banner
+    on error.
+- **`console/Copy`**: per-message button, not a global control. Inventory
+  mismatch, not a handler defect. Probe verdict `not-found` (`NO-BTN`).
+- **F5 fixed**: Role Remove (`wlRoleRow`) now `confirm()`s before draft
+  removal and reports draft-only-until-Save via `#wlStatus` + banner.
+- **F6 fixed**: `frontend/ui_mode.js` `installUiMode` listens for `storage`
+  events on `STORAGE_KEY` and republishes + refreshes the toggle. Pinned in
+  `tests/ui-mode.test.js`.
+- **F7 fixed**: `flagSlugClean()` + `#signupSlugHint` announce every org-id
+  clean on auto-fill and on manual slug edits. Pinned in
+  `tests/signup-selfserve.test.js`.
+- **F9 fixed**: `details > .sub { margin: 6px 0 0 }` — the generic `.sub`
+  -8px heading margin was colliding the key-custody intro into its summary
+  at 1920x1000. Pinned in `tests/key-custody.test.js`.
+- **F8 left open, diagnosis sharpened**: labels still exist nowhere (source,
+  sw.js, tools/). SW is already network-first `angelagent-v4`; a pre-v4
+  cache-first shell is the remaining ghost-button theory. Needs a fresh-
+  profile first-visit repro. Do not invent the buttons.
+- **Probe gotchas encoded in `feedback-probe.mjs` comments**: unique profile
+  dir per run; rig owns `:9333` not user `:9222`; toast *presence* not
+  text-inequality (gate toast is always `SIGNED_OUT_MSG`); clear toast
+  before baseline; fill forms so native validation doesn't fake SILENT;
+  settle on stable body snapshots; signed-out fresh profile is
+  non-destructive by construction.
+- **Release discipline followed**: `tools/release.mjs` (VERSION.md single
+  source, contentProof, commit+push with version in the message). Verify
+  gate green before cut: backend 117/117 + tests/ 144/144.
+- **Open owner calls unchanged**: production signup OPEN (do not arm
+  `ANGELAGENT_ADMISSION_TOKEN` without Robert); QA-tenant purge
+  (`qa-audit-test*`) owner call; embed-model cutover flip after the 7-day
+  soak (~Dec 13); HyperNexus interop gates; Muse cross-check thread is
+  "Chat — Bobbi, 8f3e8782" (shared with the aicrm lane — confirm before
+  posting, pollution hazard).
+- **Next tick (loop `4256b46f`)**: deploy `./deploy/deploy-hetzner.sh
+  unitedbeats.net`, post-deploy `node deploy/idempotency-probe.mjs`, re-run
+  `node tools/qa-audit/feedback-probe.mjs` against production and record
+  the truth table (expect 0 silent). Then soak ledger + embed-cutover
+  readiness check.

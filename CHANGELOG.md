@@ -1,3 +1,6 @@
+## [0.44.42] - 2026-12-10
+
+- F4 truth table closed (3 real silent rows fixed: Add role / Enable push / Checkpoints; Copy is inventory mismatch); F5 role-remove confirm+draft notice; F6 ui-mode storage-event tab sync; F7 org-id clean hint; F9 details>.sub margin; feedback-probe.mjs + F6/F7/F9 tests green 144/144+117/117
 ## [0.44.40] - 2026-12-10
 
 - dual-agent audit fixes: ?view= URL sync now PRESERVES query params (muse repro: ?tenant=demo survived view switches) and syncs on the Approvals jump (URL/view agreement), gateway-token copy unified to Admin -> Config -> Gateway token (5 sites); matrix corrections: space links exist (signed-out artifact), Muse coverage-gaps section honest

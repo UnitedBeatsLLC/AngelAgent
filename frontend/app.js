@@ -403,20 +403,28 @@ async function refreshApprovals() {
 // Session internals: checkpointed tool turns + subagent list (both were
 // API-only before the consolidation pass — now the dashboard covers them).
 $("#ckptBtn").onclick = async () => {
+	// F4: the result node lives inside <details id="sessionTools">. Writing into
+	// a closed <details> is invisible (body.innerText skips it) — the probe
+	// read a dead click even though the handler spoke. Open the panel first.
+	const internals = $("#sessionInternals");
+	const panel = $("#sessionTools");
+	if (panel && "open" in panel) panel.open = true;
 	// No-session used to be a bare `return` - a completely dead click
 	// (Bobbi CDP probe 2026-12-06). Say so inline instead.
 	if (!currentSession) {
 		// Say WHICH problem the user actually has (2026-12-08): signed-out and
 		// no-session-yet are different states with different next steps.
 		const signedOut = !localStorage.getItem("angelagent-gateway-token");
-		$("#sessionInternals").textContent = signedOut
+		const msg = signedOut
 			? "No session selected - and this browser has no gateway token yet, so sessions can't load at all. Paste the token in Admin → Config → Gateway token first."
 			: "No session selected - checkpoints live on a session. Start or open a chat first.";
+		if (internals) internals.textContent = msg;
+		showBanner(msg, "info");
 		return;
 	}
 	try {
 		const ckpts = await api(`/api/sessions/${currentSession}/checkpoints`);
-		$("#sessionInternals").textContent = ckpts.length
+		const msg = ckpts.length
 			? ckpts
 					.map(
 						(c) =>
@@ -424,8 +432,16 @@ $("#ckptBtn").onclick = async () => {
 					)
 					.join("\n")
 			: "No checkpoints in this session.";
+		if (internals) internals.textContent = msg;
+		showBanner(
+			ckpts.length
+				? `Checkpoints: ${ckpts.length} in this session.`
+				: "No checkpoints in this session.",
+			"info",
+		);
 	} catch (err) {
 		inlineFail("#sessionInternals", "Checkpoints", err);
+		showBanner(`Checkpoints failed: ${err.message}`);
 	}
 };
 $("#subListBtn").onclick = async () => {
@@ -2243,8 +2259,28 @@ function wlRoleRow(name = "", role = { persona: "", tools: [] }) {
 			h(
 				"button",
 				{
-					onclick: (e) => e.target.closest("li").remove(),
-					title: "Remove this role row (takes effect when you Save roles)",
+					onclick: (e) => {
+						// F5: a bare .remove() was a one-click draft mutation with
+						// zero confirmation — accidental Remove plus a later Save
+						// roles silently dropped a live role. Removal stays local
+						// until Save, but it now asks and reports itself.
+						const li = e.target.closest("li");
+						const name = nameIn.value.trim() || "(unnamed row)";
+						if (
+							!confirm(
+								`Remove the role row "${name}" from this draft?\n\nIt is NOT saved yet. Click Save roles to persist the removal; Cancel keeps the row.`,
+							)
+						)
+							return;
+						li.remove();
+						$("#wlStatus").textContent =
+							`Role "${name}" removed from the draft (not saved yet) — click Save roles to persist.`;
+						showBanner(
+							`Role "${name}" removed from the draft — Save roles to persist.`,
+							"info",
+						);
+					},
+					title: "Remove this role row from the DRAFT (asks first; takes effect on the server only when you Save roles)",
 				},
 				"Remove",
 			),
@@ -2314,7 +2350,15 @@ $("#wlPersonaSave").onclick = async () => {
 		$("#wlStatus").textContent = "persona rejected: " + err.message;
 	}
 };
-$("#wlAddRole").onclick = () => $("#wlRoles").append(wlRoleRow());
+$("#wlAddRole").onclick = () => {
+	// F4: a bare DOM append was a silent click to the signed-out probe (and to
+	// anyone watching the page). The new row is empty, so say what happened and
+	// what the next step is — the fill-then-Save model is not self-evident.
+	$("#wlRoles").append(wlRoleRow());
+	$("#wlStatus").textContent =
+		"Role row added (draft only) — fill it in, then Save roles.";
+	showBanner("Role row added (draft only) — fill it in, then Save roles.", "info");
+};
 $("#wlRolesSave").onclick = async () => {
 	const roles = {};
 	for (const li of document.querySelectorAll("#wlRoles > li")) {
@@ -2720,10 +2764,22 @@ function urlB64ToUint8(base64) {
 	return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 $("#pushBtn")?.addEventListener("click", async () => {
+	// F4: requestPermission() can sit on a browser prompt (or hang headless)
+	// with zero DOM feedback — the probe and a real user both saw a dead click.
+	// Speak first, then speak again on every outcome.
+	const say = (msg) => {
+		$("#pushStatus").textContent = msg;
+		showBanner(msg, "info");
+	};
+	say("Requesting notification permission on this device…");
 	try {
+		if (typeof Notification === "undefined" || !Notification.requestPermission) {
+			say("push failed: this browser has no Notification API (use a normal window, not an in-app webview without push).");
+			return;
+		}
 		const permission = await Notification.requestPermission();
 		if (permission !== "granted") {
-			$("#pushStatus").textContent = "permission not granted";
+			say("permission not granted — push stays off on this device. Allow notifications for this site in the browser's site settings, then try again.");
 			return;
 		}
 		const reg = await navigator.serviceWorker.ready;
@@ -2736,9 +2792,9 @@ $("#pushBtn")?.addEventListener("click", async () => {
 			method: "POST",
 			body: JSON.stringify(sub),
 		});
-		$("#pushStatus").textContent = "push enabled on this device";
+		say("push enabled on this device");
 	} catch (err) {
-		$("#pushStatus").textContent = "push failed: " + err.message;
+		say("push failed: " + err.message);
 	}
 });
 $("#pushTestBtn")?.addEventListener("click", async () => {
@@ -2851,6 +2907,22 @@ const slugify = (s) =>
 		.replace(/^-+|-+$/g, "")
 		.slice(0, 48);
 
+// F7 (2026-12-10 QA): auto-fill used to silently strip/replace characters in
+// the org id ("Acme & Co" → "acme-co") with no notice — a zero-ambiguity
+// violation. Whenever slugify would change what is typed (or auto-fill
+// derived a cleaned id), say so in #signupSlugHint instead of mutating quiet.
+function flagSlugClean(raw, cleaned) {
+	const hint = $("#signupSlugHint");
+	if (!hint) return;
+	if (!raw || cleaned === raw) {
+		hint.classList.add("hidden");
+		hint.textContent = "";
+		return;
+	}
+	hint.classList.remove("hidden");
+	hint.textContent = `Organization id cleaned to “${cleaned}” — only lowercase letters, digits and dashes are kept.`;
+}
+
 // Presets map the "Starting shape" select to hierarchy layers the backend's
 // validateHierarchy accepts (kinds: owner | coordinator | role-agent |
 // contractor-lane). Layer ids stay stable so the returned keys map back to
@@ -2880,7 +2952,12 @@ const SIGNUP_PRESETS = {
 // Auto-derive the org id from the business name until the user edits it.
 $("#signupBusiness")?.addEventListener("input", () => {
 	const slug = $("#signupSlug");
-	if (slug && !slug.dataset.touched) slug.value = slugify($("#signupBusiness").value);
+	if (slug && !slug.dataset.touched) {
+		const raw = $("#signupBusiness").value;
+		const cleaned = slugify(raw);
+		slug.value = cleaned;
+		flagSlugClean(raw, cleaned);
+	}
 });
 $("#signupSlug")?.addEventListener("input", (e) => {
 	e.target.dataset.touched = "1";
@@ -2889,6 +2966,7 @@ $("#signupSlug")?.addEventListener("input", (e) => {
 	// is the primary guard; this keeps the custom mirror from outliving it).
 	e.target.setCustomValidity("");
 	e.target.removeAttribute("aria-invalid");
+	flagSlugClean(e.target.value, slugify(e.target.value));
 });
 
 $("#signupForm")?.addEventListener("submit", async (e) => {

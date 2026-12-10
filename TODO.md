@@ -325,17 +325,18 @@
 
 ## 2026-12-09 dual-agent audit findings (docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md)
 
-- [ ] **P1 F4 — signed-out silent no-ops** (Muse crawl) — REFINED 2026-12-09:
-  code-side investigation CONFIRMS the named handlers are guarded (startChat
-  try/catch + banner; #sandboxForm try/catch + inlineFail to #sandboxStatus;
-  quiet:true only on the approvals background refresh BY DESIGN; api() gate
-  toasts on every non-quiet call). Residual mystery is per-control VISIBILITY
-  in a signed-out vantage (toast is 15s-transient; Muse quoted toast text for
-  some controls while calling others silent). Closing artifact:
-  tools/qa-audit/feedback-probe.mjs — throwaway-profile signed-out click
-  probe that clicks each Muse-listed control and records exactly what
-  appeared (toast/inline/nothing) -> mechanical truth table -> fix ONLY the
-  genuinely silent rows. Original report:
+- [x] **P1 F4 — signed-out silent no-ops** (Muse crawl) — FIXED v0.44.42
+  (2026-12-10): truth-table run of tools/qa-audit/feedback-probe.mjs
+  against production found 12 visible / 3 genuine SILENT / 1 not-found.
+  The 3 silent rows got visible feedback: admin/Add role (draft notice via
+  #wlStatus + banner), admin/Enable push (say() speaks before/after every
+  Notification.requestPermission outcome), console/Checkpoints (opens
+  #sessionTools details first so results are not written into a closed
+  panel; banners on empty/error). console/Copy is a per-message button,
+  not a global control (inventory mismatch, not a handler defect) —
+  probe now reports not-found (NO-BTN) for it. Re-run the probe
+  post-deploy and expect 0 silent rows.
+  Original report:
   ~17 controls (Console: + New chat, Checkpoints, composer +, Copy; Automate:
   Create sandbox, Refresh, Add task, Add objective, Publish space; Memory:
   Add fact; Admin: Create tenant, Save brand/persona, Add role, Save roles,
@@ -343,18 +344,30 @@
   other forms validate visibly. Root cause: per-handler pre-gate early-returns
   (unauthedGate banners fine on non-quiet api() calls). Fix shape: route the
   early-returns through the same visible-feedback path (inlineFail/showBanner).
-- [ ] **P2 F5 — Role Remove persists local draft instantly**: no Save, no
-  confirmation; row gone after reload and in a second tab. Breaks the
-  fill-then-Save roles model (whitelabel roles editor).
-- [ ] **P2 F6 — enhanced-features toggle desyncs across tabs** (no
-  storage-event sync observed).
-- [ ] **P2 F7 — org-id auto-fill silently strips invalid characters** instead
-  of flagging them (signup slug auto-fill).
+- [x] **P2 F5 — Role Remove persists local draft instantly**: FIXED
+  v0.44.42 (2026-12-10) — confirm() before draft removal, status + banner
+  that the removal is draft-only until "Save roles", tooltip updated.
+  Keeps the fill-then-Save roles model.
+- [x] **P2 F6 — enhanced-features toggle desyncs across tabs**: FIXED
+  v0.44.42 (2026-12-10) — installUiMode now listens for `storage` events
+  on STORAGE_KEY (`angelagent-ui-mode`) and republishes the mode + refreshes
+  the toggle checkbox. Pinned by tests/ui-mode.test.js.
+- [x] **P2 F7 — org-id auto-fill silently strips invalid characters**:
+  FIXED v0.44.42 (2026-12-10) — flagSlugClean() announces every clean in
+  #signupSlugHint ("Organization id cleaned to …") on both the auto-fill
+  path and manual slug edits. Pinned by tests/signup-selfserve.test.js.
 - [ ] **P2 F8 — first-visit-only buttons** ("View health status", "Open
   admin" on the Get Started card): appeared once then never again; labels
-  exist NOWHERE in source (4-pattern grep). Suspect stale-SW first paint or
-  dynamic render — needs a first-visit reproduction to root-cause.
-- [ ] **P2 F9 — key-custody intro lines overlap/collide at 1920x1000**.
+  exist NOWHERE in source (4-pattern grep, reconfirmed 2026-12-10 also in
+  frontend/sw.js + tools/). SW is already network-first (angelagent-v4,
+  "v3 cache-first froze stale app.js forever") so a current-cache first
+  paint should not carry ghost buttons; a pre-v4 cached shell still could.
+  Needs a first-visit reproduction (fresh profile / SW reset) to
+  root-cause. Do not invent the buttons until repro'd.
+- [x] **P2 F9 — key-custody intro lines overlap/collide at 1920x1000**:
+  FIXED v0.44.42 (2026-12-10) — `.sub`'s -8px heading margin pulled the
+  custody intro up into its `<summary>`. `details > .sub { margin: 6px 0 0 }`
+  resets it. Pinned by tests/key-custody.test.js.
 - [x] FIXED v0.44.40 (audit F1-F3): ?view= sync preserved ?tenant= (was
   wiping the whole query string — my v0.44.28 regression, Muse caught it);
   Approvals jump now syncs URL; gateway-token copy unified to "Admin ->

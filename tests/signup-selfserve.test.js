@@ -152,3 +152,17 @@ test("landing page exposes the self-serve signup surface", () => {
 	assert.ok(app.includes("/api/tenants/provision"), "app.js must drive the provisioning endpoint");
 	assert.ok(/privateKeyPem/.test(app), "app.js must render the one-time agent keys");
 });
+
+// F7 (2026-12-10 QA): org-id auto-fill used to silently strip/replace
+// characters ("Acme & Co" → "acme-co") with no notice. Pin the hint surface
+// so the clean is never silent again (zero-ambiguity affordance).
+test("org-id auto-clean announces itself instead of stripping silently", () => {
+	const index = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
+	const app = fs.readFileSync(path.join(root, "frontend", "app.js"), "utf8");
+	assert.ok(index.includes('id="signupSlugHint"'), "index.html must expose the org-id clean hint node");
+	assert.ok(app.includes("flagSlugClean"), "app.js must route slug cleans through flagSlugClean");
+	assert.ok(
+		app.includes("flagSlugClean(raw, cleaned)") || app.includes("flagSlugClean(e.target.value"),
+		"both the auto-fill path and the manual slug input must flag a clean",
+	);
+});

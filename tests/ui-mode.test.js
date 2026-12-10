@@ -9,7 +9,12 @@
 //      hand-edited store cannot select a mode that does not exist).
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveUiMode, isEnhancedMode, UI_MODES, STORAGE_KEY } from "../frontend/ui_mode.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("parity is the default with no signals at all", () => {
 	assert.equal(resolveUiMode("", null, null), "parity");
@@ -42,4 +47,23 @@ test("isEnhancedMode matches exactly the enhanced mode", () => {
 test("the exported vocabulary is the whole vocabulary", () => {
 	assert.deepEqual(UI_MODES, ["parity", "enhanced"]);
 	assert.equal(STORAGE_KEY, "angelagent-ui-mode");
+});
+
+// F6 (2026-12-10 QA): the enhanced-features toggle desynced across tabs —
+// localStorage is shared but each tab only republished on its own setMode().
+// Pin the storage-event sync so a refactor cannot drop it again.
+test("cross-tab toggle sync: storage events on the UI key republish the mode", () => {
+	const src = fs.readFileSync(path.join(root, "frontend", "ui_mode.js"), "utf8");
+	assert.ok(
+		/addEventListener\("storage"/.test(src),
+		"installUiMode must listen for cross-tab storage events",
+	);
+	assert.ok(
+		/e\.key !== STORAGE_KEY/.test(src) || /e\.key !== null && e\.key !== STORAGE_KEY/.test(src),
+		"the storage handler must filter to the UI-mode key (or a full clear)",
+	);
+	assert.ok(
+		/getElementById\("uiModeToggle"\)/.test(src),
+		"the storage handler must refresh the toggle checkbox, not only <html data-ui-mode>",
+	);
 });

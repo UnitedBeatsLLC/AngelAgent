@@ -109,6 +109,20 @@ export function installUiMode(win, doc) {
 		state.textContent = resolve();
 		mount.replaceChildren(label, state);
 	}
+
+	// F6 (2026-12-10 QA): the enhanced-features toggle used to desync across
+	// tabs — localStorage is shared, but each tab only republished on its own
+	// setMode(). The `storage` event fires in every OTHER tab when the key
+	// changes; republish and refresh the toggle so both tabs stay in step.
+	// Never persist here: the writing tab already stored the value.
+	win.addEventListener("storage", (e) => {
+		if (e.key !== null && e.key !== STORAGE_KEY) return;
+		const mode = publish();
+		const input = doc.getElementById("uiModeToggle");
+		if (input) input.checked = isEnhancedMode(mode);
+		const label = doc.getElementById("uiModeState");
+		if (label) label.textContent = mode;
+	});
 	return api;
 }
 

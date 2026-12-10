@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = fs.readFileSync(path.join(root, "frontend/index.html"), "utf8");
 const js = fs.readFileSync(path.join(root, "frontend/app.js"), "utf8");
+const css = fs.readFileSync(path.join(root, "frontend/styles.css"), "utf8");
 
 test("the landing surface exposes the key-custody capture step", () => {
 	// The custody panel exists with the full recovery workflow.
@@ -52,4 +53,14 @@ test("custody is browser-side only — no server round-trip carries a private ke
 			assert.fail(`custody module must not make server calls with keys — found: ${line.trim()}`);
 		}
 	}
+});
+
+// F9 (2026-12-10 QA): the custody intro used `.sub`'s -8px heading margin after
+// <summary>, so the two lines collided at wide viewports (1920x1000). Pin the
+// details-scoped override so the intro cannot slide back into the summary.
+test("key-custody intro does not collide with its summary", () => {
+	assert.ok(
+		/details\s*>\s*\.sub\s*\{[^}]*margin:\s*6px/.test(css),
+		"styles.css must reset .sub's negative heading margin inside <details>",
+	);
 });

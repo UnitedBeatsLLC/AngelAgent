@@ -679,6 +679,13 @@ label {
 	color: var(--muted);
 }
 
+/* F9 (2026-12-10 QA): .sub's -8px top margin is for h2/h3 panel headings.
+   After <summary> (key custody intro) it pulls the line up into the summary
+   and they collide at wide viewports (1920x1000). Inside <details>, start clean. */
+details > .sub {
+	margin: 6px 0 0;
+}
+
 .hint {
 	font-weight: 400;
 	font-size: 12px;
