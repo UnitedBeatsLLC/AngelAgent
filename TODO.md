@@ -167,13 +167,17 @@
   posted to a fresh Muse thread (a4ee4138) but the AngelAgent side-chat
   pointer never landed (tab reassigned); re-dispatch when the tab returns.
   2026-12-09 update: Muse.ai is SIGNED IN (verified via CDP — account chrome,
-  live thread f4d3a268; Step 2 of Robert's list DONE). Re-dispatch attempted
-  3x on empty thread 22216ffa: its composer is a hidden element (mounts on
-  interaction) so Input.insertText landed 0 chars and no send fired. Next
-  pass must script the real "new chat" flow (nav Chat → composer mounts) or
-  click into the thread first to mount the composer, then dispatch the
-  unitedbeats.net internal-browser audit (Phase 4 prompt ready in the cycle
-  notes). The 7 Muse tabs were mapped: f4d3a268 = live unrelated thread
+  live thread f4d3a268; Step 2 of Robert's list DONE). DISPATCH IS LIVE
+  (solved the mount-on-interaction trap: fresh /json/new tab mounts the full
+  app composer immediately — the idle tabs collapse to a hidden one).
+  The unitedbeats.net internal-browser audit prompt (Phase 4, [QA-AUDIT-TEST]
+  safety-labeled) was sent from fresh tab 27AF1ABC4588FC128389A578F226626D,
+  verified in-conversation (promptVisible + composer cleared). Muse is
+  actively sweeping ("Browser | Opening Automate view", "Retesting Agent
+  tools checkbox toggle alone") and plans to diff its two passes into one
+  consolidated report. NEXT CYCLE: collect the report from that tab (poll
+  for its tail to stabilize), then Phase 5 consolidation into the coverage
+  matrix; follow up if it skipped views. No user tabs were touched. The 7 Muse tabs were mapped: f4d3a268 = live unrelated thread
   (mid-generation — do NOT touch), 8f3e8782 = HyperNexus audit thread,
   22216ffa/1dd29ff2/1d9321db = composer-only threads (1d9321db is the
   memory-consensus thread).
