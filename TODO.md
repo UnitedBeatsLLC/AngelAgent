@@ -166,6 +166,17 @@
   OPEN: the Muse.ai cross-audit + multi-model consensus round — the task
   posted to a fresh Muse thread (a4ee4138) but the AngelAgent side-chat
   pointer never landed (tab reassigned); re-dispatch when the tab returns.
+  2026-12-09 update: Muse.ai is SIGNED IN (verified via CDP — account chrome,
+  live thread f4d3a268; Step 2 of Robert's list DONE). Re-dispatch attempted
+  3x on empty thread 22216ffa: its composer is a hidden element (mounts on
+  interaction) so Input.insertText landed 0 chars and no send fired. Next
+  pass must script the real "new chat" flow (nav Chat → composer mounts) or
+  click into the thread first to mount the composer, then dispatch the
+  unitedbeats.net internal-browser audit (Phase 4 prompt ready in the cycle
+  notes). The 7 Muse tabs were mapped: f4d3a268 = live unrelated thread
+  (mid-generation — do NOT touch), 8f3e8782 = HyperNexus audit thread,
+  22216ffa/1dd29ff2/1d9321db = composer-only threads (1d9321db is the
+  memory-consensus thread).
 - [ ] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
   #3): dispatch one expected reject-notice per new agent inside
   `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
@@ -307,3 +318,30 @@
   ever supplies a bare literal `-` (or other `v`-reserved punctuator) inside a
   character class silently loses its constraint in Chromium 112+. Add a
   v-flag compile check to whatever validates those schema patterns.
+
+## 2026-12-09 dual-agent audit findings (docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md)
+
+- [ ] **P1 F4 — signed-out silent no-ops** (Muse's crawl; root cause found):
+  ~17 controls (Console: + New chat, Checkpoints, composer +, Copy; Automate:
+  Create sandbox, Refresh, Add task, Add objective, Publish space; Memory:
+  Add fact; Admin: Create tenant, Save brand/persona, Add role, Save roles,
+  Enable push, Send test push) return early WITHOUT the gate banner while
+  other forms validate visibly. Root cause: per-handler pre-gate early-returns
+  (unauthedGate banners fine on non-quiet api() calls). Fix shape: route the
+  early-returns through the same visible-feedback path (inlineFail/showBanner).
+- [ ] **P2 F5 — Role Remove persists local draft instantly**: no Save, no
+  confirmation; row gone after reload and in a second tab. Breaks the
+  fill-then-Save roles model (whitelabel roles editor).
+- [ ] **P2 F6 — enhanced-features toggle desyncs across tabs** (no
+  storage-event sync observed).
+- [ ] **P2 F7 — org-id auto-fill silently strips invalid characters** instead
+  of flagging them (signup slug auto-fill).
+- [ ] **P2 F8 — first-visit-only buttons** ("View health status", "Open
+  admin" on the Get Started card): appeared once then never again; labels
+  exist NOWHERE in source (4-pattern grep). Suspect stale-SW first paint or
+  dynamic render — needs a first-visit reproduction to root-cause.
+- [ ] **P2 F9 — key-custody intro lines overlap/collide at 1920x1000**.
+- [x] FIXED v0.44.40 (audit F1-F3): ?view= sync preserved ?tenant= (was
+  wiping the whole query string — my v0.44.28 regression, Muse caught it);
+  Approvals jump now syncs URL; gateway-token copy unified to "Admin ->
+  Config -> Gateway token" (5 sites). Live-proven on production.

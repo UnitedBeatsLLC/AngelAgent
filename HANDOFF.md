@@ -1126,3 +1126,18 @@ tools/qa-audit/crud-success.mjs — 24/24 success-path CRUD with DELIBERATE CLEA
 - Boot follows the tool-invoke pattern (PORT=0 self-bind on the deliberate blocklist gate).
 - pi-lens jsts analysis was unavailable for this file (tooling outage — "not a clean result"); ground truth is node --check + the 24/24 run.
 - Queue after this: the muse.ai collaborative leg (still blocked on Muse tab login + connector allow-site-access), then whatever the parity sweep surfaces.
+
+---
+
+## 2026-12-09 — v0.44.40: dual-agent audit COMPLETE (Muse leg ran) — findings register
+
+The Muse collaboration blocker was STALE: Muse is logged in, and the project thread (Chat — Bobbi, 8f3e8782 — confirmed by context-read before posting; shared with the aicrm lane) ran its independent crawl. Consolidated report: docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md (findings F1-F9 + corrections).
+
+- **F1 FIXED (my own v0.44.28 regression)**: the ?view= sync replaced the whole query string, dropping ?tenant= on every view switch (Muse caught it: "navigating from ?tenant=demo to Admin lands on ?view=admin with the param gone"). Now mutates only the view key; live-proven on production.
+- **F2 FIXED**: Approvals jump landed console but left the URL stale — now syncs (its highlight exception remains).
+- **F3 FIXED**: gateway-token copy unified to "Admin -> Config -> Gateway token" (5 sites said 3 different paths).
+- **F4 FILED (root cause found)**: signed-out silent no-ops on ~17 controls — handlers return early BEFORE unauthedGate's banner; other forms validate visibly (the inconsistency is the tell). Fix shape: visible feedback on the pre-gate early-returns.
+- **F5-F9 FILED**: Role-Remove draft-persist (no save/confirm), enhanced-toggle cross-tab desync, org-id autofill silent strip, key-custody overlap at 1920x1000, and the first-visit-only "View health status"/"Open admin" buttons whose labels exist NOWHERE in source (4-pattern grep — stale-SW first paint suspected; needs first-visit repro).
+- **CORRECTIONS to Muse findings**: "no links to any spaces" is a signed-out load gap — loadSpaces() renders /spaces/:id anchors (app.js). Muse's own evidence-limits contract (no raw console/network in its browser) held to the letter — it refused to invent log lines; local CDP telemetry covers that side (0/0/0).
+- **Probe learning**: cdp.mjs eval with a URL matcher can hit MULTIPLE same-site tabs (two unitedbeats tabs open this cycle) — always carry a state marker in eval returns; one "fix failed" scare was a first-paint/eval race, disproven by a synchronous diagnostic click (before/after search in one eval).
+- Open owner calls unchanged: 3-tenant production purge, Dec 13 cutover flip-or-hold, connector allow-site-access (still needed for the A2A connector leg).
