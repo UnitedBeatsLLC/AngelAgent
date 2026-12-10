@@ -153,7 +153,7 @@ let bannerTimer = null;
 // Two distinct auth states deserve two distinct messages (2026-12-08):
 // signed-out (no credential in THIS browser) vs signed-in-but-rejected.
 const SIGNED_OUT_MSG =
-	"You're signed out of this workspace in this browser. Paste your gateway token in Config → Gateway token to open it. (No workspace yet? Use Sign up.)";
+	"You're signed out of this workspace in this browser. Paste your gateway token in Admin → Config → Gateway token to open it. (No workspace yet? Use Sign up.)";
 function showBanner(text, kind = "error") {
 	const b = $("#globalBanner");
 	if (!b) return;
@@ -240,7 +240,7 @@ async function api(path, opts = {}) {
 		if (r.status === 401)
 			showBanner(
 				token
-					? "Your gateway token was REJECTED (401). Re-copy it from the server and paste it in Config → Gateway token."
+					? "Your gateway token was REJECTED (401). Re-copy it from the server and paste it in Admin → Config → Gateway token."
 					: SIGNED_OUT_MSG,
 			);
 		else if (r.status === 429)
@@ -410,7 +410,7 @@ $("#ckptBtn").onclick = async () => {
 		// no-session-yet are different states with different next steps.
 		const signedOut = !localStorage.getItem("angelagent-gateway-token");
 		$("#sessionInternals").textContent = signedOut
-			? "No session selected - and this browser has no gateway token yet, so sessions can't load at all. Paste the token in Config \u2192 Gateway token first."
+			? "No session selected - and this browser has no gateway token yet, so sessions can't load at all. Paste the token in Admin → Config → Gateway token first."
 			: "No session selected - checkpoints live on a session. Start or open a chat first.";
 		return;
 	}
@@ -431,7 +431,7 @@ $("#ckptBtn").onclick = async () => {
 $("#subListBtn").onclick = async () => {
 	if (!currentSession) {
 		$("#sessionInternals").textContent =
-			"No session selected - subagents live on a session. Start or open a chat first (while the workspace is gated, sessions cannot load: paste the gateway token in Config \u2192 Gateway token).";
+			"No session selected - subagents live on a session. Start or open a chat first (while the workspace is gated, sessions cannot load: paste the gateway token in Admin → Config → Gateway token).";
 		return;
 	}
 	try {
@@ -595,7 +595,7 @@ function inlineFail(sel, noun, e) {
 	const node = $(sel);
 	if (!node) return;
 	const gated = /authentication/i.test(String(e?.message || ""));
-	const text = `${noun} failed: ${e?.message || "request failed"}${gated ? " — paste the gateway token in Config → Gateway token" : ""}`;
+	const text = `${noun} failed: ${e?.message || "request failed"}${gated ? " — paste the gateway token in Admin → Config → Gateway token" : ""}`;
 	if (node.tagName === "UL" || node.tagName === "OL") {
 		node.replaceChildren(h("li", {}, text));
 	} else {
@@ -616,7 +616,7 @@ $("#composer").onsubmit = async (e) => {
 		$("#messages").append(
 			msgRow(
 				"assistant",
-				`⚠ Couldn't start the chat: ${String(err?.message || err)}${err?.bannered ? " — the workspace is gated; paste the gateway token in Config → Gateway token." : ""}`,
+				`⚠ Couldn't start the chat: ${String(err?.message || err)}${err?.bannered ? " — the workspace is gated; paste the gateway token in Admin → Config → Gateway token." : ""}`,
 			),
 		);
 		return;
@@ -691,7 +691,7 @@ $("#composer").onsubmit = async (e) => {
 				$("#messages").append(
 					msgRow(
 						"assistant",
-						`⚠ Send failed: ${String(err2?.message || err2)}${err2?.bannered ? " — paste the gateway token in Config → Gateway token." : ""}`,
+						`⚠ Send failed: ${String(err2?.message || err2)}${err2?.bannered ? " — paste the gateway token in Admin → Config → Gateway token." : ""}`,
 					),
 				);
 			}
@@ -708,7 +708,7 @@ $("#composer").onsubmit = async (e) => {
 		$("#messages").append(
 			msgRow(
 				"assistant",
-				`⚠ Send failed: ${String(err?.message || err)}${err?.bannered ? " — paste the gateway token in Config → Gateway token." : ""}`,
+				`⚠ Send failed: ${String(err?.message || err)}${err?.bannered ? " — paste the gateway token in Admin → Config → Gateway token." : ""}`,
 			),
 		);
 		$("#messages").scrollTop = 1e9;
@@ -752,10 +752,10 @@ function statusFail(sel, label, e) {
 	const node = $(sel);
 	const gated = /authentication/i.test(String(e?.message || ""));
 	node.textContent = gated
-		? `${label}: gated — paste the gateway token in Config → Gateway token`
+		? `${label}: gated — paste the gateway token in Admin → Config → Gateway token`
 		: `${label}: unavailable (${e?.message || "unknown error"})`;
 	node.title = gated
-		? "This panel needs the workspace gateway token. Paste it in Config → Gateway token and it loads automatically."
+		? "This panel needs the workspace gateway token. Paste it in Admin → Config → Gateway token and it loads automatically."
 		: "The load failed; the reason is shown inline. Retrying happens when you switch views.";
 }
 
@@ -3002,7 +3002,7 @@ async function startChat(parentId = null) {
 	} catch (err) {
 		const gated = /authentication/i.test(String(err?.message || ""));
 		showBanner(
-			`Couldn't start the chat: ${String(err?.message || err)}${gated ? " - paste the gateway token in Config \u2192 Gateway token." : ""}`,
+			`Couldn't start the chat: ${String(err?.message || err)}${gated ? " - paste the gateway token in Admin → Config → Gateway token." : ""}`,
 		);
 	}
 }
@@ -3073,10 +3073,18 @@ document.querySelectorAll(".nav").forEach(
 			// Shareable area URLs (?view=console etc.): keep the address bar in
 			// sync on real area switches so views are bookmarkable and
 			// sitemap.xml can list real URLs (hash routes are dropped by crawlers
-			// and are not sitemap-legal). The Approvals entry is a panel jump,
-			// not an area — no URL change there.
-			if (b.id !== "apprNav" && view)
-				history.replaceState(null, "", "?view=" + encodeURIComponent(view));
+			// and are not sitemap-legal). Query params are PRESERVED — the Dec 9
+			// dual-agent audit caught the naive `?view=x` replaceState wiping
+			// ?tenant= (Muse: "navigating from ?tenant=demo to Admin lands on
+			// ?view=admin with the param gone"): mutate only the view key. The
+			// Approvals entry is a panel jump INTO console and syncs too (audit:
+			// "leaves the URL on the previous view — URL and displayed view
+			// disagree"); its separate highlight exception lives above.
+			if (view) {
+				const u = new URL(location.href);
+				u.searchParams.set("view", view);
+				history.replaceState(null, "", `${u.pathname}?${u.searchParams.toString()}`);
+			}
 		}),
 );
 
@@ -3118,7 +3126,7 @@ if ("serviceWorker" in navigator)
 		const st = $("#chatStatus");
 		if (st)
 			st.textContent = /authentication/i.test(String(e?.message || ""))
-				? "Gated - paste the gateway token in Config \u2192 Gateway token to unlock this workspace"
+				? "Gated - paste the gateway token in Admin → Config → Gateway token to unlock this workspace"
 				: `Offline - ${e?.message || "could not load sessions"}`;
 	}
 	refreshApprovals();

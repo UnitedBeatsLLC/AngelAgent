@@ -1,3 +1,6 @@
+## [0.44.40] - 2026-12-10
+
+- dual-agent audit fixes: ?view= URL sync now PRESERVES query params (muse repro: ?tenant=demo survived view switches) and syncs on the Approvals jump (URL/view agreement), gateway-token copy unified to Admin -> Config -> Gateway token (5 sites); matrix corrections: space links exist (signed-out artifact), Muse coverage-gaps section honest
 ## [0.44.38] - 2026-12-09
 
 - release.mjs hardening: lane-sweep tolerance (parallel-lane git-add sweeps no longer crash the atomic commit) + content proof (HEAD:VERSION.md / CHANGELOG section count / index.html meta must match the release version regardless of WHICH commit carried it) - separates 'the lane carried my release' from 'the lane reverted my release'. New contentProof() helper pinned by tests/release.test.js (11 tests)
