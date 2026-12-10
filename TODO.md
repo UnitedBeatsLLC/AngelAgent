@@ -362,8 +362,14 @@
   frontend/sw.js + tools/). SW is already network-first (angelagent-v4,
   "v3 cache-first froze stale app.js forever") so a current-cache first
   paint should not carry ghost buttons; a pre-v4 cached shell still could.
-  Needs a first-visit reproduction (fresh profile / SW reset) to
-  root-cause. Do not invent the buttons until repro'd.
+  **Git-history check (2026-12-10 tick):** `git log -S` for both labels
+  hits ONLY the audit docs that filed F8 — these strings never existed in
+  tracked product code. Strongest remaining theories: audit capture
+  artifact (same class as the phantom `console/Copy` global) or a
+  different surface (Muse.ai chrome / extension / another app) misread as
+  ours. A first-visit repro of THIS app cannot resurrect a string the
+  app never shipped. Close as not-ours unless a screenshot/evidence dump
+  shows them in the AngelAgent DOM.
 - [x] **P2 F9 — key-custody intro lines overlap/collide at 1920x1000**:
   FIXED v0.44.42 (2026-12-10) — `.sub`'s -8px heading margin pulled the
   custody intro up into its `<summary>`. `details > .sub { margin: 6px 0 0 }`
