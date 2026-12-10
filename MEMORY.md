@@ -22,6 +22,26 @@
 - Contract tests: `tests/release.test.js` (bump semantics, changelog shape,
   the exactly-one-meta rule, the proof parser).
 
+## Deploy discipline (learned 2026-12-10)
+
+- **`deploy/deploy-hetzner.sh` full-repo tar can stall past 5 minutes** when
+  fat trees (HyperNexus ~1.6GB, deploy/embed-model-runner ~250MB) sit in the
+  working copy: Windows Git-Bash tar still walks a lot of I/O even with
+  excludes. If the sync times out, do NOT assume nothing landed — check
+  `VERSION.md` + a canary file size on the host first.
+- **Fallback when the full tar stalls**: pack just the changed runtime files
+  (`frontend/*`, `VERSION.md`, `tools/qa-audit/*`) to a small tar, scp to
+  `/tmp`, extract under `/var/www/angelagent`, then
+  `pm2 restart angelagent --update-env`. Post-deploy: on-host
+  `node deploy/idempotency-probe.mjs` (reads
+  `/root/.angelagent-gateway-token` — it 401s from a workstation) and
+  `node tools/qa-audit/feedback-probe.mjs https://unitedbeats.net`.
+- **`/api/health` reads `VERSION.md` at runtime** (the single version source);
+  pm2's displayed package.json version can lag. Trust the health JSON.
+- Exclude list now skips `./deploy/embed-model-runner` wholesale and
+  `./HyperNexus.partial-clone-archived*` (the remote leftover that the
+  `./HyperNexus` pattern missed).
+
 ## Codebase traits
 
 - **Zero runtime dependencies** in `backend/` (Node 22, `node:sqlite` optional).
