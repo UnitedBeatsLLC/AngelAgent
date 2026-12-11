@@ -140,7 +140,7 @@
   - [ ] Background result delivery into later turns (subagent/scheduled results arrive as context, never polled) + restart-recovery contract
   - [ ] Per-channel discretion policy for the messaging layer (DISCRETION.md analog per channel)
   - [ ] Staff/people profile files with a cut-down injected index (two-tier relationship memory)
-  - [ ] "Download composed prompt" affordance in the System panel (transparency contract; `/api/prompt` already serves it)
+  - [x] "Download composed prompt" affordance in the System panel (transparency contract) — DONE v0.44.46: `#promptDownloadBtn` + `#promptDownloadOut` in the Backend stack panel, handler fetches `/api/prompt?role=owner`, downloads `composed-prompt-<version>.txt`, reports layer count/names (zero-ambiguity: empty/err/success all hit the status span). Source-contract pin `tests/prompt-download.test.js` 2/2. Deployed 2026-12-10.
 - [x] P0: tenant config model + model-gateway interface (built since v0.2.0: `tenant.js`, `gateway.js` — see docs/ai/planning/SUBAGENT_PLAN.md §0)
 - [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + litellm
 - [x] P1: session/side-chat core, scheduled tasks, heartbeat (v0.2.0 / v0.8.0)

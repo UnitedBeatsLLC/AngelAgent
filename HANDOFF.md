@@ -1,5 +1,55 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-10 (later cycle) — composed-prompt download shipped (v0.44.46) + feedback-probe hydration flake closed
+
+**Transparency door landed.** The System panel now has a real
+"Download composed prompt" affordance (`#promptDownloadBtn` +
+`#promptDownloadOut`) so the owner can read the exact layered text the agent
+runs with — platform core -> tenant persona -> workspace layers -> role —
+without curling `/api/prompt`. Handler fetches `/api/prompt?role=owner`,
+downloads `composed-prompt-<version>.txt`, and reports layer count/names.
+Zero-ambiguity held: empty text, download success, and fetch failure all hit
+the status span (no silent no-op). Source-contract pin
+`tests/prompt-download.test.js` 2/2. Muse parity: the runtime already hands
+the composed prompt over on request; this is the matching dashboard door
+(`docs/MUSE_INTERNALS.md` § gap table now closed).
+
+**Deploy:** targeted scp of `VERSION.md` + `frontend/index.html` +
+`frontend/app.js` (full tar still stalls on fat trees) -> `pm2 restart
+angelagent --update-env`. Health confirms `0.44.46` live at
+unitedbeats.net. Idempotency probe CLEAN 4/4 on host.
+
+**Feedback-probe flake closed (was a false SILENT).** First post-deploy
+truth table reported `automate/Create sandbox` as SILENT. Live CDP repro
+(Edge :9222) proved the handler works: gate toast AND `#sandboxStatus`
+both fire. Root cause: `settle()` only waits for stable body TEXT — the
+static HTML paints before the classic `app.js` script wires
+`onsubmit`/`onclick`, so a cold-view click on a submit button does a
+native GET submit (no `api()` gate, no toast). Fix in
+`tools/qa-audit/feedback-probe.mjs` `gotoView`: after settle, poll until
+`window.api` and `window.inlineFail` exist (classic function declarations
+land on `window` only after the script runs). Re-run is **ALL-VISIBLE
+(14 visible / 0 silent / 1 not-found)** — the `console/Copy` NO-BTN row is
+the known per-message inventory mismatch, not a handler defect.
+
+**Note on the body-growth heuristic:** `#sandboxStatus` is mid-page, so
+`after.body.startsWith(before.body)` misses it (newBody stays empty). The
+toast is the primary signal and is correct once hydration is gated. If a
+future control writes ONLY to a mid-page `.status` span and never banners,
+the probe will need a status-span snapshot too. Not needed today.
+
+**Verify:** backend 117/117 + tests/ 152/152 (was 150; +2 prompt-download
+pins). Release cut via `tools/release.mjs` (skip-one patch quirk: 0.44.44 -> 0.44.46).
+
+**Next agent:** remaining Muse-prompt follow-through in TODO (context
+envelope time tags, memory provenance / `memory_explain`, background result
+delivery + restart-recovery, per-channel discretion, staff/people index);
+then agent-initiated connector calls through approval intents; HyperNexus
+interop proof. Embed cutover still dark until soak close (~Dec 13) and
+Robert's flip. Owner calls unchanged: no admission token, no QA-tenant
+purge, no early cutover, do not delete the 4 unmatched `default`-tenant
+interop agents without a call.
+
 ## 2026-12-10 — probe settle fix + stale-backlog close-out (v0.44.44)
 
 **The P2 prod-audit sampling nit is closed** (`tools/qa-audit/prod-audit.mjs`

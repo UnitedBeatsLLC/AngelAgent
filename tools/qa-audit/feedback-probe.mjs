@@ -138,6 +138,19 @@ const gotoView = async (view) => {
 	await evalJs(`location.href = ${JSON.stringify(`${BASE}/?view=${view}`)}`);
 	await sleep(2500);
 	await settle();
+	// Hydration gate (flake fix 2026-12-10): settle() only proves body TEXT
+	// is stable — the static HTML paints before app.js finishes wiring
+	// handlers. Clicking a submit button on a cold view (first control of
+	// automate) then does a native GET submit: no api() gate, no toast, a
+	// false SILENT. Wait until the classic script has exposed its helpers
+	// (function declarations land on window only after the script runs).
+	for (let i = 0; i < 25; i++) {
+		const ready = await evalJs(
+			`typeof window.api === 'function' && typeof window.inlineFail === 'function'`,
+		);
+		if (ready) return;
+		await sleep(200);
+	}
 };
 
 // ---- the Muse-listed controls (label -> the view that hosts it) -----------
