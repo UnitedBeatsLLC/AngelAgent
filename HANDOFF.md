@@ -1,6 +1,6 @@
 # AngelAgent - Handoff Log
 
-## 2026-12-10 — probe settle fix + stale-backlog close-out (v0.44.43)
+## 2026-12-10 — probe settle fix + stale-backlog close-out (v0.44.44)
 
 **The P2 prod-audit sampling nit is closed** (`tools/qa-audit/prod-audit.mjs`
 + `tests/prod-audit-settle.test.js` 4/4). Root cause was two facts stacking:
