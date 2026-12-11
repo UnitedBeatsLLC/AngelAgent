@@ -255,9 +255,15 @@
   cross-tenant gating compared "default" !== "default" and R-3's teardown sweep
   missed every provisioned agent. Both call sites now pin the real tenant;
   tests/tenant-isolation.test.js 3/3 pins the contract.
-- [ ] **Live cleanup**: pre-fix provisions left orphaned agents in the
-  "default" tenant on production (incl. the torn-down qa-audit-test's).
-  Sweep `db.agents` where tenantId is "default" once v0.43.16 is live.
+- [x] **Live cleanup (2026-12-11 tick): PARTIAL** — `deploy/repair-agent-tenants.mjs`
+  dry-run then `--apply` on the host: 7 `ext-*` agents restamped
+  `default` → `unitedbeats` via connector-token-pin (authoritative, the
+  GAP-1 pin). 28 already correctly stamped. 4 rows remain in `default`
+  with no tenant-prefix and no connector token: `interop-alpha`,
+  `interop-beta`, `interop-kernel-peer`, `coordinator` — A2A interop test
+  residue. Deleting production rows is a separate call; the repair script
+  deliberately never deletes. QA-tenant purge (qa-audit-test*) is still
+  the owner's separate decision.
 - [x] **Harden /api/agents/register** (v0.43.17): caller sweep done — exactly
   ONE production caller (the frontend device form, which already sends
   ?tenant= via api()); a2a-extension uses the connector-claim path (fixed);
@@ -318,10 +324,16 @@
   purge. NOT autonomous: production teardown is destructive + credential-
   bearing; owner call. Route when ready: R-3 DELETE /api/tenants/:id with the
   confirm-exact-match guard + audit tombstone.
-- [ ] P2 prod-audit view-segment sampling nit: `activeView` snapshot is taken
-  before the click settles (signup segment read "console" while the focused
-  re-check proves view-signup + ?view=signup land correctly). Fix: await the
-  settle before sampling. Probe-side only.
+- [x] DONE (v0.44.44, 2026-12-11) — P2 prod-audit view-segment sampling nit:
+  `activeView` was sampled off a bare `[data-view].active` first-match
+  (ambiguous: `index.html` has TWO `data-view="console"` nav buttons) and
+  before the highlight settled, so the signup segment reported
+  `activeView:"console"` while `#view-signup` was loaded. Probe-side fix in
+  `tools/qa-audit/prod-audit.mjs`: prefer `.nav[data-view].active`, poll a
+  bounded 4s until nav highlight AND `#view-*` panel agree
+  (`awaitViewSettle`), stamp `settled`/`settleWaitMs`/`panelView` on every
+  snapshot. Live re-sweep 5/5 matching. Pinned by
+  `tests/prod-audit-settle.test.js` 4/4.
 - [x] DONE (v0.44.34) — labeled `[QA-AUDIT-TEST]` success-path CRUD with
   deliberate cleanup: tools/qa-audit/crud-success.mjs, 24/24 across all five
   surfaces (tasks/spaces/memory/agents/channels) — full create→list→update→
@@ -333,8 +345,11 @@
 - **Footnote on the v-flag pattern class**: the portfolio audit found one
   schema-driven constraint (`pattern="${schema.pattern}"`) — any schema that
   ever supplies a bare literal `-` (or other `v`-reserved punctuator) inside a
-  character class silently loses its constraint in Chromium 112+. Add a
-  v-flag compile check to whatever validates those schema patterns.
+  character class silently loses its constraint in Chromium 112+. The
+  schema-driven validator is gone from this tree; the portfolio guard is now
+  `tests/html-pattern-vflag.test.js` (every frontend `pattern=` must compile
+  under RegExp `v`, plus the escaped-dash slug pin). If a schema pattern
+  validator returns, it needs the same compile check at its boundary.
 
 ## 2026-12-09 dual-agent audit findings (docs/AUDIT_COVERAGE_MATRIX_2026-12-09.md)
 
@@ -369,20 +384,15 @@
   FIXED v0.44.42 (2026-12-10) — flagSlugClean() announces every clean in
   #signupSlugHint ("Organization id cleaned to …") on both the auto-fill
   path and manual slug edits. Pinned by tests/signup-selfserve.test.js.
-- [ ] **P2 F8 — first-visit-only buttons** ("View health status", "Open
-  admin" on the Get Started card): appeared once then never again; labels
-  exist NOWHERE in source (4-pattern grep, reconfirmed 2026-12-10 also in
-  frontend/sw.js + tools/). SW is already network-first (angelagent-v4,
-  "v3 cache-first froze stale app.js forever") so a current-cache first
-  paint should not carry ghost buttons; a pre-v4 cached shell still could.
-  **Git-history check (2026-12-10 tick):** `git log -S` for both labels
-  hits ONLY the audit docs that filed F8 — these strings never existed in
-  tracked product code. Strongest remaining theories: audit capture
-  artifact (same class as the phantom `console/Copy` global) or a
-  different surface (Muse.ai chrome / extension / another app) misread as
-  ours. A first-visit repro of THIS app cannot resurrect a string the
-  app never shipped. Close as not-ours unless a screenshot/evidence dump
-  shows them in the AngelAgent DOM.
+- [x] CLOSED as not-ours (2026-12-11) — **P2 F8 first-visit-only buttons**
+  ("View health status", "Open admin" on the Get Started card). `git log -S`
+  for both labels hits ONLY the audit docs that filed F8 — these strings
+  never existed in tracked product code (4-pattern grep, also clean in
+  frontend/sw.js + tools/). SW is network-first (angelagent-v4). Class:
+  audit capture artifact (same as the phantom `console/Copy` global) or a
+  foreign surface misread as ours. A first-visit repro of THIS app cannot
+  resurrect a string the app never shipped. Reopen ONLY with a
+  screenshot/evidence dump showing them in the AngelAgent DOM.
 - [x] **P2 F9 — key-custody intro lines overlap/collide at 1920x1000**:
   FIXED v0.44.42 (2026-12-10) — `.sub`'s -8px heading margin pulled the
   custody intro up into its `<summary>`. `details > .sub { margin: 6px 0 0 }`
