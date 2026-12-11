@@ -181,11 +181,24 @@
   (mid-generation — do NOT touch), 8f3e8782 = HyperNexus audit thread,
   22216ffa/1dd29ff2/1d9321db = composer-only threads (1d9321db is the
   memory-consensus thread).
-- [ ] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
+- [x] **Automate the heartbeat pre-warm at provision time** (runbook pre-flight
   #3): dispatch one expected reject-notice per new agent inside
   `provisionHierarchy` — it is `[QA]-ticket`-safe and closes itself. Removes
   the last manual pre-flight step. (Where does the "expected reject-notice"
   dispatch live mechanically? The publish heartbeat in the messaging bridge.)
+  SHIPPED 2026-12-07: two-leg self-closing pre-warm in `provision.js`
+  (`prewarmNotice`), outcome in the provision response, pinned by
+  `tests/heartbeat-prewarm.test.js`. (This checklist line stayed open after
+  the 2026-12-07 follow-ups section recorded the same work as done.)
+- [x] **P2 prod-audit view-segment sampling nit** (2026-12-09): `activeView`
+  was sampled off a bare `[data-view].active` first-match (ambiguous —
+  `index.html` has TWO `data-view="console"` nav buttons: Console + the
+  Approvals jump) and before the nav highlight settled, so the signup
+  segment reported `activeView:"console"` while the signup panel was loaded.
+  Probe-side fix in `tools/qa-audit/prod-audit.mjs`: prefer
+  `.nav[data-view].active`, poll until nav highlight AND `#view-*` panel
+  agree (bounded 4s), stamp `settled`/`settleWaitMs`/`panelView` on the
+  snapshot so a miss is honest instead of silent.
 - [ ] **Search keyword-leg quirk found by the cutover-gate shakedown
   (2026-12-08)**: `store.js searchFacts()` keyword overlap uses
   `text.includes(term)` with no stopword/length filter, so short terms match

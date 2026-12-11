@@ -1,3 +1,6 @@
+## [0.44.44] - 2026-12-11
+
+- P2 prod-audit view-segment settle: prefer .nav[data-view].active + bounded nav/panel agree poll (signup no longer samples stale console highlight); panelView/settled stamps; tests/prod-audit-settle.test.js 4/4; stale pre-warm TODO closed
 ## [0.44.42] - 2026-12-10
 
 - F4 truth table closed (3 real silent rows fixed: Add role / Enable push / Checkpoints; Copy is inventory mismatch); F5 role-remove confirm+draft notice; F6 ui-mode storage-event tab sync; F7 org-id clean hint; F9 details>.sub margin; feedback-probe.mjs + F6/F7/F9 tests green 144/144+117/117

@@ -189,12 +189,28 @@ async function snapshot(session) {
 		session,
 		`(() => {
 			try {
-				const active = document.querySelector('[data-view].active, [data-view][aria-selected="true"]');
+				// Prefer the nav button itself. The old bare [data-view].active
+				// query was ambiguous: index.html carries TWO data-view="console"
+				// buttons (Console + the Approvals jump), so a first-match sample
+				// can report the wrong segment (2026-12-09 audit: the signup
+				// segment read activeView:"console" while the signup panel was
+				// visibly loaded). Fall back only if no .nav is marked active.
+				const active = document.querySelector('.nav[data-view].active')
+					|| document.querySelector('[data-view].active, [data-view][aria-selected="true"]');
+				const viewOf = (name) => {
+					const el = document.getElementById('view-' + name);
+					if (!el) return null;
+					const s = getComputedStyle(el);
+					return s.display !== 'none' && s.visibility !== 'hidden' && !el.classList.contains('hidden');
+				};
 				return JSON.stringify({
 					visibleViews: [...document.querySelectorAll('[data-view]')].filter(n => {
 						const s = getComputedStyle(n); return s.display !== 'none' && s.visibility !== 'hidden';
 					}).map(n => n.getAttribute('data-view')),
 					activeView: active ? active.getAttribute('data-view') : null,
+					// panel truth (independent of nav highlight) so a desync is
+					// visible in the report instead of being inferred later
+					panelView: ['signup','console','automate','memory','admin'].find(viewOf) || null,
 					skeletons: document.querySelectorAll('.skeleton, .loading, [class*="skeleton"]').length,
 					brokenImages: [...document.images].filter(i => i.complete && i.naturalWidth === 0).map(i => (i.src || '').slice(0, 100)),
 					bodyTextLen: (document.body.innerText || '').length,
@@ -206,8 +222,28 @@ async function snapshot(session) {
 	);
 }
 
+// Poll until the nav highlight AND the view panel agree we are on `view`.
+// Fixed sleeps sampled the stale console highlight on the signup segment
+// (P2 nit, 2026-12-09). Never blocks forever; on timeout we still snapshot
+// and stamp settled:false so the report says the click did not land.
+async function awaitViewSettle(session, view, budgetMs = 4000) {
+	const t0 = Date.now();
+	while (Date.now() - t0 < budgetMs) {
+		const s = await snapshot(session);
+		if (!s.__error && s.activeView === view && s.panelView === view) {
+			return { settled: true, settleWaitMs: Date.now() - t0 };
+		}
+		await sleep(150);
+	}
+	return { settled: false, settleWaitMs: Date.now() - t0 };
+}
+
 async function inspectView(session, view) {
-	if (view !== "_initial_") await clickView(session, view);
+	let settle = { settled: true, settleWaitMs: 0, note: "initial-load (no click)" };
+	if (view !== "_initial_") {
+		await clickView(session, view);
+		settle = await awaitViewSettle(session, view);
+	}
 	await sleep(1800); // render + view fetches
 	// scroll to trigger lazy sections
 	await session.send("Runtime.evaluate", {
@@ -224,8 +260,9 @@ async function inspectView(session, view) {
 		returnByValue: true,
 	});
 	await sleep(700);
-	// render sanity snapshot (error-transparent)
-	return snapshot(session);
+	// render sanity snapshot (error-transparent), stamped with settle outcome
+	const snap = await snapshot(session);
+	return { ...snap, ...settle };
 }
 
 // ---- main -----------------------------------------------------------------

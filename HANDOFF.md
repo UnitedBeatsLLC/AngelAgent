@@ -1,5 +1,38 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-10 — probe settle fix + stale-backlog close-out (v0.44.43)
+
+**The P2 prod-audit sampling nit is closed** (`tools/qa-audit/prod-audit.mjs`
++ `tests/prod-audit-settle.test.js` 4/4). Root cause was two facts stacking:
+(1) `activeView` used a bare `[data-view].active` first-match, but
+`index.html` carries TWO `data-view="console"` nav buttons (Console + the
+Approvals jump), so the match is ambiguous; (2) the snapshot ran on a fixed
+sleep after `nav.click()`, so the signup segment could still show the stale
+`console` highlight while the signup panel was clearly loaded (bodyTextLen
+1624, title flipped). Fix: prefer `.nav[data-view].active`, poll a bounded
+4s for nav highlight AND `#view-*` panel to agree (`awaitViewSettle`), and
+stamp `settled` / `settleWaitMs` / `panelView` on every snapshot so a miss
+is an honest `settled:false` row, not a silent lie. Live re-sweep on
+unitedbeats.net (CDP :9222) confirms 5/5 segments now report matching
+`activeView` + `panelView`; findings 0/0/0/0/0 with wire evidence on.
+
+**Stale backlog close-out:** the "automate heartbeat pre-warm at provision"
+checklist line was still open in TODO.md even though the work shipped
+2026-12-07 (`provision.js prewarmNotice`, two-leg self-closing pre-warm,
+`tests/heartbeat-prewarm.test.js`). Marked done with the pointer; no code
+change.
+
+**Verify:** backend 117/117 + tests/ 148/148 (was 144; +4 settle pins).
+Release cut via `tools/release.mjs` (the only release path).
+
+**Next agent:** embed cutover stays dark until the soak closes (~Dec 13) and
+Robert flips it (`docs/MEMORY_CUTOVER_RUNBOOK.md` + `deploy/cutover-probes.mjs`
+GO/NO-GO). Search keyword-leg quirk stays deferred to post-cutover blend
+recalibration. Owner calls unchanged: no `ANGELAGENT_ADMISSION_TOKEN`, no
+QA-tenant purge, no early cutover. F8 (ghost "View health status"/"Open
+admin") is proven not-ours (`git log -S` hits only audit docs) — leave it
+logged as an audit artifact or foreign surface, do not invent buttons.
+
 ## 2026-12-08 (cycle 4) — production audit: P1 claim-gate hole (proxy-defeated loopback) found + fixed live, CSP/HSTS landed, tenant-zero soak unblocked (v0.43.35)
 
 **The P1 (fix + regression tests in `backend/test/claim-loopback.test.js`):
