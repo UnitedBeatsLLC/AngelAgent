@@ -13,7 +13,7 @@
     <meta name="theme-color" content="#ffffff" />
     <!-- Single-source version (VERSION.md): the release flow syncs this value
          so the deployed bundle can be identified from the browser itself. -->
-    <meta name="angelagent-version" content="0.44.44" />
+    <meta name="angelagent-version" content="0.44.46" />
     <!-- Self-hosted fonts (2026-12-08): the Google Fonts stylesheet fetch was
          the ONLY blemish in production audits (reproducible reload flake,
          v0.43.41 finding). Local fonts.css + fonts/*.woff2 remove the external
@@ -775,6 +775,20 @@
             normally.
           </p>
           <div id="systemStatus"></div>
+          <p class="sub">
+            The composed system prompt is yours to read: this downloads the
+            exact layered text this workspace hands the agent (platform core,
+            tenant persona, workspace files, role), so nothing about how it
+            thinks is hidden behind the API.
+          </p>
+          <button
+            id="promptDownloadBtn"
+            type="button"
+            title="Download the composed system prompt (GET /api/prompt) as a text file — platform core -> tenant persona -> workspace layers -> role, exactly as the agent receives it"
+          >
+            Download composed prompt
+          </button>
+          <span id="promptDownloadOut" class="status"></span>
         </div>
         <div class="panel">
           <h2

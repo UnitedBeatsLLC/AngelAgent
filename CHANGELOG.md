@@ -1,3 +1,6 @@
+## [0.44.46] - 2026-12-11
+
+- feat(admin): Download composed prompt affordance — transparency door for /api/prompt (owner role, layered text + provenance); source-contract pin tests/prompt-download.test.js
 ## [0.44.44] - 2026-12-11
 
 - P2 prod-audit view-segment settle: prefer .nav[data-view].active + bounded nav/panel agree poll (signup no longer samples stale console highlight); panelView/settled stamps; tests/prod-audit-settle.test.js 4/4; stale pre-warm TODO closed

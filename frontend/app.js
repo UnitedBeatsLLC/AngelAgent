@@ -1760,6 +1760,43 @@ $("#auditBtn").onclick = async () => {
 	}
 };
 
+// ---- Admin: composed-prompt download (transparency contract) ----------------
+// Muse's runtime saves the composed system prompt and hands it over on
+// request; the same affordance lands here so the owner can read exactly what
+// the agent is running with. /api/prompt has always served the text — this is
+// just the missing door. Silent-failure is banned: every outcome hits the
+// status span.
+$("#promptDownloadBtn").onclick = async () => {
+	const out = $("#promptDownloadOut");
+	const say = (msg) => {
+		if (out) out.textContent = msg;
+	};
+	say("Composing\u2026");
+	try {
+		const prompt = await api("/api/prompt?role=owner");
+		const text = prompt?.text || "";
+		if (!text) {
+			say("Composed prompt came back empty — nothing to download.");
+			return;
+		}
+		const version = (prompt.version || "0").replace(/[^\w.-]+/g, "_");
+		const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+		const url = URL.createObjectURL(blob);
+		const a = h("a", {
+			href: url,
+			download: `composed-prompt-${version}.txt`,
+		});
+		document.body.append(a);
+		a.click();
+		a.remove();
+		URL.revokeObjectURL(url);
+		const layers = (prompt.layers || []).map((l) => l.name).join(" -> ");
+		say(`Downloaded composed-prompt-${version}.txt (${prompt.layers?.length || 0} layers: ${layers}).`);
+	} catch (err) {
+		say("Download failed: " + (err?.message || err));
+	}
+};
+
 // ---- Admin: tenants & provisioning ------------------------------------------
 $("#tenantForm").onsubmit = async (e) => {
 	e.preventDefault();
