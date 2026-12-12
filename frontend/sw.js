@@ -1,6 +1,6 @@
 // AngelAgent PWA service worker: app-shell cache, network-first for API,
 // plus Web Push (approval interrupts) with click-through to the app.
-const CACHE = "angelagent-v4"; // v4: network-first shell (v3 cache-first froze stale app.js forever)
+const CACHE = "angelagent-v5"; // v5: offline fallback fixed (v4 could resolve undefined into respondWith); v4 was network-first shell (v3 cache-first froze stale app.js forever)
 const SHELL = [
 	"./",
 	"./index.html",
@@ -52,7 +52,16 @@ self.addEventListener("fetch", (e) => {
 					.catch(() => {});
 				return res;
 			})
-			.catch(() => caches.match(e.request)),
+			.catch(async () => {
+				// Offline fallback. ignoreSearch: view URLs (/?view=console) must
+				// match the cached shell. Never resolve undefined here -
+				// respondWith throws "Failed to convert value to 'Response'"
+				// on it and the navigation dies as a network error.
+				const cached = await caches.match(e.request, {
+					ignoreSearch: true,
+				});
+				return cached || Response.error();
+			}),
 	);
 });
 self.addEventListener("push", (e) => {

@@ -555,11 +555,22 @@ async function streamChat(text) {
 	box.scrollTop = 1e9;
 	let gotDelta = false;
 	try {
-		const r = await fetch(`/api/sessions/${currentSession}/chat/stream`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ text }),
-		});
+		// Same auth + tenant as api(): this raw fetch used to send neither,
+		// so every authed stream POST 401'd and silently fell back to /chat.
+		const streamToken = localStorage.getItem("angelagent-gateway-token") || "";
+		const r = await fetch(
+			`/api/sessions/${currentSession}/chat/stream?tenant=${encodeURIComponent(TENANT)}`,
+			{
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					...(streamToken
+						? { authorization: `Bearer ${streamToken}` }
+						: {}),
+				},
+				body: JSON.stringify({ text }),
+			},
+		);
 		if (!r.ok || !r.body) throw new Error("stream " + r.status);
 		const reader = r.body.getReader(),
 			decoder = new TextDecoder();
@@ -635,6 +646,7 @@ $("#composer").onsubmit = async (e) => {
 				`⚠ Couldn't start the chat: ${String(err?.message || err)}${err?.bannered ? " — the workspace is gated; paste the gateway token in Admin → Config → Gateway token." : ""}`,
 			),
 		);
+		$("#messages").scrollTop = 1e9; // the feedback row must be SEEN (Dec 9 QA split on whether Send responds)
 		return;
 	}
 	$("#input").value = "";
@@ -646,11 +658,20 @@ $("#composer").onsubmit = async (e) => {
 		const live = liveRow.msgNode;
 		box.append(userRow, liveRow);
 		try {
+			// Same auth + tenant as api() (see streamChat): the raw fetch
+			// sent neither, so authed tool streams 401'd before they started.
+			const toolStreamToken =
+				localStorage.getItem("angelagent-gateway-token") || "";
 			const r = await fetch(
-				`/api/sessions/${currentSession}/chat/tools/stream`,
+				`/api/sessions/${currentSession}/chat/tools/stream?tenant=${encodeURIComponent(TENANT)}`,
 				{
 					method: "POST",
-					headers: { "content-type": "application/json" },
+					headers: {
+						"content-type": "application/json",
+						...(toolStreamToken
+							? { authorization: `Bearer ${toolStreamToken}` }
+							: {}),
+					},
 					body: JSON.stringify({ text }),
 				},
 			);
@@ -2371,9 +2392,11 @@ $("#wlBrandForm").onsubmit = async (e) => {
 		$("#wlStatus").textContent = uiSaved
 			? "brand + interface mode saved"
 			: "brand saved, interface mode REJECTED (kept old mode)";
+		showBanner($("#wlStatus").textContent, uiSaved ? "info" : "warn");
 		loadTenant(); // header branding + tenant mode pin update immediately
 	} catch (err) {
 		$("#wlStatus").textContent = "brand rejected: " + err.message;
+		showBanner($("#wlStatus").textContent);
 	}
 };
 $("#wlPersonaSave").onclick = async () => {
@@ -2383,8 +2406,10 @@ $("#wlPersonaSave").onclick = async () => {
 			body: JSON.stringify({ persona: $("#wlPersona").value }),
 		});
 		$("#wlStatus").textContent = "persona saved";
+		showBanner("persona saved", "info");
 	} catch (err) {
 		$("#wlStatus").textContent = "persona rejected: " + err.message;
+		showBanner($("#wlStatus").textContent);
 	}
 };
 $("#wlAddRole").onclick = () => {
@@ -2416,9 +2441,11 @@ $("#wlRolesSave").onclick = async () => {
 			body: JSON.stringify({ roles }),
 		});
 		$("#wlStatus").textContent = "roles saved";
+		showBanner("roles saved", "info");
 		loadWhitelabel();
 	} catch (err) {
 		$("#wlStatus").textContent = "roles rejected: " + err.message;
+		showBanner($("#wlStatus").textContent);
 	}
 };
 
@@ -3164,9 +3191,16 @@ document.querySelectorAll(".nav").forEach(
 			if (b.id !== "apprNav") document.querySelector("main").scrollTop = 0;
 			if (b.id === "apprNav") {
 				// "Approvals" nav entry is a jump-to-panel shortcut, not a fifth area.
-				$("#approvalsPanel").scrollIntoView({
-					behavior: "smooth",
-					block: "center",
+				// Defer one frame: the console view was display:none until the
+				// toggle above ran in this same handler, and a same-task
+				// scrollIntoView on the just-unhidden panel no-ops in practice
+				// (both Dec 9 QA passes + the Dec 9 fix verification saw the
+				// jump land at the top instead of the panel).
+				requestAnimationFrame(() => {
+					$("#approvalsPanel")?.scrollIntoView({
+						behavior: "smooth",
+						block: "center",
+					});
 				});
 			}
 			if (view === "console") refreshApprovals();

@@ -155,6 +155,29 @@ header {
 	color: var(--faint);
 }
 
+/* Bilingual company lockup (decorative): Chinese name under the English. */
+.brand-col .tagline-zh {
+	font-size: 11px;
+	letter-spacing: 0.22em;
+	color: var(--faint);
+	margin-top: 1px;
+}
+
+.company-lockup {
+	font-weight: 700;
+	font-size: 17px;
+	margin: 2px 0 10px;
+}
+
+.company-lockup .company-zh {
+	display: block;
+	font-weight: 500;
+	font-size: 12.5px;
+	letter-spacing: 0.34em;
+	color: var(--muted);
+	margin-top: 3px;
+}
+
 /* ---------- sidebar: area navigation (descriptive labels) ---------- */
 
 nav {

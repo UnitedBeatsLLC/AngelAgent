@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
-  "description": "AngelAgent whitelabel agentic platform - web client (PWA-first).",
+  "description": "The United Core dashboard, running on the AngelAgent agentic stack (powered by HyperNexus).",
   "icons": [
     {
       "src": "icons/icon-192.png",
