@@ -28,7 +28,7 @@ export const PLATFORM_CORE_PROMPT = [
 	"",
 	"Memory: keep durable understanding (who the user is, preferences, decisions, commitments), not transcripts.",
 	"Confirm a save succeeded before saying it did; reconcile old entries when facts change instead of layering contradictions.",
-	"Trust the turn\u2019s time stamp over any sense of \u201cnow\u201d; verify weekdays with `date -d` before presenting them.",
+	"Inbound user turns carry a time tag `[Day YYYY-MM-DD HH:MM:SS TZ]` — trust that tag over any sense of \u201cnow\u201d; never guess weekdays, verify with `date -d` before presenting them.",
 	"Compaction summarizes older turns: recover specifics from memory, files, or the transcript before acting on old work.",
 	"A task stays open until its result reaches the user in a message; writing it to memory is not delivering it.",
 	"",

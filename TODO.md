@@ -134,8 +134,8 @@
 - [x] Ops layer: system tray, start-all/stop-all orchestrators, deploy/README.md (v0.27.0)
 - [x] Per-VM Postgres placement: pg-rootfs boots, SQL + L2 vector memory run inside the user's VM via the vsock agent (`postgres-in-vm`) (v0.28.0)
 - [ ] Per-tenant routing of in-VM Postgres (map each tenant's memory to its sandbox session's guestPort) + pgvector `vector(384)` in the guest
-- [ ] From the Muse-prompt analysis (docs/MUSE_INTERNALS.md §2) — prompt-adoption follow-through:
-  - [ ] Context envelope: prepend `[Day YYYY-MM-DD HH:MM:SS TZ]` time tags on inbound turns (trust chain for "now")
+- [x] From the Muse-prompt analysis (docs/MUSE_INTERNALS.md §2) — prompt-adoption follow-through:
+  - [x] Context envelope: prepend `[Day YYYY-MM-DD HH:MM:SS TZ]` time tags on inbound turns (trust chain for "now") — DONE 2026-12-12 (fleet cycle 1): `timeTagFor`/`withTimeTag`/`modelMessages` in `backend/src/agent.js`, tags synthesized from stored message `ts` (arrival time, never replay clock) on all four model-boundary history builds (chat, chatStream, chatWithTools, chatWithToolsStream); synthetic compaction summaries untagged; no double-tag. Prompt contract in `PLATFORM_CORE_PROMPT` + `docs/SYSTEM_PROMPT.md` §Context discipline. PROMPT_VERSION 2.0.1. Pins: `tests/time-tag-envelope.test.js` 6/6. VERIFY 158/158 + 117/117.
   - [ ] Memory provenance: source/supersede chain on facts + a `memory_explain`-style endpoint
   - [ ] Background result delivery into later turns (subagent/scheduled results arrive as context, never polled) + restart-recovery contract
   - [ ] Per-channel discretion policy for the messaging layer (DISCRETION.md analog per channel)

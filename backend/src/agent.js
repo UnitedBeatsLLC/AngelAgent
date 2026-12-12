@@ -1,4 +1,4 @@
-﻿// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
+// Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
 import { toolAllowed, classifyKernelTool } from "./tools.js";
@@ -60,6 +60,59 @@ export async function compactHistory(
 
 const MAX_TOOL_ITERATIONS = 6;
 
+// Context envelope (docs/MUSE_INTERNALS.md §1.9, TODO "time tags"): inbound user
+// turns carry a trusted time tag so the model has a "now" it can believe —
+// instead of guessing from wall-clock sense or stale history. Format is
+// `[Day YYYY-MM-DD HH:MM:SS TZ]` (weekday + local date/time + IANA zone).
+// Tags are synthesized from the stored message `ts` (arrival time), never from
+// the replay clock, so re-sending history cannot rewrite when a turn arrived.
+const WEEKDAY_NAMES = [
+	"Sunday",
+	"Monday",
+	"Tuesday",
+	"Wednesday",
+	"Thursday",
+	"Friday",
+	"Saturday",
+];
+const TIME_TAG_RE = /^\[(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [^\]]+\]\n/;
+
+export function timeTagFor(ts = new Date()) {
+	const d = ts instanceof Date ? ts : new Date(ts);
+	if (Number.isNaN(d.getTime())) return null;
+	const pad = (n) => String(n).padStart(2, "0");
+	const day = WEEKDAY_NAMES[d.getDay()];
+	const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+	const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+	let zone = "local";
+	try {
+		zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+	} catch {
+		/* keep fallback */
+	}
+	return `[${day} ${date} ${time} ${zone}]`;
+}
+
+export function withTimeTag(content, ts = new Date()) {
+	const text = String(content ?? "");
+	if (TIME_TAG_RE.test(text)) return text; // already tagged — never double-tag
+	const tag = timeTagFor(ts);
+	if (!tag) return text;
+	return `${tag}\n${text}`;
+}
+
+// Model-visible history: user turns get their arrival-time tag; everything else
+// passes through unchanged. Synthetic user rows without `ts` (compaction
+// summaries) are left untagged — they are not arrivals.
+export function modelMessages(messages) {
+	return (messages || []).map((m) => {
+		if (m.role === "user" && m.ts) {
+			return { role: "user", content: withTimeTag(m.content, m.ts) };
+		}
+		return { role: m.role, content: m.content };
+	});
+}
+
 export class AgentRuntime {
 	constructor(store, gateway, sandbox, kernel = null, workspace = null) {
 		this.store = store;
@@ -81,10 +134,12 @@ export class AgentRuntime {
 
 	async chat({ tenant, session, userText }) {
 		this.store.addMessage(session.id, { role: "user", content: userText });
-		const history = trimHistory(
-			this.store
-				.listMessages(session.id)
-				.map((m) => ({ role: m.role, content: m.content })),
+		const history = modelMessages(
+			trimHistory(
+				this.store
+					.listMessages(session.id)
+					.map((m) => ({ role: m.role, content: m.content, ts: m.ts })),
+			),
 		);
 		const prompt = this.promptFor(tenant, session.role);
 		const out = await this.gateway.complete(tenant, {
@@ -112,10 +167,12 @@ export class AgentRuntime {
 	// them, persists the assembled assistant message at the end (SPEC B1).
 	async *chatStream({ tenant, session, userText }) {
 		this.store.addMessage(session.id, { role: "user", content: userText });
-		const history = trimHistory(
-			this.store
-				.listMessages(session.id)
-				.map((m) => ({ role: m.role, content: m.content })),
+		const history = modelMessages(
+			trimHistory(
+				this.store
+					.listMessages(session.id)
+					.map((m) => ({ role: m.role, content: m.content, ts: m.ts })),
+			),
 		);
 		const prompt = this.promptFor(tenant, session.role);
 		let text = "";
@@ -512,14 +569,20 @@ export class AgentRuntime {
 
 	async chatWithTools({ tenant, session, userText }) {
 		this.store.addMessage(session.id, { role: "user", content: userText });
-		const history = await this.compactedHistory(
-			tenant,
-			this.withCachedCompaction(
-				session,
-				trimHistory(
-					this.store
-						.listMessages(session.id)
-						.map((m) => ({ role: m.role, content: m.content })),
+		const history = modelMessages(
+			await this.compactedHistory(
+				tenant,
+				this.withCachedCompaction(
+					session,
+					trimHistory(
+						this.store
+							.listMessages(session.id)
+							.map((m) => ({
+								role: m.role,
+								content: m.content,
+								ts: m.ts,
+							})),
+					),
 				),
 			),
 		);
@@ -543,14 +606,20 @@ export class AgentRuntime {
 	// Streaming variant: yields delta / tool / approval_required / done events.
 	async *chatWithToolsStream({ tenant, session, userText }) {
 		this.store.addMessage(session.id, { role: "user", content: userText });
-		const history = await this.compactedHistory(
-			tenant,
-			this.withCachedCompaction(
-				session,
-				trimHistory(
-					this.store
-						.listMessages(session.id)
-						.map((m) => ({ role: m.role, content: m.content })),
+		const history = modelMessages(
+			await this.compactedHistory(
+				tenant,
+				this.withCachedCompaction(
+					session,
+					trimHistory(
+						this.store
+							.listMessages(session.id)
+							.map((m) => ({
+								role: m.role,
+								content: m.content,
+								ts: m.ts,
+							})),
+					),
 				),
 			),
 		);

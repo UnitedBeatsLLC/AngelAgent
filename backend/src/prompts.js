@@ -3,7 +3,7 @@
 // within platform guardrails and every composed prompt is auditable.
 import { PLATFORM_CORE_PROMPT } from "./tenant.js";
 
-export const PROMPT_VERSION = "2.0.0"; // v2: baseline rewrite (docs/SYSTEM_PROMPT.md v1) + all workspace files composed
+export const PROMPT_VERSION = "2.0.1"; // v2.0.1: time-tag context envelope contract (docs/MUSE_INTERNALS.md §1.9)
 
 // Every seeded workspace file composes into the prompt (docs/SYSTEM_PROMPT.md
 // promises all of them are injected): identity/voice/ops first, then the

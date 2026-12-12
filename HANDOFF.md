@@ -1,5 +1,47 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-12 (fleet cycle 1) — context-envelope time tags shipped + full catch-up done
+
+**Fleet agent first cycle.** Full catch-up over the single Pi session
+(`2026-12-01T01-36-28-496Z_…jsonl`, 13,065 lines / 32MB, Dec 1–10) plus MiMo
+history/memory. Report at
+`C:\Users\hyper\bobbi-system\fleet\angelagent\report.md`. Project stood at
+v0.44.46 clean on `main`; HANDOFF/TODO next-item list confirmed and the top
+Muse-prompt follow-through item started.
+
+**Context envelope time tags (docs/MUSE_INTERNALS.md §1.9) landed.** Inbound
+user turns now carry a trusted `[Day YYYY-MM-DD HH:MM:SS TZ]` tag on the
+model-visible history — synthesized from the stored message `ts` (arrival
+time, never the replay clock), so re-sending history cannot rewrite when a
+turn arrived. Helpers `timeTagFor` / `withTimeTag` / `modelMessages` in
+`backend/src/agent.js`, wired into all four model-boundary history builds
+(`chat`, `chatStream`, `chatWithTools`, `chatWithToolsStream`). Synthetic
+compaction summaries stay untagged (no `ts` = not an arrival); already-tagged
+content never double-tags. Raw stored/transcript text is unchanged — the tag
+is applied only at the model boundary.
+
+**Prompt contract:** `PLATFORM_CORE_PROMPT` + `docs/SYSTEM_PROMPT.md`
+(Context discipline → Time) now name the tag format and say to trust it over
+any sense of "now". `PROMPT_VERSION` 2.0.0 → 2.0.1.
+
+**Verify:** `tests/time-tag-envelope.test.js` 6/6 (format, null-on-garbage,
+prepend+body, no double-tag, modelMessages semantics, chat() end-to-end
+through a fake gateway). Full suites: tests/ **158/158** (was 152; +6) +
+backend **117/117**.
+
+**Not shipped:** no version cut (`tools/release.mjs`) and no push/deploy —
+those are T1 under the Dec 12 graduated-autonomy policy and need the council
+gate. Working tree holds the commit-ready change set.
+
+**Next agent (unchanged queue, top remaining Muse-prompt item):** memory
+provenance + `memory_explain` (source/supersede chain on facts + endpoint);
+then background result delivery + restart-recovery; per-channel discretion;
+staff/people index. Then connector approval-intent calls, HyperNexus interop
+gates / fault+PII tests, Fix 3 observation writer (before any dashboard
+work). Embed cutover stays dark until soak close (~Dec 13) + Robert's flip.
+Owner calls unchanged: no admission token, no QA-tenant purge, no early
+cutover, do not delete the 4 unmatched `default`-tenant interop agents.
+
 ## 2026-12-10 (later cycle) — composed-prompt download shipped (v0.44.46) + feedback-probe hydration flake closed
 
 **Transparency door landed.** The System panel now has a real
