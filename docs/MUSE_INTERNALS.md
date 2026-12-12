@@ -72,6 +72,14 @@ save without checking (and "inform the user only after the write succeeds").
 supersede links. **Gap:** `memory_explain`-style provenance (medium effort,
 high trust value) — on TODO.
 
+> **Closed 2026-12-12 (fleet cycle 2):** `putFact` now stamps `source`
+> ({kind, ref} — which turn/job/writer) + `createdAt`; overwriting a live
+> (tenantId, role, key) archives the prior version onto `history` with a
+> `supersedes` link. `GET /api/memory/<id>/explain` returns the chain
+> oldest→newest with `supersededBy` pointers (tenant-scoped, no embeddings);
+> `memory.explain` is in the tool registry. Pins:
+> `tests/memory-provenance.test.js`.
+
 ### 1.5 Two-tier relationship memory with injected indexes
 
 People/groups live as files (`~/memory/people/`, `INDEX.md` per directory); a
@@ -140,6 +148,13 @@ conversation.
 
 **AngelAgent:** no time-tag envelope yet. **Gap:** cheap win in `agent.js`
 (prepend a time tag on inbound turns) + prompt language. On TODO.
+
+> **Closed 2026-12-12 (fleet cycle 1):** `timeTagFor`/`withTimeTag`/
+> `modelMessages` in `backend/src/agent.js` synthesize
+> `[Day YYYY-MM-DD HH:MM:SS TZ]` from the stored message `ts` at the
+> model boundary (all four inbound paths); prompt contract in
+> `PLATFORM_CORE_PROMPT` + `docs/SYSTEM_PROMPT.md`. Pins:
+> `tests/time-tag-envelope.test.js`.
 
 ### 1.10 Background self-improvement loop
 
@@ -233,12 +248,12 @@ in `docs/ai/testing/PARITY.md`/`IDEAS.md` where relevant, not platform gaps.
 | Push-based result bus + runtime recovery | checkpoints survive restarts; subagent results inline | TODO: background delivery |
 | Compaction disclosed + recovery contract | compaction exists silently | Adopt in prompt |
 | Deferred tool namespaces | scoped manifest (authz) | IDEAS |
-| memory provenance + memory_explain | facts + audit only | TODO |
+| memory provenance + memory_explain | source + supersede chain on facts, `GET /api/memory/<id>/explain` | DONE 2026-12-12 |
 | People/group files + injected index | flat L2 facts | TODO |
 | Per-chat discretion (DISCRETION.md) | tenant flow rules | TODO: channel-level policy |
 | Worker etiquette (receipt≠result, relay to principal) | signed messaging transport | Adopt in MESSAGING.md |
 | Approval scope + idempotent retry rules | approval intents + checkpoints | Adopt in prompt |
-| Time-tag context envelope | none | TODO (cheap) |
+| Time-tag context envelope | `[Day YYYY-MM-DD HH:MM:SS TZ]` on inbound turns (`modelMessages`) | DONE 2026-12-12 |
 | Background self-improvement jobs | objective workers | Adopt conventions |
 | Delivery-verified proactivity promises | PROACTIVE_PREFERENCES seed | Adopt in prompt |
 | Authority/fencing/non-delegation security | fail-closed machinery | Adopt in prompt |

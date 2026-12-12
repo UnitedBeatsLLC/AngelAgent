@@ -310,15 +310,69 @@ export class Store {
   // model seam (flag-off = the original hash embedder, behavior-identical) and
   // stamp WHICH embedder produced the vector so search can enforce the
   // no-mix rule. Callers must await (server.js routes and tests do).
-  async putFact({ tenantId, role = '*', key, value }) {
+  // Provenance (docs/MUSE_INTERNALS.md §1.4): every fact carries WHERE it came
+  // from (source: {kind, ref, ...} — which turn/job/writer) and WHAT IT
+  // REPLACED. Overwriting a live (tenantId, role, key) does not drop the prior
+  // version: it is archived onto the new fact's `history` (newest first) and
+  // linked by `supersedes`, so memory_explain can walk the whole replacement
+  // chain. `id`/`createdAt`/`updatedAt`/`supersedes`/`history` pass through on
+  // export/import so a round-tripped bundle keeps its lineage intact.
+  async putFact({ tenantId, role = '*', key, value, source = null,
+                  id = null, createdAt = null, updatedAt = null,
+                  supersedes = null, history = null }) {
     const { vector, model } = await embedTextAsync(
       `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}`,
     );
+    const mapKey = `${tenantId}:${role}:${key}`;
+    const prior = this.db.facts[mapKey];
+    let chain = Array.isArray(history) ? history : [];
+    let sup = supersedes ?? null;
+    if (prior) {
+      chain = [{
+        id: prior.id, value: prior.value, source: prior.source ?? null,
+        createdAt: prior.createdAt ?? null, updatedAt: prior.updatedAt,
+        supersedes: prior.supersedes ?? null,
+      }, ...(prior.history || [])];
+      sup = prior.id;
+    }
+    const now = this.now();
     const f = {
-      id: this.id(), tenantId, role, key, value, updatedAt: this.now(),
+      id: id || this.id(), tenantId, role, key, value,
+      createdAt: createdAt || now, updatedAt: updatedAt || now,
+      source: source ?? null, supersedes: sup, history: chain,
       embedding: vector, embeddingModel: model,
     };
-    this.db.facts[`${tenantId}:${role}:${key}`] = f; this.save(); return f;
+    this.db.facts[mapKey] = f; this.save(); return f;
+  }
+
+  // memory_explain (MUSE_INTERNALS §1.4): where a fact came from and what it
+  // replaced. The chain is oldest -> newest with the live fact last; each entry
+  // names what superseded it. Embeddings never leave (caller strips or this
+  // returns none).
+  explainFact(id) {
+    const f = this.getFact(id);
+    if (!f) return null;
+    const archived = [...(f.history || [])].reverse().map((h) => ({
+      id: h.id, value: h.value, source: h.source ?? null,
+      createdAt: h.createdAt ?? null, updatedAt: h.updatedAt,
+      supersedes: h.supersedes ?? null, supersededBy: null,
+    }));
+    for (let i = 0; i < archived.length; i++)
+      archived[i].supersededBy = archived[i + 1]?.id ?? f.id;
+    archived.push({
+      id: f.id, value: f.value, source: f.source ?? null,
+      createdAt: f.createdAt, updatedAt: f.updatedAt,
+      supersedes: f.supersedes ?? null, supersededBy: null, current: true,
+    });
+    return {
+      fact: {
+        id: f.id, tenantId: f.tenantId, role: f.role, key: f.key,
+        value: f.value, source: f.source ?? null,
+        createdAt: f.createdAt, updatedAt: f.updatedAt,
+        supersedes: f.supersedes ?? null, versions: archived.length,
+      },
+      chain: archived,
+    };
   }
 
   // Hybrid memory search (SPEC B2): keyword overlap + cosine similarity over

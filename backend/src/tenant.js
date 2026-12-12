@@ -146,6 +146,7 @@ export async function seedDemoTenant(store) {
 			role: "*",
 			key: "company",
 			value: "Demo Business - AngelAgent demo tenant",
+			source: { kind: "seed", ref: "seedDemoTenant" },
 		});
 	}
 	return store.getTenant("demo");

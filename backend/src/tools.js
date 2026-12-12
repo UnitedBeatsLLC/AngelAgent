@@ -6,6 +6,7 @@ export const APPROVAL_KINDS = ['send', 'purchase', 'delete'];
 export const TOOL_REGISTRY = [
   { name: 'memory.read', scope: 'memory', approvalClass: null, description: 'Read tenant L2 facts for the caller role' },
   { name: 'memory.write', scope: 'memory', approvalClass: null, description: 'Write a tenant L2 fact' },
+  { name: 'memory.explain', scope: 'memory', approvalClass: null, description: 'Explain an L2 fact: source lineage and what it replaced (memory_explain)' },
   { name: 'task.create', scope: 'tasks', approvalClass: null, description: 'Create a task / scheduled task' },
   { name: 'message.send', scope: 'comms', approvalClass: 'send', description: 'Send a message outside the tenant (email/DM/SMS)' },
   { name: 'purchase.create', scope: 'money', approvalClass: 'purchase', description: 'Create a purchase/payment' },

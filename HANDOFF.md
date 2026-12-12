@@ -1,5 +1,36 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-12 (fleet cycle 2) — memory provenance + memory_explain landed
+
+**Muse follow-through (b) closed.** `TODO.md` item: source/supersede chain on
+facts + a `memory_explain`-style endpoint (`docs/MUSE_INTERNALS.md` §1.4).
+
+- `backend/src/store.js` — `putFact` now stamps `source` ({kind, ref, ...} —
+  which turn/job/writer) + `createdAt`, and overwriting a live
+  (tenantId, role, key) ARCHIVES the prior version onto the new fact's
+  `history` (newest first) with a `supersedes` link instead of dropping it.
+  New `explainFact(id)` walks the chain oldest→newest with `supersededBy`
+  pointers and the live entry flagged `current`. `id`/`createdAt`/`updatedAt`/
+  `supersedes`/`history` pass through on export/import so a round-tripped
+  bundle keeps its lineage.
+- `backend/src/server.js` — `GET /api/memory/<id>/explain` (tenant-scoped, 404
+  across tenants / unknown ids, embeddings never leave). `POST /api/memory`
+  accepts an optional `source` (defaults to `{kind:'api', ref:null}`) and
+  audits `memory.write` with `factId`/`key`/`source`/`supersedes`.
+- `backend/src/tools.js` — `memory.explain` added to the tool registry
+  (read-only, no approval class).
+- `backend/src/tenant.js` — demo seed fact stamps `source: {kind:'seed'}`.
+- Docs: `TODO.md` check-off, `docs/MUSE_INTERNALS.md` §1.4 + gap table marked
+  closed (§1.9 time-tag row also updated — it was left open after cycle 1).
+- Pins: `tests/memory-provenance.test.js` 8/8 (P-V1 source stamp, P-V2
+  overwrite archives, P-V3 chain order + supersededBy, P-V4 tenant scope +
+  no-embeddings, P-V5 export/import lineage). VERIFY `tests/` 166/166 and
+  `npm --prefix backend test` 117/117.
+
+Next Muse item: (c) background result delivery into later turns +
+restart-recovery contract. Uncommitted on `main` (T0); no push/deploy —
+that stays T1 behind the council gate.
+
 ## 2026-12-12 (fleet cycle 1) — context-envelope time tags shipped + full catch-up done
 
 **Fleet agent first cycle.** Full catch-up over the single Pi session

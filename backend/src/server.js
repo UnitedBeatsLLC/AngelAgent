@@ -2041,11 +2041,19 @@ const server = createServer(async (req, res) => {
 			const b = await body(req);
 			const t = tenantFromBody(req, b);
 			if (!t) return json(res, 404, { error: "tenant not found" });
+			// Provenance (MUSE_INTERNALS §1.4): the writer stamps where the fact
+			// came from. An explicit b.source (a plain object) wins; otherwise the
+			// HTTP surface is the source of record.
+			const source =
+				b.source && typeof b.source === "object" && !Array.isArray(b.source)
+					? b.source
+					: { kind: "api", ref: null };
 			const fact = await store.putFact({
 				tenantId: t.id,
 				role: b.role || "*",
 				key: b.key,
 				value: b.value,
+				source,
 			});
 			if (pg)
 				await pg
@@ -2060,7 +2068,24 @@ const server = createServer(async (req, res) => {
 			// GET /api/memory and export). Found live in v0.27.1 when the POST
 			// response echoed the full 384-dim vector back to the client.
 			const { embedding, embeddingModel, ...safeFact } = fact;
+			store.audit(t.id, "api", "memory.write", {
+				factId: fact.id,
+				key: fact.key,
+				source: fact.source,
+				supersedes: fact.supersedes,
+			});
 			return json(res, 201, safeFact);
+		}
+		// memory_explain (MUSE_INTERNALS §1.4): where this fact came from and
+		// what it replaced — the source + supersede chain, oldest -> newest.
+		const memExplain = p.match(/^\/api\/memory\/([\w-]+)\/explain$/);
+		if (memExplain && req.method === "GET") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const exp = store.explainFact(memExplain[1]);
+			if (!exp || exp.fact.tenantId !== t.id)
+				return json(res, 404, { error: "fact not found" });
+			return json(res, 200, exp);
 		}
 		// Single-row fact removal (v0.43.31): facts had NO delete surface
 		// (GET/POST only) - QA residue piled up with no way out short of a full
