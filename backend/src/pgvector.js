@@ -31,6 +31,11 @@ export class PgVectorStore {
 			"/usr/lib/postgresql/16/bin/psql",
 		guestHost = process.env.ANGELAGENT_PG_GUEST_HOST || "/tmp", // in-guest unix socket dir
 		guestPort = Number(process.env.ANGELAGENT_PG_GUEST_PORT || 5433),
+		// Per-tenant guestPort routing (TODO L136): a function (tenantId) => port
+		// that maps each tenant to its sandbox session's Postgres port. When
+		// set, guest-transport calls route to the per-tenant port; when null,
+		// all tenants share the single `guestPort` above (the legacy behavior).
+		guestPortFor = null,
 		// Exec timeout for the psql child. Injectable for the same reason as
 		// guestAgent: the fault harness must exercise the kill path (a hanging
 		// psql) in milliseconds, not wait out the 15s production default.
@@ -56,23 +61,37 @@ export class PgVectorStore {
 			guestAgent ||
 			(agentPort ? new GuestAgentClient({ port: agentPort }) : null);
 		this.guestPsql = guestPsql;
-		this.guestPsqlArgs = [
+		this.guestHost = guestHost;
+		this.guestPort = guestPort;
+		this.guestPortFor = guestPortFor;
+		this._guestUser = user;
+		this._guestDb = db;
+	}
+
+	// Build the psql arg list for one call — the port is per-tenant when
+	// `guestPortFor` is set, otherwise the shared default.
+	_guestArgs(tenantId) {
+		const port =
+			tenantId && this.guestPortFor
+				? this.guestPortFor(tenantId)
+				: this.guestPort;
+		return [
 			"-h",
-			guestHost,
+			this.guestHost,
 			"-p",
-			String(guestPort),
+			String(port),
 			"-U",
-			user,
+			this._guestUser,
 			"-d",
-			db,
+			this._guestDb,
 			"-v",
 			"ON_ERROR_STOP=1",
 			"-tA",
 		];
 	}
 
-	run(sql) {
-		if (this.transport === "guest") return this.runInGuest(sql);
+	run(sql, tenantId = null) {
+		if (this.transport === "guest") return this.runInGuest(sql, tenantId);
 		return new Promise((resolve, reject) => {
 			// A .mjs psql path runs through node (used by tests with a stub psql).
 			const [cmd, prefix] = this.psql.endsWith(".mjs")
@@ -99,9 +118,9 @@ export class PgVectorStore {
 	// base64 (busybox has it) sidesteps shell quoting entirely — the guest agent
 	// executes the line through a shell, so an inline SQL literal would need
 	// double-layer escaping; the encoding removes that whole hazard class.
-	async runInGuest(sql) {
+	async runInGuest(sql, tenantId = null) {
 		const b64 = Buffer.from(sql, "utf8").toString("base64");
-		const cmd = `echo ${b64} | base64 -d | ${this.guestPsql} ${this.guestPsqlArgs.join(" ")} -f - 2>&1`;
+		const cmd = `echo ${b64} | base64 -d | ${this.guestPsql} ${this._guestArgs(tenantId).join(" ")} -f - 2>&1`;
 		const r = await this.guestAgent.exec(cmd);
 		if (r.code !== 0)
 			throw new Error(
@@ -110,16 +129,16 @@ export class PgVectorStore {
 		return String(r.stdout).trim();
 	}
 
-	async ensureSchema() {
+	async ensureSchema(tenantId = null) {
 		await this.run(`CREATE TABLE IF NOT EXISTS angelagent_facts (
       tenant_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT '*', key TEXT NOT NULL, value TEXT NOT NULL,
       embedding REAL[] NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      PRIMARY KEY (tenant_id, role, key))`);
+      PRIMARY KEY (tenant_id, role, key))`, tenantId);
 	}
 
-	async health() {
+	async health(tenantId = null) {
 		try {
-			return { ok: (await this.run("SELECT 1")) === "1" };
+			return { ok: (await this.run("SELECT 1", tenantId)) === "1" };
 		} catch (err) {
 			return { ok: false, error: String(err?.message || err) };
 		}
@@ -131,7 +150,7 @@ export class PgVectorStore {
 		const arr = `ARRAY[${emb.join(",")}]::real[]`;
 		await this.run(`INSERT INTO angelagent_facts (tenant_id, role, key, value, embedding, updated_at)
       VALUES (${quote(tenantId)}, ${quote(role)}, ${quote(key)}, ${quote(typeof value === "string" ? value : JSON.stringify(value))}, ${arr}, now())
-      ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`);
+      ON CONFLICT (tenant_id, role, key) DO UPDATE SET value = EXCLUDED.value, embedding = EXCLUDED.embedding, updated_at = now()`, tenantId);
 	}
 
 	// deleteFact (v0.44.12): the mirror delete the DELETE endpoint was missing.
@@ -142,6 +161,7 @@ export class PgVectorStore {
 	async deleteFact({ tenantId, role = "*", key }) {
 		await this.run(
 			`DELETE FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)} AND role = ${quote(role)} AND key = ${quote(key)}`,
+			tenantId,
 		);
 	}
 
@@ -149,7 +169,7 @@ export class PgVectorStore {
 	async search(tenantId, query, role = "*", limit = 10) {
 		const rowsJson =
 			await this.run(`SELECT COALESCE(json_agg(row_to_json(t)), '[]') FROM (
-      SELECT tenant_id, role, key, value, embedding FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)}) t`);
+      SELECT tenant_id, role, key, value, embedding FROM angelagent_facts WHERE tenant_id = ${quote(tenantId)}) t`, tenantId);
 		// Guarded parse: a truncated/garbled response (host psql or guest agent)
 		// must surface as a descriptive error, not a raw SyntaxError.
 		let rows;
