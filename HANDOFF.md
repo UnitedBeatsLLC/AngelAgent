@@ -1,5 +1,47 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-13 (fleet cycle 4) — per-channel discretion policy landed
+
+**Muse follow-through (d) closed.** `TODO.md` item: per-channel discretion
+policy for the messaging layer (DISCRETION.md analog per channel,
+`docs/MUSE_INTERNALS.md` §1.6).
+
+- `backend/src/messaging.js` — `DISCRETION_DEFAULTS` (platform baseline),
+  `emptyDiscretion()` / `normalizeDiscretion()` (total on missing/garbage),
+  and on `MessagingService`: `discretionFor(agentId, channelId)` +
+  `recordDiscretionRule(agentId, channelId, {text, kind, recordedFrom})`.
+  `createChannel` / `ensureCoordinatorChannel` seed `discretion:
+  {defaults: [...DISCRETION_DEFAULTS], rules: []}`.
+- **Two sections** (Muse's DISCRETION.md shape): `defaults` is the platform
+  baseline; `rules` records a user rule **verbatim** — the rule itself, not
+  only the detail that came up. Each rule is
+  `{id, text, kind, recordedFrom, recordedAt, standing}`.
+- **Standing-rule promotion:** a repeated approval of the same `kind` (a
+  second rule with that `kind` on this channel) marks every rule of that kind
+  `standing: true`, scoped to **that channel only**.
+- **Observation gate:** read/record use the same `canObserve` gate as channel
+  history — members + observing coordinators; outsiders 403. The observing
+  hierarchy respects the policy the same way it respects the traffic.
+- `backend/src/server.js` — `GET /api/channels/{id}/discretion` (header
+  `x-agent-id`) and `POST /api/channels/{id}/discretion/rules`.
+- `docs/MESSAGING.md` §Per-channel discretion policy + API table rows.
+- Pins: `tests/channel-discretion.test.js` 7/7 (defaults seeded, verbatim
+  record, standing promotion + kind isolation, outsider 403, coordinator
+  read, legacy normalize, prompt/docs source pin).
+- VERIFY: `tests/` 180/180 + backend 117/117.
+
+Also this cycle (owner directive, before the Muse item): live tenant registry
+read from the **live source** (Hetzner box, on-box `GET
+http://127.0.0.1:4173/api/tenants` with `Authorization: Bearer` token from
+`/root/.angelagent-gateway-token`) — set is `demo, unitedbeats, ub0-mxeqcimi,
+ub0-mxeqg5tg`, **exact match** to the owner's expected set. The ambiguous
+"no QA-tenant purge" line is struck in the fleet report; the standing line is
+**no FURTHER purge authorized (the Dec 11 sanctioned teardown already removed
+qa-audit-test-org and qa-audit-test-org2, DB backed up first)**.
+
+Next Muse item: (e) staff/people profile files with a cut-down injected index
+(two-tier relationship memory).
+
 ## 2026-12-12 (fleet cycle 3) — background result delivery + restart-recovery landed
 
 **Muse follow-through (c) closed.** `TODO.md` item: background result delivery

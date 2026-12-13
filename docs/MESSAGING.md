@@ -56,6 +56,38 @@ Server verification on `POST /api/messages`: sender registered, exactly one of `
 - Group chats: `POST /api/channels {name, kind, members, createdBy}`, `POST /api/channels/{id}/join`.
 - Reads: members read their channels. Coordinators can also read channels of their descendants (walk `coordinatorId` chains, cycle-safe) with `observe=true` on the inbox or channel history — hierarchical observation. Unrelated agents get 403. Private direct messages are never observable by third parties.
 
+## Per-channel discretion policy (DISCRETION.md analog)
+
+Every channel carries a **discretion policy** — the DISCRETION.md analog scoped to
+that channel/contact/room (`docs/MUSE_INTERNALS.md` §1.6). Two sections, same
+shape Muse uses:
+
+1. **Default section** (`discretion.defaults`) — the platform baseline, seeded
+   on every new channel (share only what the task needs; being told something is
+   not permission to relay it; outbound only what the user asked or a reply to
+   inbound; record a user's standing rule verbatim; repeated approval of a kind
+   becomes a standing rule for this channel).
+2. **User-rules section** (`discretion.rules`) — rules recorded **verbatim**
+   when the user states them: the rule itself, not only the detail that came up.
+   Each rule is `{id, text, kind, recordedFrom, recordedAt, standing}`.
+
+**Standing-rule promotion:** a repeated approval of the same `kind` (second rule
+with that `kind` on this channel) marks every rule of that kind `standing: true`,
+scoped to **this channel only** — a standing rule in one channel does not leak
+into another.
+
+**Who may read/record:** the same observation gate as channel history —
+members and observing coordinators (`canObserve`). Outsiders get 403. The
+observing hierarchy respects the policy the same way it respects the traffic.
+
+**API:**
+- `GET /api/channels/{id}/discretion` (header `x-agent-id`) — read the two-section policy.
+- `POST /api/channels/{id}/discretion/rules` (header `x-agent-id`, body `{text, kind?, recordedFrom?}`) — record one user rule verbatim; returns `{channel, rule}`.
+
+**Contract with the agent:** each channel has its own discretion policy — apply
+it there, and record a user's standing rule when they state one. Do not filter
+the user's messages for discretion; the policy governs what *you* share outbound.
+
 ## Transports
 
 - `angelagent-local`: the registry/store in this repo (authoritative, signed originals kept).
@@ -75,6 +107,8 @@ Lanes on the kernel bus should register here (or mirror this registry) with thei
 | `POST /api/agents/{id}/heartbeat` | Liveness |
 | `POST /api/channels/coordinator` | Ensure main coordinator channel |
 | `POST/GET /api/channels`, `POST /api/channels/{id}/join` | Group channels |
+| `GET /api/channels/{id}/discretion` (header `x-agent-id`) | Per-channel discretion policy (defaults + user rules) |
+| `POST /api/channels/{id}/discretion/rules` | Record a user rule verbatim (standing-rule promotion) |
 | `POST /api/messages` | Send signed envelope (direct or channel) |
 | `GET /api/messages/inbox?agent=&observe=` | Inbox (+ coordinator observation) |
 | `GET /api/channels/{id}/messages` (header `x-agent-id`) | Channel history with observation rules |

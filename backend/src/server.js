@@ -1180,6 +1180,39 @@ const server = createServer(async (req, res) => {
 				});
 			}
 		}
+		// Per-channel discretion (DISCRETION.md analog, MUSE_INTERNALS §1.6):
+		// read/record the two-section policy the observing hierarchy respects.
+		const discMatch = p.match(/^\/api\/channels\/([\w-]+)\/discretion$/);
+		if (discMatch && req.method === "GET") {
+			const agentId =
+				req.headers["x-agent-id"] || url.searchParams.get("agent");
+			try {
+				const d = messaging.discretionFor(agentId, discMatch[1]);
+				return d
+					? json(res, 200, d)
+					: json(res, 404, { error: "channel not found" });
+			} catch (err) {
+				return json(res, err.status || 403, {
+					error: String(err?.message || err),
+				});
+			}
+		}
+		const discRuleMatch = p.match(/^\/api\/channels\/([\w-]+)\/discretion\/rules$/);
+		if (discRuleMatch && req.method === "POST") {
+			const agentId =
+				req.headers["x-agent-id"] || url.searchParams.get("agent");
+			const b = await body(req);
+			try {
+				const r = messaging.recordDiscretionRule(agentId, discRuleMatch[1], b);
+				return r
+					? json(res, 201, r)
+					: json(res, 404, { error: "channel not found" });
+			} catch (err) {
+				return json(res, err.status || 400, {
+					error: String(err?.message || err),
+				});
+			}
+		}
 		const histMatch = p.match(/^\/api\/channels\/([\w-]+)\/messages$/);
 		if (histMatch && req.method === "GET") {
 			const agentId =

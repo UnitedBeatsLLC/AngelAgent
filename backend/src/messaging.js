@@ -46,6 +46,36 @@ export const DEFAULT_FLOW_VISIBILITY = {
 // a chat-routable topic at all.
 const CHANNEL_SAFE_VISIBILITY = new Set(["tenant-visible", "owner-visible"]);
 
+// Per-channel discretion policy (docs/MUSE_INTERNALS.md §1.6, DISCRETION.md
+// analog scoped to one channel/contact/room). Two sections, same shape Muse
+// uses: a DEFAULT section (platform baseline, seeded on every channel) and a
+// USER-RULES section (rules recorded VERBATIM when the user states them — the
+// rule itself, not only the detail that came up). A repeated approval of the
+// same `kind` promotes those rules to `standing: true` scoped to this channel.
+export const DISCRETION_DEFAULTS = [
+	"Share only what the task needs — what you read to do the job is not yours to pass on.",
+	"Being told something is not permission to relay it.",
+	"Send outbound only what the user asked for, or a reply to an inbound request; otherwise offer and wait.",
+	"Record a user's standing rule when they state one — the rule itself, not only the detail that came up.",
+	"A repeated approval of the same kind becomes a standing rule scoped to this channel.",
+];
+
+export function emptyDiscretion() {
+	return { defaults: [...DISCRETION_DEFAULTS], rules: [] };
+}
+
+// Normalize any stored (possibly legacy/missing) discretion object to the
+// full two-section shape so readers never have to null-check.
+export function normalizeDiscretion(d) {
+	if (!d || typeof d !== "object") return emptyDiscretion();
+	return {
+		defaults: Array.isArray(d.defaults) && d.defaults.length
+			? d.defaults.map(String)
+			: [...DISCRETION_DEFAULTS],
+		rules: Array.isArray(d.rules) ? d.rules.filter(Boolean) : [],
+	};
+}
+
 export function generateIdentity() {
 	const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 	return {
@@ -241,6 +271,7 @@ export class MessagingService {
 				members: coordinatorId ? [coordinatorId] : [],
 				createdBy: coordinatorId || "system",
 				createdAt: new Date(this.now()).toISOString(),
+				discretion: emptyDiscretion(),
 			};
 			this.store.putChannel(channel);
 		} else if (coordinatorId && !channel.members.includes(coordinatorId)) {
@@ -296,8 +327,62 @@ export class MessagingService {
 			members: [...new Set([...(createdBy ? [createdBy] : []), ...members])],
 			createdBy: createdBy || null,
 			createdAt: new Date(this.now()).toISOString(),
+			discretion: emptyDiscretion(),
 		};
 		return this.store.putChannel(channel);
+	}
+
+	// ---- per-channel discretion (DISCRETION.md analog, MUSE_INTERNALS §1.6) ----
+
+	// Read the two-section policy for a channel. Members and observing
+	// coordinators may read it — the observing hierarchy respects the policy
+	// the same way it respects the traffic.
+	discretionFor(agentId, channelId) {
+		const channel = this.store.getChannel(channelId);
+		if (!channel) return null;
+		if (!canObserve(this.store, agentId, channel))
+			throw Object.assign(
+				new Error("not a member and not an observing coordinator"),
+				{ status: 403 },
+			);
+		return normalizeDiscretion(channel.discretion);
+	}
+
+	// Record a user rule VERBATIM (the rule itself, not only the detail that
+	// came up). `kind` groups rules for standing-rule promotion: a repeated
+	// approval of the same kind marks every rule of that kind `standing: true`
+	// on THIS channel only.
+	recordDiscretionRule(agentId, channelId, { text, kind = "", recordedFrom = "" } = {}) {
+		const channel = this.store.getChannel(channelId);
+		if (!channel) return null;
+		if (!canObserve(this.store, agentId, channel))
+			throw Object.assign(
+				new Error("not a member and not an observing coordinator"),
+				{ status: 403 },
+			);
+		if (!text || typeof text !== "string" || !text.trim())
+			throw Object.assign(new Error("rule text required (recorded verbatim)"), {
+				status: 400,
+			});
+		const discretion = normalizeDiscretion(channel.discretion);
+		const k = String(kind || "").trim();
+		const rule = {
+			id: randomUUID(),
+			text: text.trim(),
+			kind: k,
+			recordedFrom: recordedFrom || agentId,
+			recordedAt: new Date(this.now()).toISOString(),
+			standing: false,
+		};
+		// Repeated approval of the same kind -> standing for every rule of
+		// that kind (including this one), scoped to this channel.
+		if (k && discretion.rules.some((r) => r && r.kind === k)) {
+			for (const r of discretion.rules) if (r && r.kind === k) r.standing = true;
+			rule.standing = true;
+		}
+		discretion.rules.push(rule);
+		this.store.putChannel({ ...channel, discretion });
+		return { channel: this.store.getChannel(channelId), rule };
 	}
 
 	joinChannel(channelId, agentId) {
