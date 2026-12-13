@@ -3,17 +3,20 @@
 // within platform guardrails and every composed prompt is auditable.
 import { PLATFORM_CORE_PROMPT } from "./tenant.js";
 
-export const PROMPT_VERSION = "2.0.1"; // v2.0.1: time-tag context envelope contract (docs/MUSE_INTERNALS.md §1.9)
+export const PROMPT_VERSION = "2.0.2"; // v2.0.2: two-tier people index layer (docs/MUSE_INTERNALS.md §1.5)
 
 // Every seeded workspace file composes into the prompt (docs/SYSTEM_PROMPT.md
 // promises all of them are injected): identity/voice/ops first, then the
-// working conventions (memory, tools, heartbeat, proactive, subagents).
+// working conventions (memory + people index, tools, heartbeat, proactive,
+// subagents). The people index is cut-down on purpose — full profiles live in
+// memory/people/ and are read on demand, never injected.
 const WORKSPACE_LAYER_ORDER = [
 	"IDENTITY.md",
 	"SOUL.md",
 	"AGENTS.md",
 	"USER.md",
 	"MEMORY.md",
+	"memory/people/INDEX.md",
 	"TOOLS.md",
 	"HEARTBEAT.md",
 	"PROACTIVE_PREFERENCES.md",

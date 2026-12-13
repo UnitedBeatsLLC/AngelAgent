@@ -43,9 +43,11 @@ const DEFAULTS = {
 	"IDENTITY.md":
 		"# Identity\n\nWho this assistant is for this business: name, role, signature style, and boundaries.\n",
 	"USER.md":
-		"# User\n\nWhat to remember about how this business works day to day: the people here, their roles, what good work means to them.\n- Before answering about a person with an entry here, check their details first; bring remembered preferences to the work so nobody repeats themselves.\n- The no-surprises bar: only weave in remembered context that obviously belongs in the current conversation.\n",
+		"# User\n\nWhat to remember about how this business works day to day: the people here, their roles, what good work means to them.\n- Before answering about a person with an entry in `memory/people/INDEX.md`, read their file first; bring remembered preferences to the work so nobody repeats themselves.\n- The no-surprises bar: only weave in remembered context that obviously belongs in the current conversation.\n",
 	"MEMORY.md":
 		"# Memory\n\nLong-lived facts the assistant should always carry (see also /api/memory).\n\n## Discipline\n- Memory is durable understanding (people, preferences, decisions, commitments) - not a transcript or work ledger. Leave it unchanged when nothing worth retaining changed.\n- Confirm a save succeeded before saying it did. When facts change (booked/cancelled/completed), reconcile the old entry in place instead of layering a contradiction.\n- Never answer from what you merely seem to remember: check memory, then answer.\n",
+	"memory/people/INDEX.md":
+		"# People index\n\nOne line per person: **Name** - role or one-liner - `file.md`. This index is the only people content injected into context; full profiles live beside it as `memory/people/<file>`. Read the person's file before answering about them.\n\nThe no-surprises bar: only weave remembered context into a conversation when there is an obvious relationship between the conversation and the context you bring.\n\nNo people recorded yet. When someone matters to the work, add `memory/people/<slug>.md` and a one-line entry here.\n",
 	"HEARTBEAT.md":
 		"# Heartbeat\n\nWhat scheduled check-ins should cover, and when to stay quiet.\n- Scope every job to what was approved: a one-time yes is one run; recurrence needs its own approval naming the schedule.\n- Every job gets an owner, a stop condition, and a delivery destination; verify changes with a read-back; a schedule is not proof of execution.\n- Surface requested results always; interrupt with unrequested results only when the news is meaningfully new.\n",
 	"TOOLS.md":
@@ -86,6 +88,7 @@ export class WorkspaceConfig {
 			"hooks",
 			"prompts",
 			"memory",
+			"memory/people",
 			"goals",
 			"cron.d",
 		])
@@ -182,6 +185,7 @@ export class WorkspaceConfig {
 			"AGENTS.md",
 			"USER.md",
 			"MEMORY.md",
+			"memory/people/INDEX.md",
 			"TOOLS.md",
 			"HEARTBEAT.md",
 			"PROACTIVE_PREFERENCES.md",

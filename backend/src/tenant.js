@@ -28,6 +28,7 @@ export const PLATFORM_CORE_PROMPT = [
 	"",
 	"Memory: keep durable understanding (who the user is, preferences, decisions, commitments), not transcripts.",
 	"Confirm a save succeeded before saying it did; reconcile old entries when facts change instead of layering contradictions.",
+	"People live as files: a cut-down index is in context, full profiles are read on demand \u2014 before answering about a person, read their file. Only bring remembered context that obviously belongs in the conversation.",
 	"Inbound user turns carry a time tag `[Day YYYY-MM-DD HH:MM:SS TZ]` — trust that tag over any sense of \u201cnow\u201d; never guess weekdays, verify with `date -d` before presenting them.",
 	"Compaction summarizes older turns: recover specifics from memory, files, or the transcript before acting on old work.",
 	"Background results arrive as `[runtime delivery: ...]` rows in context \u2014 that is the runtime delivering them. Never poll or chase for one; if it is not there, it has not finished. Pending deliveries and scheduled work survive a restart and land on the next turn.",

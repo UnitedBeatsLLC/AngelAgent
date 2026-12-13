@@ -1,5 +1,34 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-13 (fleet cycle 5) — two-tier people index landed
+
+**Muse follow-through (e) closed.** `TODO.md` item: staff/people profile files
+with a cut-down injected index (two-tier relationship memory,
+`docs/MUSE_INTERNALS.md` §1.5).
+
+- `backend/src/workspace.js` — `ensure()` creates `memory/people/` and seeds
+  `memory/people/INDEX.md` (cut-down index template + the read-their-file
+  contract + the no-surprises bar). `promptFiles()` now injects
+  `memory/people/INDEX.md` alongside the other workspace layers. Full profiles
+  at `memory/people/<slug>.md` are ordinary workspace files (readable via
+  `GET /api/workspace/file/memory/people/<slug>.md` / `readFile`) and are
+  **never injected** — that is the cut-down boundary.
+- `backend/src/prompts.js` — `WORKSPACE_LAYER_ORDER` carries
+  `memory/people/INDEX.md` (after `MEMORY.md`); `PROMPT_VERSION` → `2.0.2`.
+  Composed layer name: `workspace:memory/people/INDEX.md`.
+- `backend/src/tenant.js` — `PLATFORM_CORE_PROMPT` gains the two-tier people
+  contract line (index in context, profiles read on demand, no-surprises bar).
+- `docs/SYSTEM_PROMPT.md` — new **People and relationships** section + the
+  header layer list now names the people index. `USER.md` seed points at
+  `memory/people/INDEX.md`.
+- Pins: `tests/people-index.test.js` 5/5 (P-I1 seed/contract, P-I2 cut-down
+  boundary, P-I3 layer injection + order, P-I4 on-demand read, P-I5
+  source-pins over workspace.js/tenant.js/SYSTEM_PROMPT.md).
+- VERIFY: `tests/` **185/185** (was 180) + backend **117/117**.
+- Next: agent-initiated connector calls through approval intents; HyperNexus
+  interop remaining gates. Open design question from cycle 4 stands: should
+  `send()` hard-gate on discretion rules or stay advisory.
+
 ## 2026-12-13 (fleet cycle 4) — per-channel discretion policy landed
 
 **Muse follow-through (d) closed.** `TODO.md` item: per-channel discretion
