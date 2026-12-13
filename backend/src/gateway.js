@@ -27,11 +27,15 @@ export class MockProvider {
 
 export class OpenAICompatibleProvider {
 	// Works with any OpenAI-compatible endpoint (hosted APIs and local servers alike).
-	constructor({ baseUrl, apiKey, model }) {
+	constructor({ baseUrl, apiKey, model, timeoutMs }) {
 		this.kind = "openai-compatible";
 		this.baseUrl = (baseUrl || "https://api.openai.com/v1").replace(/\/$/, "");
 		this.apiKey = apiKey || "";
 		this.model = model || "gpt-4o-mini";
+		// Router timeout (consensus plan item 5): a hung provider must fail
+		// LOUDLY at the timeout, never wedge the request forever. Injectable
+		// so the fault harness can exercise the kill path in milliseconds.
+		this.timeoutMs = timeoutMs ?? 30_000;
 	}
 	_headers() {
 		return {
@@ -42,6 +46,7 @@ export class OpenAICompatibleProvider {
 	async complete({ system, messages, model = null }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
+			signal: AbortSignal.timeout(this.timeoutMs),
 			headers: {
 				"content-type": "application/json",
 				...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
@@ -79,6 +84,7 @@ export class OpenAICompatibleProvider {
 	async completeTurn({ system, messages, tools = null }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
+			signal: AbortSignal.timeout(this.timeoutMs),
 			headers: this._headers(),
 			body: JSON.stringify({
 				model: this.model,
@@ -112,6 +118,7 @@ export class OpenAICompatibleProvider {
 	async *streamTurn({ system, messages, tools = null }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
+			signal: AbortSignal.timeout(this.timeoutMs),
 			headers: this._headers(),
 			body: JSON.stringify({
 				model: this.model,
@@ -208,6 +215,7 @@ export class OpenAICompatibleProvider {
 	async *streamComplete({ system, messages }) {
 		const res = await fetch(`${this.baseUrl}/chat/completions`, {
 			method: "POST",
+			signal: AbortSignal.timeout(this.timeoutMs),
 			headers: this._headers(),
 			body: JSON.stringify({
 				model: this.model,

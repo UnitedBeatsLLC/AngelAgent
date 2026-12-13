@@ -262,3 +262,63 @@ test("F6: pgvector degradation falls back to the local index (fail-soft)", async
 		server.close();
 	}
 });
+
+// ---- F7: router timeout (consensus plan item 5 — "router timeouts") --------
+// The contract: a hung provider must fail LOUDLY at the timeout with a
+// recognizable error, never wedge the request forever. The fault is a stub
+// server that accepts the connection and never responds.
+test("F7: hung provider times out loudly, never wedges", async () => {
+	const { createServer } = await import("node:http");
+	const { OpenAICompatibleProvider } = await import("../src/gateway.js");
+	// Stub that accepts and hangs — the classic router-timeout fault.
+	const srv = createServer(() => {
+		/* never respond */
+	});
+	await new Promise((r) => srv.listen(0, r));
+	const baseUrl = `http://127.0.0.1:${srv.address().port}/v1`;
+	const provider = new OpenAICompatibleProvider({
+		baseUrl,
+		model: "test-model",
+		timeoutMs: 500, // short so the test finishes in ms, not the 30s default
+	});
+	try {
+		// complete() must reject with a timeout-flavored error, not hang.
+		const t0 = Date.now();
+		let threw = null;
+		try {
+			await provider.complete({
+				system: "s",
+				messages: [{ role: "user", content: "hello" }],
+			});
+		} catch (e) {
+			threw = e;
+		}
+		const elapsed = Date.now() - t0;
+		assert.ok(threw, "complete() must throw against a hung provider");
+		assert.match(
+			String(threw.message || threw),
+			/timeout|abort|TimeoutError/i,
+			`timeout error should be recognizable, got: ${threw.message}`,
+		);
+		assert.ok(elapsed < 5000, `complete() must be bounded (took ${elapsed}ms)`);
+
+		// completeTurn() same contract.
+		threw = null;
+		try {
+			await provider.completeTurn({
+				system: "s",
+				messages: [{ role: "user", content: "hello" }],
+			});
+		} catch (e) {
+			threw = e;
+		}
+		assert.ok(threw, "completeTurn() must throw against a hung provider");
+		assert.match(
+			String(threw.message || threw),
+			/timeout|abort|TimeoutError/i,
+			`timeout error should be recognizable, got: ${threw.message}`,
+		);
+	} finally {
+		srv.close();
+	}
+});

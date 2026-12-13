@@ -42,8 +42,8 @@ the host by every tenant-zero soak (criterion (e)) — day 1: 5/5 green.
       resume recovers, rollback still works after the cycle
 - [x] **F2** provider stream death mid-SSE: the pre-fault frame survives, the
       stream CLOSES (no hang); death surfaces as an error frame or clean close
-- [ ] Postgres/pgvector degradation: memory search fail-soft behavior (needs a
-      pg fault harness — the pgvector backend is pluggable, low risk)
+- [x] **F6** Postgres/pgvector degradation: memory search fail-soft behavior
+      (local index answers when the vector backend is down)
 - [x] **F3** worker/supervisor restart: objective + task state survives a
       restart with no lost and no duplicate runs (background result delivery
       remains TODO)
@@ -51,3 +51,6 @@ the host by every tenant-zero soak (criterion (e)) — day 1: 5/5 green.
       isolates a runaway tenant's 429s from a quiet tenant's budget
 - [x] **F4** PII/chat-content boundary: aggregates + audit rows never carry
       chat payloads (sentinel-based test)
+- [x] **F7** router timeout: a hung provider fails LOUDLY at the timeout
+      (`AbortSignal.timeout` on every `OpenAICompatibleProvider` fetch),
+      never wedges the request
