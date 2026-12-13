@@ -1,5 +1,37 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-13 (fleet cycle 6) — agent-initiated connector calls through approval intents
+
+**TODO.md L152 closed.** The tool loop can now name `connector.list` /
+`connector.tools` / `connector.call` and dispatch them locally through
+`mcp-client`, with fail-closed approval classification.
+
+- `backend/src/tools.js` — `CONNECTOR_TOOL_DEFS` (three model-visible tool
+  defs appended to the tool list inside `runToolLoop`). `classifyKernelTool`
+  widened to `(name, input = {})`: `connector.list`/`connector.tools` are
+  safe; `connector.call` is **fail-closed** `requiresApproval: true` with the
+  approval kind derived from the **inner** `input.tool` name
+  (delete/remove/purge/kill/destroy → `delete`, purchase/pay/checkout/ →
+  `purchase`, else `send`; missing inner name → `send`).
+- `backend/src/agent.js` — new `dispatchToolCall(tenant, call)`: `connector.*`
+  goes through `clientForConnector` + `McpClient` (never the kernel);
+  everything else falls through to `kernel.callTool`. Audit
+  `connector.tool_called` `{name, tool, ok}`. Errors return as strings (never
+  throws). `runToolLoop` builds `allTools = [...(tools||[]), ...CONNECTOR_TOOL_DEFS]`
+  and classifies with `classifyKernelTool(call.name, call.input)`. Both the
+  non-approval execution path and `resumeAfterApproval`'s approved path route
+  through `dispatchToolCall`. **Bug found and fixed this cycle:**
+  `resumeAfterApproval` referenced an undefined `kernel` variable — changed
+  to `this.kernelFor(tenant)`.
+- Pins: `tests/connector-agent-call.test.js` 6/6 (C-A1 classification,
+  C-A2 connector.list dispatch, C-A3 connector.call + audit, C-A3b missing
+  connector = error string, C-A5 tool defs shape, C-A4 full
+  approval→resume→MCP integration through the HTTP API).
+- VERIFY: `tests/` **191/191** (was 185) + backend **117/117**.
+- Next: HyperNexus harness integration (TODO.md L153 — BLOCKED on the
+  HyperNexus lane's registry adoption). Open design question from cycle 4
+  stands: should `send()` hard-gate on discretion rules or stay advisory.
+
 ## 2026-12-13 (fleet cycle 5) — two-tier people index landed
 
 **Muse follow-through (e) closed.** `TODO.md` item: staff/people profile files

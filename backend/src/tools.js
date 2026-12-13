@@ -13,6 +13,42 @@ export const TOOL_REGISTRY = [
   { name: 'record.delete', scope: 'data', approvalClass: 'delete', description: 'Delete a tenant record' },
 ];
 
+// Agent-facing connector tools (A9 follow-up): the tool loop dispatches these
+// LOCALLY through mcp-client.js, not through the kernel. Discovery is safe;
+// connector.call is an external effect and always carries an approval intent.
+export const CONNECTOR_TOOL_DEFS = [
+  {
+    name: 'connector.list',
+    description:
+      'List registered connectors for this tenant (name and kind only; no credentials).',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'connector.tools',
+    description:
+      'List the tools a registered connector exposes (live MCP tools/list).',
+    input_schema: {
+      type: 'object',
+      properties: { connector: { type: 'string' } },
+      required: ['connector'],
+    },
+  },
+  {
+    name: 'connector.call',
+    description:
+      'Call a tool on a registered connector. Requires human approval before it runs.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        connector: { type: 'string' },
+        tool: { type: 'string' },
+        arguments: { type: 'object' },
+      },
+      required: ['connector', 'tool'],
+    },
+  },
+];
+
 // Kernel MCP tools (SPEC B1 part 2): read-only tools run directly; anything
 // effectful or unknown fails closed into an approval intent.
 const SAFE_KERNEL_TOOLS = new Set([
@@ -24,7 +60,20 @@ const SAFE_KERNEL_TOOLS = new Set([
   'system_status', 'hello_world', 'memory_scratchpad_get', 'repograph_stats',
 ]);
 
-export function classifyKernelTool(name) {
+export function classifyKernelTool(name, input = {}) {
+  // Connector tools (dispatched locally via mcp-client, not the kernel).
+  // Discovery is safe; connector.call FAILS CLOSED to an approval intent,
+  // with the approval kind classified from the inner connector tool name.
+  if (name === 'connector.list' || name === 'connector.tools')
+    return { requiresApproval: false, approvalKind: null };
+  if (name === 'connector.call') {
+    const inner = String(input.tool || '');
+    if (/(delete|remove|purge|kill|destroy)/i.test(inner))
+      return { requiresApproval: true, approvalKind: 'delete' };
+    if (/(purchase|pay|checkout|billing|invoice|card)/i.test(inner))
+      return { requiresApproval: true, approvalKind: 'purchase' };
+    return { requiresApproval: true, approvalKind: 'send' };
+  }
   if (SAFE_KERNEL_TOOLS.has(name)) return { requiresApproval: false, approvalKind: null };
   if (/(delete|remove|purge|kill|destroy)/i.test(name)) return { requiresApproval: true, approvalKind: 'delete' };
   if (/(purchase|pay|checkout|billing|invoice|card)/i.test(name)) return { requiresApproval: true, approvalKind: 'purchase' };

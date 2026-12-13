@@ -1,8 +1,9 @@
 // Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
-import { toolAllowed, classifyKernelTool } from "./tools.js";
+import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS } from "./tools.js";
 import { KernelClient } from "./kernel.js";
+import { clientForConnector } from "./mcp-client.js";
 import { GatewayTurnClient, providerForTenant } from "./gateway.js";
 import { nextRun } from "./store.js";
 import { WorkspaceConfig } from "./workspace.js";
@@ -710,9 +711,73 @@ export class AgentRuntime {
 		});
 	}
 
+	// Dispatch one tool call: connector.* goes through mcp-client (local, the
+	// connector registry is backend state); everything else through the kernel.
+	// Fail-closed by construction — an unregistered connector or a failed
+	// handshake returns an error string the model can react to, never a throw.
+	async dispatchToolCall(tenant, call) {
+		try {
+			if (call.name === "connector.list") {
+				const connectors = this.store.listConnectors(tenant.id);
+				return JSON.stringify(
+					connectors.map((c) => ({ name: c.name, kind: c.kind })),
+				);
+			}
+			if (call.name === "connector.tools" || call.name === "connector.call") {
+				const c = this.store.getConnector(
+					tenant.id,
+					String(call.input?.connector || ""),
+				);
+				if (!c) return `Error: connector not found: ${call.input?.connector}`;
+				const client = clientForConnector(c);
+				try {
+					await client.connect();
+					if (call.name === "connector.tools") {
+						const list = await client.listTools();
+						return JSON.stringify(
+							list.map((t) => ({
+								name: t.name,
+								description: t.description || null,
+							})),
+						);
+					}
+					const result = await client.callTool(
+						String(call.input?.tool || ""),
+						call.input?.arguments || {},
+					);
+					this.store.audit(tenant.id, "agent", "connector.tool_called", {
+						name: c.name,
+						tool: call.input?.tool,
+						ok: !result?.isError,
+					});
+					return JSON.stringify(result);
+				} catch (err) {
+					if (call.name === "connector.call")
+						this.store.audit(tenant.id, "agent", "connector.tool_called", {
+							name: c.name,
+							tool: call.input?.tool,
+							ok: false,
+						});
+					return `Error: ${String(err?.message || err)}`;
+				} finally {
+					client.close();
+				}
+			}
+		} catch (err) {
+			return `Error: ${String(err?.message || err)}`;
+		}
+		const kernel = this.kernelFor(tenant);
+		return await kernel
+			.callTool(call.name, call.input)
+			.catch((err) => `Error: ${String(err?.message || err)}`);
+	}
+
 	async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
 		const kernel = this.kernelFor(tenant);
 		const prompt = this.promptFor(tenant, session.role);
+		// Agent-facing connector tools ride alongside kernel tools; the loop
+		// dispatches them locally through mcp-client (see dispatchToolCall).
+		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS];
 		let messages = checkpoint.messages;
 		let iteration = checkpoint.iteration || 0;
 		while (iteration < MAX_TOOL_ITERATIONS) {
@@ -722,7 +787,7 @@ export class AgentRuntime {
 				for await (const evt of kernel.streamTurn({
 					system: prompt.text,
 					messages,
-					tools,
+					tools: allTools,
 				})) {
 					if (evt.type === "delta") yield { type: "delta", text: evt.text };
 					if (evt.type === "turn") turn = evt;
@@ -731,7 +796,7 @@ export class AgentRuntime {
 				turn = await kernel.completeTurn({
 					system: prompt.text,
 					messages,
-					tools,
+					tools: allTools,
 				});
 			}
 			this.gateway.record(tenant.id, kernel.kind || "kernel", turn.usage, true);
@@ -771,7 +836,7 @@ export class AgentRuntime {
 			// Handle tool calls one at a time so an approval pause never loses prior results.
 			let paused = null;
 			for (const call of turn.toolCalls) {
-				const cls = classifyKernelTool(call.name);
+				const cls = classifyKernelTool(call.name, call.input);
 				// Tenants without explicit role config run with the demo default: owner = all tools.
 				const roleTools = tenant.roles?.[session.role]?.tools;
 				const roleAllowed =
@@ -835,9 +900,7 @@ export class AgentRuntime {
 				}
 				const resultText = !roleAllowed
 					? `Error: role ${session.role} is not allowed to use tool ${call.name}`
-					: await kernel
-							.callTool(call.name, call.input)
-							.catch((err) => `Error: ${String(err?.message || err)}`);
+					: await this.dispatchToolCall(tenant, call);
 				if (stream)
 					yield {
 						type: "tool",
@@ -879,20 +942,18 @@ export class AgentRuntime {
 		return { status: "max_iterations", checkpointId: checkpoint.id };
 	}
 
-	// Resume a checkpoint paused on an approval. Approved: execute the tool via
-	// the kernel and keep looping. Denied: feed the denial back as the tool
-	// result so the model can adapt instead of hanging.
+	// Resume a checkpoint paused on an approval. Approved: execute the tool
+	// (connector calls go through mcp-client, kernel tools through the kernel)
+	// and keep looping. Denied: feed the denial back as the tool result so the
+	// model can adapt instead of hanging.
 	async resumeAfterApproval({ tenant, session, approval }) {
 		const checkpoint = this.store.getCheckpoint(approval.payload?.checkpointId);
 		if (!checkpoint || checkpoint.status !== "awaiting_approval") return null;
 		const call = checkpoint.pending?.toolCall;
 		if (!call) return null;
-		const kernel = this.kernelFor(tenant);
 		const resultText =
 			approval.status === "approved"
-				? await kernel
-						.callTool(call.name, call.input)
-						.catch((err) => `Error: ${String(err?.message || err)}`)
+				? await this.dispatchToolCall(tenant, call)
 				: "Error: a human denied this tool call. Do not retry it; adapt your plan or ask the user.";
 		this.store.audit(
 			tenant.id,
@@ -923,7 +984,7 @@ export class AgentRuntime {
 			pending: null,
 			messages,
 		});
-		const tools = await kernel.listTools().catch(() => []);
+		const tools = await this.kernelFor(tenant).listTools().catch(() => []);
 		const gen = this.runToolLoop({
 			tenant,
 			session,
