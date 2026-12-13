@@ -77,6 +77,18 @@ const WEEKDAY_NAMES = [
 ];
 const TIME_TAG_RE = /^\[(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [^\]]+\]\n/;
 
+// Background result delivery (docs/MUSE_INTERNALS.md §1.1 — push-based result
+// bus). A finished background job's result lands in the target session's
+// context as a bracketed runtime-delivery row; the model is told to treat it
+// as arrived-automatically and never poll for it. The envelope is also the
+// marker that keeps the time-tag pass from treating the row as a user arrival.
+const DELIVERY_RE = /^\[runtime delivery:/;
+
+export function deliveryEnvelope(d) {
+	const head = `[runtime delivery: ${d.kind}${d.refId ? ` ${d.refId}` : ""}]`;
+	return `${head}${d.title ? `\n${d.title}` : ""}\n${d.content}`;
+}
+
 export function timeTagFor(ts = new Date()) {
 	const d = ts instanceof Date ? ts : new Date(ts);
 	if (Number.isNaN(d.getTime())) return null;
@@ -103,10 +115,11 @@ export function withTimeTag(content, ts = new Date()) {
 
 // Model-visible history: user turns get their arrival-time tag; everything else
 // passes through unchanged. Synthetic user rows without `ts` (compaction
-// summaries) are left untagged — they are not arrivals.
+// summaries) and runtime-delivery rows are left untagged — they are not
+// user arrivals.
 export function modelMessages(messages) {
 	return (messages || []).map((m) => {
-		if (m.role === "user" && m.ts) {
+		if (m.role === "user" && m.ts && !DELIVERY_RE.test(String(m.content ?? ""))) {
 			return { role: "user", content: withTimeTag(m.content, m.ts) };
 		}
 		return { role: m.role, content: m.content };
@@ -132,7 +145,33 @@ export class AgentRuntime {
 		return composePrompt({ tenant, role, workspaceFiles });
 	}
 
+	// Background result delivery (MUSE_INTERNALS §1.1): results that finished
+	// while we were away land in the session transcript at the start of the
+	// NEXT turn, as bracketed runtime-delivery rows — the model never polls or
+	// chases for them. Pending rows live in the store, so a restart cannot drop
+	// one (it flushes on the first turn after reload). Marked delivered in the
+	// same step so each result is sent once.
+	flushDeliveries(sessionId) {
+		const pending = this.store.pendingDeliveries(sessionId);
+		if (!pending.length) return 0;
+		for (const d of pending) {
+			this.store.addMessage(sessionId, {
+				role: "user",
+				content: deliveryEnvelope(d),
+				meta: {
+					delivery: true,
+					kind: d.kind,
+					refId: d.refId,
+					deliveryId: d.id,
+				},
+			});
+		}
+		this.store.markDeliveries(pending.map((d) => d.id));
+		return pending.length;
+	}
+
 	async chat({ tenant, session, userText }) {
+		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
 			trimHistory(
@@ -166,6 +205,7 @@ export class AgentRuntime {
 	// Streaming variant of chat(): yields delta events as the provider produces
 	// them, persists the assembled assistant message at the end (SPEC B1).
 	async *chatStream({ tenant, session, userText }) {
+		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
 			trimHistory(
@@ -460,11 +500,21 @@ export class AgentRuntime {
 			? await this.chatWithTools({ tenant, session: child, userText: task })
 			: await this.chat({ tenant, session: child, userText: task });
 		const summary = out.message?.content || out.content || "";
-		this.store.addMessage(session.id, {
-			role: "assistant",
-			content: `[subagent ${child.id} completed]\n${String(summary).slice(0, 4000)}`,
-			meta: { subagentId: child.id, subagentStatus: out.status || "completed" },
+		// Background result delivery (MUSE_INTERNALS §1.1): the subagent's result
+		// is written onto the result bus targeting the parent session, then
+		// flushed into the parent's transcript now (this call is synchronous, so
+		// the caller already holds the summary — the row is for later turns).
+		// Routing through the bus means a crash between write and flush still
+		// delivers on the parent's next turn instead of losing the result.
+		this.store.addDelivery({
+			tenantId: tenant.id,
+			sessionId: session.id,
+			kind: "subagent",
+			refId: child.id,
+			title: `Subagent: ${String(task).slice(0, 60)}`,
+			content: String(summary).slice(0, 4000),
 		});
+		this.flushDeliveries(session.id);
 		this.store.audit(tenant.id, session.userId, "subagent.done", {
 			sessionId: session.id,
 			subagentId: child.id,
@@ -525,16 +575,34 @@ export class AgentRuntime {
 				session,
 				userText: task.objectivePrompt,
 			});
+			const result = String(out.message.content || "").slice(0, 2000);
 			this.store.updateTask(task.id, {
 				sessionId: session.id,
 				status: "in-progress",
 				lastRunAt: now,
-				lastResult: String(out.message.content || "").slice(0, 2000),
+				lastResult: result,
 				nextRunAt: nextRun(task.schedule),
 			});
+			// Background result delivery (MUSE_INTERNALS §1.1): a finished
+			// objective lands in the notifying session's context on ITS next
+			// turn — the owner does not have to open the objective session or
+			// poll `lastResult`. Skipped when the run session IS the notify
+			// session (the chat turn already put the result there).
+			const notify = task.notifySessionId;
+			if (notify && notify !== session.id) {
+				this.store.addDelivery({
+					tenantId: tenant.id,
+					sessionId: notify,
+					kind: "objective",
+					refId: task.id,
+					title: task.title,
+					content: result,
+				});
+			}
 			this.store.audit(tenant.id, "objective-worker", "objective.ran", {
 				taskId: task.id,
 				sessionId: session.id,
+				deliveredTo: notify && notify !== session.id ? notify : null,
 			});
 			ran.push({
 				taskId: task.id,
@@ -568,6 +636,7 @@ export class AgentRuntime {
 	}
 
 	async chatWithTools({ tenant, session, userText }) {
+		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
 			await this.compactedHistory(
@@ -605,6 +674,7 @@ export class AgentRuntime {
 
 	// Streaming variant: yields delta / tool / approval_required / done events.
 	async *chatWithToolsStream({ tenant, session, userText }) {
+		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
 			await this.compactedHistory(

@@ -1,5 +1,49 @@
 # AngelAgent - Handoff Log
 
+## 2026-12-12 (fleet cycle 3) — background result delivery + restart-recovery landed
+
+**Muse follow-through (c) closed.** `TODO.md` item: background result delivery
+into later turns (subagent/scheduled results arrive as context, never polled) +
+restart-recovery contract (`docs/MUSE_INTERNALS.md` §1.1).
+
+- `backend/src/store.js` — durable result bus: `db.deliveries` with
+  `addDelivery` / `pendingDeliveries` / `markDeliveries` / `listDeliveries`
+  (tenant-teardown swept). Rows carry `{kind, refId, title, content}` and a
+  `pending` → `delivered` lifecycle.
+- `backend/src/agent.js` — `flushDeliveries(sessionId)` runs at the start of
+  all four turn paths (chat, chatStream, chatWithTools, chatWithToolsStream):
+  pending results are written into the transcript as
+  `[runtime delivery: <kind> <refId>]` rows and marked delivered in the same
+  step (sent once). Delivery rows skip the time-tag pass — they are not user
+  arrivals (`DELIVERY_RE`). Producers: `spawnSubagent` routes the summary
+  through the bus targeting the parent session (then flushes immediately —
+  sync call, so the caller already holds it; a crash between write and flush
+  still delivers next turn); `runObjectives` delivers `lastResult` to the new
+  `task.notifySessionId` when set and different from the run session.
+- `backend/src/server.js` — `/api/tasks` and `/api/objectives` accept
+  `notifySessionId` (tasks default it from `sessionId`).
+- Prompt contract (`PLATFORM_CORE_PROMPT` + `docs/SYSTEM_PROMPT.md` §Context
+  discipline → Deliveries): results arrive as `[runtime delivery: ...]` rows
+  from the runtime; never poll or chase; a missing delivery means "not
+  finished"; pending deliveries + scheduled work survive a restart and land on
+  the next turn.
+- Docs: `TODO.md` check-off, `docs/MUSE_INTERNALS.md` §1.1 + gap table marked
+  closed.
+- Pins: `tests/background-delivery.test.js` 7/7 (flush into later turn,
+  sent-once, restart-recovery across a store reload, subagent → parent,
+  objective → notify session, no time tag on deliveries, prompt source pin).
+  VERIFY `tests/` 173/173 and `npm --prefix backend test` 117/117.
+
+Note: the subagent transcript row changed shape — it is now a
+`[runtime delivery: subagent ...]` row (role `user`, `meta.delivery: true`)
+instead of a bare assistant `[subagent X completed]` line, so the model can
+tell delivered results from its own words. No test pinned the old shape.
+
+Next Muse item: (d) per-channel discretion policy for the messaging layer
+(DISCRETION.md analog per channel), then (e) staff/people profile files with a
+cut-down injected index. Agent-initiated connector calls through approval
+intents; HyperNexus interop remaining gates.
+
 ## 2026-12-12 (fleet cycle 2) — memory provenance + memory_explain landed
 
 **Muse follow-through (b) closed.** `TODO.md` item: source/supersede chain on

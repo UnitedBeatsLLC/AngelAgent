@@ -32,6 +32,14 @@ objectives record results in the store. **Gap:** no background result delivery
 into a later turn; no runtime recovery contract across restarts (our checkpoints
 survive restarts, which is the same idea for tool turns).
 
+> **Closed 2026-12-12 (fleet cycle 3):** durable result bus (`db.deliveries` in
+> `store.js`) + `flushDeliveries` at every turn entry — background results land
+> as `[runtime delivery: ...]` rows in the next turn's context, marked
+> delivered once. `spawnSubagent` delivers to the parent session;
+> `runObjectives` delivers to `task.notifySessionId`. Pending rows survive a
+> store reload (pinned by `tests/background-delivery.test.js` D-V3) and the
+> prompt names the never-poll + restart-recovery contract.
+
 ### 1.2 Compaction is *disclosed* to the model, with a recovery contract
 >
 > "Compaction summarizes older messages… The summary may omit details… When
@@ -245,7 +253,7 @@ in `docs/ai/testing/PARITY.md`/`IDEAS.md` where relevant, not platform gaps.
 
 | Muse mechanism | AngelAgent today | Action |
 |---|---|---|
-| Push-based result bus + runtime recovery | checkpoints survive restarts; subagent results inline | TODO: background delivery |
+| Push-based result bus + runtime recovery | durable `db.deliveries` + flush-at-turn-entry (`[runtime delivery: ...]`) | DONE 2026-12-12 |
 | Compaction disclosed + recovery contract | compaction exists silently | Adopt in prompt |
 | Deferred tool namespaces | scoped manifest (authz) | IDEAS |
 | memory provenance + memory_explain | source + supersede chain on facts, `GET /api/memory/<id>/explain` | DONE 2026-12-12 |

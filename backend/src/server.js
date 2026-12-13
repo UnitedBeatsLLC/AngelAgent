@@ -1763,6 +1763,7 @@ const server = createServer(async (req, res) => {
 				objectivePrompt: b.prompt,
 				schedule,
 				nextRunAt: firstDue,
+				notifySessionId: b.notifySessionId || null,
 			});
 			store.audit(t.id, "user", "objective.created", {
 				taskId: created.id,
@@ -1878,6 +1879,7 @@ const server = createServer(async (req, res) => {
 					sessionId: b.sessionId || null,
 					title: b.title,
 					schedule: b.schedule || null,
+					notifySessionId: b.notifySessionId || b.sessionId || null,
 				}),
 			);
 		}

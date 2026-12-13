@@ -94,6 +94,9 @@ test("chat() sends model-visible history with the time tag on the user turn", as
 		listMessages() {
 			return [{ role: "user", content: "ping", ts: when.toISOString() }];
 		},
+		pendingDeliveries() {
+			return [];
+		},
 		audit() {},
 	};
 	const gateway = {

@@ -9,6 +9,10 @@ export const emptyDb = () => ({
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
   settings: {}, pushSubs: [], spaces: {},
+  // Background result delivery (docs/MUSE_INTERNALS.md §1.1 push-based result
+  // bus): durable inbox of results waiting to land in a session's context.
+  // Survives restart — a pending row is still pending after reload.
+  deliveries: {},
   // connector pairing (A2A_EXTENSION_SPEC §4.2): one-time codes minted by the
   // operator, consumed once by an extension install; connectorTokens are the
   // per-install scoped credentials the extension keeps afterwards.
@@ -96,9 +100,12 @@ export class Store {
   listMessages(sessionId) { return this.db.messages[sessionId] || []; }
 
   // ---- tasks + scheduled tasks / heartbeat ----
-  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user', objectivePrompt = null, nextRunAt = undefined }) {
+  createTask({ tenantId, sessionId = null, title, schedule = null, createdBy = 'user', objectivePrompt = null, nextRunAt = undefined, notifySessionId = null }) {
     const t = {
       id: this.id(), tenantId, sessionId, title, schedule, objectivePrompt, lastResult: null,
+      // Where a finished run's result gets delivered (MUSE_INTERNALS §1.1).
+      // Distinct from sessionId, which is the run session.
+      notifySessionId,
       status: 'todo', createdBy, createdAt: this.now(), updatedAt: this.now(),
       // callers may override the first due time (recurring work items are due
       // on creation, then reschedule +everyMinutes after each run)
@@ -118,6 +125,40 @@ export class Store {
   // Single-row removal (v0.43.31): the delete-class twin of updateTask. The
   // teardown cascade stays the bulk path; this is the targeted one.
   deleteTask(id) { if (!this.db.tasks[id]) return false; delete this.db.tasks[id]; this.save(); return true; }
+
+  // ---- background result delivery (MUSE_INTERNALS §1.1: push-based result bus) ----
+  // A background job's completion is written here and lands in the target
+  // session's context on its next turn — the model never polls for it. Rows
+  // are durable (in the same JSON document as everything else), so a restart
+  // cannot lose an undelivered result.
+  addDelivery({ tenantId, sessionId, kind, refId = null, title = '', content }) {
+    const d = {
+      id: this.id(), tenantId, sessionId, kind, refId, title,
+      content: String(content ?? ''), status: 'pending',
+      createdAt: this.now(), deliveredAt: null,
+    };
+    this.db.deliveries[d.id] = d; this.save(); return d;
+  }
+  pendingDeliveries(sessionId) {
+    return Object.values(this.db.deliveries)
+      .filter(d => d.sessionId === sessionId && d.status === 'pending')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  markDeliveries(ids) {
+    const now = this.now();
+    let n = 0;
+    for (const id of ids) {
+      const d = this.db.deliveries[id];
+      if (d && d.status === 'pending') { d.status = 'delivered'; d.deliveredAt = now; n++; }
+    }
+    if (n) this.save();
+    return n;
+  }
+  listDeliveries(tenantId, sessionId = null) {
+    return Object.values(this.db.deliveries)
+      .filter(d => d.tenantId === tenantId && (!sessionId || d.sessionId === sessionId))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
 
   // ---- approval gates (send/purchase/delete class) ----
   createApproval({ tenantId, sessionId, kind, summary, payload = {} }) {
@@ -483,6 +524,8 @@ export class Store {
     purged.approvals = sweep(this.db.approvals);
     purged.facts = sweep(this.db.facts);
     purged.checkpoints = sweep(this.db.checkpoints);
+    // background deliveries are tenant-owned bus rows (they carry content).
+    purged.deliveries = sweep(this.db.deliveries);
     // R-6 stakeholders are tenant-owned: the exit path clears them too.
     purged.stakeholders = sweep(this.db.stakeholders);
     // connectors are keyed `${tenantId}:${name}` - prefix match also catches
