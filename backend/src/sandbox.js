@@ -93,6 +93,7 @@ export class SandboxManager {
 		return [...this.sessions.values()].map((s) => ({
 			id: s.id,
 			userId: s.userId,
+			tenantId: s.tenantId || null,
 			status: s.status,
 			paused: !!s.paused,
 			hypervisor: !!s.hypervisor,
@@ -101,13 +102,26 @@ export class SandboxManager {
 		}));
 	}
 
+	// portForTenant (TODO L136 wiring): resolve a tenant to its sandbox
+	// session's in-VM Postgres port. Sessions carry the owning tenantId (set at
+	// create); a tenant with no session, or a session with no guestPort, maps
+	// to null so PgVectorStore falls back to the shared guestPort.
+	portForTenant(tenantId) {
+		if (!tenantId) return null;
+		for (const s of this.sessions.values()) {
+			if (s.tenantId === tenantId && typeof s.guestPort === "number")
+				return s.guestPort;
+		}
+		return null;
+	}
+
 	chFor(session) {
 		return session?.supervisorUserId
 			? new SupervisorClient().clientFor(session.supervisorUserId)
 			: new CloudHypervisorClient();
 	}
 
-	async create(userId) {
+	async create(userId, tenantId = null) {
 		if (this.driver === "cloud-hypervisor" && process.env.CH_SUPERVISOR_URL) {
 			// Multi-VM mode: the WSL supervisor spawns a dedicated VMM (own API
 			// socket, vsock relay port, and persistent disk) for this user.
@@ -119,6 +133,7 @@ export class SandboxManager {
 			const session = {
 				id: randomUUID(),
 				userId,
+				tenantId,
 				status: "running",
 				paused: false,
 				snapshots: [],
@@ -152,6 +167,7 @@ export class SandboxManager {
 			const session = {
 				id: randomUUID(),
 				userId,
+				tenantId,
 				status: "running",
 				paused: false,
 				snapshots: [],
@@ -161,10 +177,11 @@ export class SandboxManager {
 			return session;
 		}
 		if (this.driver !== "workspace")
-			return { id: null, userId, status: "disabled", ...this.capabilities() };
+			return { id: null, userId, tenantId, status: "disabled", ...this.capabilities() };
 		const session = {
 			id: randomUUID(),
 			userId,
+			tenantId,
 			status: "running",
 			paused: false,
 			snapshots: [],

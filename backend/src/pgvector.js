@@ -69,12 +69,13 @@ export class PgVectorStore {
 	}
 
 	// Build the psql arg list for one call — the port is per-tenant when
-	// `guestPortFor` is set, otherwise the shared default.
+	// `guestPortFor` resolves one, otherwise the shared default. A callback
+	// that returns null/undefined (tenant has no dedicated VM) falls back to
+	// the shared port rather than shipping `-p null` to psql.
 	_guestArgs(tenantId) {
-		const port =
-			tenantId && this.guestPortFor
-				? this.guestPortFor(tenantId)
-				: this.guestPort;
+		const routed =
+			tenantId && this.guestPortFor ? this.guestPortFor(tenantId) : null;
+		const port = typeof routed === "number" ? routed : this.guestPort;
 		return [
 			"-h",
 			this.guestHost,

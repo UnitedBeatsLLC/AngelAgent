@@ -70,7 +70,13 @@ const messaging = new MessagingService(store, {
 const push = new PushService(store);
 runtime.push = push;
 // Postgres vector memory (opt-in): ANGELAGENT_PG=on (psql CLI transport).
-const pg = process.env.ANGELAGENT_PG === "on" ? new PgVectorStore() : null;
+// guestPortFor (TODO L136 wiring): guest-transport calls route to the owning
+// tenant's sandbox-session Postgres port; a tenant with no dedicated VM falls
+// back to the shared guestPort inside PgVectorStore.
+const pg =
+	process.env.ANGELAGENT_PG === "on"
+		? new PgVectorStore({ guestPortFor: (tenantId) => sandbox.portForTenant(tenantId) })
+		: null;
 if (pg)
 	pg.ensureSchema().catch((err) =>
 		console.error("pg schema init failed:", err.message),
@@ -1510,7 +1516,11 @@ const server = createServer(async (req, res) => {
 			return json(res, 200, sandbox.list());
 		if (p === "/api/sandbox/sessions" && req.method === "POST") {
 			const b = await body(req);
-			return json(res, 201, await sandbox.create(b.userId || "demo-user"));
+			return json(
+				res,
+				201,
+				await sandbox.create(b.userId || "demo-user", b.tenantId || null),
+			);
 		}
 		const sbMatch = p.match(
 			/^\/api\/sandbox\/sessions\/([\w-]+)\/(exec|snapshot|rollback|pause|resume|destroy)$/,
