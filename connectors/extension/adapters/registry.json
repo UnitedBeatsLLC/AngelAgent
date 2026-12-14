@@ -12,6 +12,13 @@
       "_note": "accountBinding=true: this surface exposes per-account identity, so §12.3 #5 applies (bind + fail closed on change)."
     },
     {
+      "name": "chatgpt",
+      "module": "chatgpt.js",
+      "hosts": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "accountBinding": true,
+      "_note": "accountBinding=true: ChatGPT exposes per-account identity (profile button), so §12.3 #5 applies."
+    },
+    {
       "name": "generic",
       "module": "generic.js",
       "hosts": ["https://chat.example.com/*"],
