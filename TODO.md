@@ -105,7 +105,7 @@
 - [x] B4 config-file workspace surface + fail-closed manifest + connector registry hardening; B5 scheduler hardening (v0.8.0)
 - [x] Eager background compaction, per-topic flow-rules surface, gateway auth token gate (v0.9.0)
 - [x] Secure agent messaging: registry/discovery, signed envelopes, coordinator + group channels, hierarchy observation, kernel-bus bridge (v0.10.0, docs/MESSAGING.md)
-- [ ] HyperNexus lanes: register in the AngelAgent agent registry (public key + bus transportId) — convergence position accepted 2026-11-30 (docs/MESSAGING.md = shared-spec baseline); in-repo state verified 2026-12-01 and the cross-implementation wire format + four gates specified in `docs/A2A_INTEROP.md`. Remaining: the interop proof itself (one actual signed message between AngelAgent and the kernel bus) + the Gate negative tests, before any building beyond bus interop.
+- [x] HyperNexus lanes: register in the AngelAgent agent registry (public key + bus transportId) — convergence position accepted 2026-11-30 (docs/MESSAGING.md = shared-spec baseline); in-repo state verified 2026-12-01 and the cross-implementation wire format + four gates specified in `docs/A2A_INTEROP.md`. DONE: interop proof CLEAN 2026-12-03 (10/10 gates, L113) + Gate negative tests (65/65, L111).
 - [ ] CONSENSUS PLAN 2026-12-01 (docs/CONSENSUS_2026-12-01.md - unanimous 3/3 on substance; capability freeze in effect until gates + proof are done):
   - [x] Deliverable 0: source-of-truth boundary matrix (docs/BOUNDARIES.md)
   - [x] Gate mechanisms G1-G3: admission token, tenant scoping, flow-rule visible rejection in messaging.js + negative tests (65/65)
