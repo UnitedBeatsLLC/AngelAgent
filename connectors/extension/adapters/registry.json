@@ -19,6 +19,13 @@
       "_note": "accountBinding=true: ChatGPT exposes per-account identity (profile button), so §12.3 #5 applies."
     },
     {
+      "name": "grok",
+      "module": "grok.js",
+      "hosts": ["https://grok.com/*", "https://x.com/i/grok/*"],
+      "accountBinding": true,
+      "_note": "accountBinding=true: Grok exposes per-account identity (X/user menu), so §12.3 #5 applies."
+    },
+    {
       "name": "generic",
       "module": "generic.js",
       "hosts": ["https://chat.example.com/*"],
