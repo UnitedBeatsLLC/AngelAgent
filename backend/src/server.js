@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Store, readBlend } from "./store.js";
+import { WsBroker, attachWsBroker } from "./ws.js";
 import { flagModel } from "./embedder.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { WorkspaceConfig, visibleForScope } from "./workspace.js";
@@ -2455,6 +2456,22 @@ if (!entryIsTest) {
 			`AngelAgent backend on http://localhost:${port} (tenant: demo, provider: mock)`,
 		),
 	);
+	// WS push channel (§1.1 "persistent WebSocket link"): the worker connects
+	// here and receives pushed messages in real-time. The broker broadcasts
+	// every new secure message to all connected clients.
+	const wsBroker = new WsBroker();
+	attachWsBroker(server, wsBroker, "/ws");
+	// broadcast new messages to WS clients (push replaces the 30s poll)
+	const origAddSecureMessage = store.addSecureMessage.bind(store);
+	store.addSecureMessage = (m) => {
+		const result = origAddSecureMessage(m);
+		try {
+			wsBroker.broadcast({ type: "message", message: result });
+		} catch {
+			/* broadcast failures must not break the send path */
+		}
+		return result;
+	};
 } else {
 	console.log("[boot] listen gate closed (test entry)");
 }
