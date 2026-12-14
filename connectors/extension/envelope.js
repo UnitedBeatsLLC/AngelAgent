@@ -101,3 +101,28 @@ export const parseBody = (body) => {
 export function freshNonce(prefix = "ext") {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+// ---- transport hierarchy (§2 + acceptance gate 3) -------------------------
+// Tier 1 = native session APIs / MCP bridges (exact payloads, no scraping).
+// Tier 3 = DOM web-UI adapter (fragile fallback, honest degradation).
+// The fleet doctrine is "no silent fallbacks": every message records
+// deliveredVia, and a downgrade from native → DOM sends a transport-degraded
+// notice to the coordinator channel.
+export const TRANSPORT = { NATIVE: "native", DOM: "dom" };
+
+/**
+ * Probe the surface's native API and return the usable tier.
+ * `fetchFn(url, init)` is the injected probe (browser: window.fetch;
+ * tests: a stub). Returns `{tier, demoted}` — `demoted` is true when the
+ * native API was the expected path but is unavailable (the DOM fallback).
+ * A probe that throws or returns non-OK counts as "native unavailable".
+ */
+export async function selectTransport(fetchFn, nativeProbeUrl = "/api/session") {
+	try {
+		const r = await fetchFn(nativeProbeUrl, { method: "HEAD" });
+		if (r && r.ok) return { tier: TRANSPORT.NATIVE, demoted: false };
+	} catch {
+		/* probe failed — native unavailable */
+	}
+	return { tier: TRANSPORT.DOM, demoted: true };
+}

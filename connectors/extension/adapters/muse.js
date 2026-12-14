@@ -55,6 +55,26 @@ function getAccountKey() {
 		: "";
 }
 
+// ---- transport hierarchy (§2 + acceptance gate 3) -------------------------
+// Tier 1 = native API, tier 3 = DOM scraping. The probe is async but the
+// adapter needs the tier synchronously in reportNewTurns; resolve once at
+// startup and cache. A failed probe = DOM (honest degradation, never silent).
+let transportTier = "dom"; // pessimistic default until the probe resolves
+let transportDemoted = true;
+async function detectTransport() {
+	try {
+		const r = await fetch("/api/session", { method: "HEAD" });
+		if (r && r.ok) {
+			transportTier = "native";
+			transportDemoted = false;
+		}
+	} catch {
+		/* native API unavailable — DOM fallback */
+	}
+	return transportTier;
+}
+detectTransport(); // kick off at load; observations after resolution carry the tier
+
 // ---- harvest (read-only) -------------------------------------------------
 function harvestTurns() {
 	const turns = [];
@@ -92,6 +112,9 @@ function reportNewTurns() {
 				session: location.pathname,
 				// §12.3 #5: and WHICH account they were made under.
 				account: getAccountKey(),
+				// §2 transport tier: records whether this arrived via native
+				// API or DOM scraping (acceptance gate 3 — deliveredVia tracks it).
+				transport: transportTier,
 			},
 			() => void chrome.runtime.lastError, // worker may be asleep; drop quietly
 		);

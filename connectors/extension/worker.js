@@ -418,11 +418,30 @@ async function injectIntoSurface(parsed, channelId = "") {
 }
 
 // harvest -> signed observation -> bus (direct or channel — §3)
+// §2 transport tier: the adapter reports native/dom; the payload carries it
+// to the backend (deliveredVia records it). A downgrade sends a
+// transport-degraded notice to the coordinator (no silent fallbacks).
+let lastTransportTier = null;
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 	if (msg?.type !== "turn") return;
 	loadOrCreateIdentity()
-		.then(() =>
-			sendToBus(
+		.then(async () => {
+			const tier = msg.transport || "dom";
+			if (lastTransportTier === "native" && tier === "dom") {
+				await sendToBus(
+					{ to: "coordinator" },
+					KIND.SURFACE_OBSERVATION,
+					{
+						author: "connector",
+						at: Date.now(),
+						text: `transport-degraded: ${msg.origin || "surface"} demoted from native API to DOM fallback`,
+						origin: "muse.ai",
+						transport: tier,
+					},
+				);
+			}
+			lastTransportTier = tier;
+			return sendToBus(
 				msg.channelId
 					? { channelId: msg.channelId }
 					: { to: msg.to || "coordinator" },
@@ -432,9 +451,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 					at: msg.at || Date.now(),
 					text: msg.text,
 					origin: "muse.ai",
+					transport: tier,
 				},
-			),
-		)
+			);
+		})
 		.then(() => respond({ ok: true }))
 		.catch(async (e) => {
 			await notify(`Observation not sent: ${e.message}`);

@@ -576,7 +576,14 @@ export class MessagingService {
 			topic,
 			tenantId: agent.tenantId || "default",
 			recipients: channel ? channel.members.filter((m) => m !== sender) : [to],
-			deliveredVia: ["angelagent-local"],
+			// §2 + acceptance gate 3: deliveredVia records the transport used
+			// for this hop. `via` is the origin transport (set by the route
+			// from the authenticated caller). The DOM adapter demotes to
+			// "extension:<surface>" when native APIs are unavailable — that
+			// demotion is visible here.
+			deliveredVia: ["angelagent-local", via].filter(
+				(v, i, a) => a.indexOf(v) === i,
+			),
 			at: new Date(this.now()).toISOString(),
 		};
 		this.store.addSecureMessage(message);

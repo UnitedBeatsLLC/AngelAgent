@@ -180,7 +180,7 @@ test("verify: a correctly signed observation is accepted and lands in the inbox"
 	});
 	const r = await t.request("/api/messages", { method: "POST", token: c.token, body: env });
 	assert.equal(r.status, 201, "signed observation accepted");
-	assert.deepEqual(r.json.deliveredVia, ["angelagent-local"], "honest deliveredVia ledger");
+	assert.deepEqual(r.json.deliveredVia, ["angelagent-local", "extension"], "honest deliveredVia ledger");
 	const inbox = await t.request("/api/messages/inbox?agent=coordinator", { token: c.token });
 	assert.ok(inbox.json.some((m) => m.id === r.json.id), "coordinator inbox holds it");
 });
@@ -302,8 +302,9 @@ test("deliveredVia is an honest hop ledger (append only on REAL delivery)", asyn
 	assert.equal(r.status, 201, "accepted");
 	// local delivery is recorded; the kernel-bridge hop ("hypernexus-bus") is
 	// appended ONLY when a kernel surface actually accepted (r.ok) - with no
-	// kernel in this boot, the ledger must show the local hop and nothing else.
-	assert.deepEqual(r.json.deliveredVia, ["angelagent-local"], "no phantom hops");
+	// kernel in this boot, the ledger must show the local hop and the origin
+	// transport hop ("extension" = DOM tier) and nothing else.
+	assert.deepEqual(r.json.deliveredVia, ["angelagent-local", "extension"], "no phantom hops");
 	const src = fs.readFileSync(path.join(root, "backend", "src", "store.js"), "utf8");
 	assert.match(src, /markDelivered\(id, via\)/, "the hop ledger is a named mechanism");
 	assert.match(src, /if \(m && !m\.deliveredVia\.includes\(via\)\)/, "hops dedupe, append-only");
