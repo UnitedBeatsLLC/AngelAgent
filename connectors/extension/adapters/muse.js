@@ -152,7 +152,7 @@ function typeInto(el, text) {
 	);
 }
 
-async function injectReply(text, targetSession, targetAccount) {
+async function injectReply(text, targetSession, targetAccount, channelId = "") {
 	// §12.3 #1 session-identity binding: a reply aimed at another session must
 	// NEVER land in this one (version skew delivers session A's message into
 	// session B). Fail closed - the payload's declared session must match this
@@ -226,8 +226,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 	}
 	if (msg?.type === "inject-reply") {
 		// §12.3 #1/#5: the declared target session AND account travel to the
-		// fail-closed checks
-		injectReply(msg.text, msg.targetSession, msg.targetAccount).then(respond);
+		// fail-closed checks. §3: channelId identifies the channel/thread.
+		injectReply(msg.text, msg.targetSession, msg.targetAccount, msg.channelId).then(respond);
 		return true; // async
 	}
 });

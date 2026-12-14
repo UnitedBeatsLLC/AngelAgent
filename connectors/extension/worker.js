@@ -176,16 +176,24 @@ const SIGN_POLICY = {
 	perPeerPerMinute: 30,
 };
 const signLog = [];
-function policyCheck(to, kind) {
+function policyCheck(target, kind) {
 	if (!SIGN_POLICY.allowedKinds.has(kind))
 		throw new Error(`signing policy: kind "${kind}" is not allowlisted`);
-	const window = signLog.filter((e) => e.to === to && Date.now() - e.at < 60_000);
+	const peer = target.to || target.channelId || "";
+	const window = signLog.filter((e) => (e.to || e.channelId) === peer && Date.now() - e.at < 60_000);
 	if (window.length >= SIGN_POLICY.perPeerPerMinute)
-		throw new Error(`signing policy: rate limit for peer "${to}"`);
+		throw new Error(`signing policy: rate limit for peer "${peer}"`);
 }
 
 // ---- sending to the bus --------------------------------------------------
-async function sendToBus(to, kind, payload) {
+// `target` is `{to, channelId}` — exactly one set (the envelope contract).
+// Direct sends carry `to`; channel/group-chat sends carry `channelId` (§3:
+// channels are bus constructs; the extension adds no addressing of its own).
+async function sendToBus(target, kind, payload) {
+	const { to = "", channelId = "" } =
+		typeof target === "string" ? { to: target } : target;
+	if (Boolean(to) === Boolean(channelId))
+		throw new Error("exactly one of to / channelId required");
 	const { connector } = await chrome.storage.local.get(["connector"]);
 	if (!connector) throw new Error("not paired");
 	// §12.3 #5 multi-account collision - fail closed BEFORE any key use: a
@@ -204,19 +212,20 @@ async function sendToBus(to, kind, payload) {
 	// Wake-race fail-closed (critique: worker suspension + key rehydration is
 	// on the signing hot path) - policy runs BEFORE any key use, and a policy
 	// failure never falls back to an unsigned send.
-	policyCheck(to, kind);
+	policyCheck({ to, channelId }, kind);
 	const identity = await loadOrCreateIdentity();
 	if (!(identity.key?.privateKey instanceof CryptoKey))
 		throw new Error("wake-race: key material not rehydrated - refusing to sign");
 	const draft = draftEnvelope({
 		sender: connector.agentId,
 		to,
+		channelId,
 		body: wrapBody(kind, payload),
 		nonce: freshNonce(),
 	});
 	const env = await signEnvelope(draft, signBytes(identity));
 	// user-inspectable record of every signature this install ever produced
-	signLog.push({ at: Date.now(), to, kind, nonce: env.nonce });
+	signLog.push({ at: Date.now(), to, channelId, kind, nonce: env.nonce });
 	if (signLog.length > 500) signLog.shift();
 	const r = await fetch(`${API}/api/messages`, {
 		method: "POST",
@@ -300,7 +309,7 @@ async function pullFromBus() {
 		}
 		const parsed = parseBody(full.body);
 		if (parsed.kind === KIND.SURFACE_PROMPT) {
-			const done = await injectIntoSurface(parsed);
+			const done = await injectIntoSurface(parsed, full.channelId || "");
 			if (done) seen.add(full.id);
 			// inject failure = retryable (a stale tab may gain a live script on
 			// reload) - leave it unseen so the next tick tries again
@@ -361,7 +370,7 @@ async function collectSurfaceTabs() {
 	return [...seen.values()];
 }
 
-async function injectIntoSurface(parsed) {
+async function injectIntoSurface(parsed, channelId = "") {
 	const tabs = await collectSurfaceTabs();
 	if (!tabs.length) {
 		await notify("Reply arrived but no surface tab is open - kept in the thread.");
@@ -389,6 +398,9 @@ async function injectIntoSurface(parsed) {
 			// §12.3 #5: same for the account - a reply must never post as an
 			// account the install is not bound to.
 			targetAccount: parsed.payload?.targetAccount || null,
+			// §3 channel routing: the envelope's channelId tells the adapter
+			// which channel/thread this reply belongs to (empty = direct).
+			channelId,
 		});
 		if (res?.verified) return true;
 		// composer-not-found means WRONG TAB (a thread-less muse page also
@@ -405,16 +417,24 @@ async function injectIntoSurface(parsed) {
 	return false;
 }
 
-// harvest -> signed observation -> bus
+// harvest -> signed observation -> bus (direct or channel — §3)
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 	if (msg?.type !== "turn") return;
 	loadOrCreateIdentity()
-		.then(() => sendToBus(msg.to || "coordinator", KIND.SURFACE_OBSERVATION, {
-			author: msg.author,
-			at: msg.at || Date.now(),
-			text: msg.text,
-			origin: "muse.ai",
-		}))
+		.then(() =>
+			sendToBus(
+				msg.channelId
+					? { channelId: msg.channelId }
+					: { to: msg.to || "coordinator" },
+				KIND.SURFACE_OBSERVATION,
+				{
+					author: msg.author,
+					at: msg.at || Date.now(),
+					text: msg.text,
+					origin: "muse.ai",
+				},
+			),
+		)
 		.then(() => respond({ ok: true }))
 		.catch(async (e) => {
 			await notify(`Observation not sent: ${e.message}`);

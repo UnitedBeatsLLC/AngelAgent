@@ -249,3 +249,26 @@ test("wrapBody/parseBody carry the kind INSIDE the signed body", () => {
 	assert.equal(parsed.text, "x");
 	assert.equal(parseBody("not-json").kind, "unknown", "hostile body degrades safely");
 });
+
+test("§3 channel routing: sendToBus supports channelId, inbound threads it to the adapter", () => {
+	assert.ok(
+		workerSrc.includes("exactly one of to / channelId"),
+		"sendToBus enforces the envelope contract (exactly one of to/channelId)",
+	);
+	assert.ok(
+		workerSrc.includes("msg.channelId"),
+		"the turn listener routes by channelId when present",
+	);
+	assert.ok(
+		workerSrc.includes("full.channelId"),
+		"inbound envelopes carry channelId to injectIntoSurface",
+	);
+	assert.ok(
+		workerSrc.includes("channelId,") && workerSrc.includes("inject-reply"),
+		"the inject-reply message carries channelId to the adapter",
+	);
+	assert.ok(
+		adapterSrc.includes("msg.channelId"),
+		"the adapter receives channelId in the inject-reply handler",
+	);
+});

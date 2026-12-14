@@ -395,3 +395,34 @@ test("adapter keeps its dumb-by-contract boundary", () => {
 		"adapter never signs or touches key material",
 	);
 });
+
+test("inject-reply threads channelId to the adapter without breaking injection", async () => {
+	const composer = new HTMLTextAreaElement();
+	composer.selectors = ["textarea"];
+	const send = el({
+		selectors: ['button[aria-label*="send" i]'],
+		textContent: "Send",
+	});
+	const before = el({ selectors: [".message-card"], textContent: "prior turn" });
+	const elements = [before, composer, send];
+	const text = "channel reply";
+	send._onClick = () => {
+		elements.push(
+			el({ selectors: [".message-card"], textContent: `↪ ${text}` }),
+		);
+	};
+	const env = makeEnv({ elements });
+	const handler = await loadAdapter(env);
+	const res = await sendInject(handler, {
+		type: "inject-reply",
+		text,
+		targetSession: "/chat/s1",
+		targetAccount: null,
+		channelId: "chan-42",
+	});
+	assert.equal(res.verified, true, `got: ${JSON.stringify(res)}`);
+	assert.ok(
+		fs.readFileSync(ADAPTER, "utf8").includes("msg.channelId"),
+		"adapter reads channelId from the inject-reply message (§3 threading)",
+	);
+});
