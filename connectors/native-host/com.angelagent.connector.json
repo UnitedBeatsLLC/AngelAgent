@@ -1,0 +1,7 @@
+{
+	"name": "com.angelagent.connector",
+	"description": "AngelAgent A2A native-messaging bridge",
+	"path": "HOST_PATH_PLACEHOLDER",
+	"type": "stdio",
+	"allowed_origins": ["chrome-extension://EXTENSION_ID_PLACEHOLDER/"]
+}
