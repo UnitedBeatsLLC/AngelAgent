@@ -471,13 +471,49 @@ async function notify(text) {
 	await chrome.action.setBadgeText({ text: "!" });
 }
 
-// ---- polling loop (v0.1 transport; WS lands v0.2) ------------------------
+// ---- WebSocket push channel (§1.1 "persistent WebSocket link") -----------
+// The backend pushes messages over ws://<API>/ws in real-time (replacing the
+// 30s HTTP poll). MV3 gotcha: the service worker SUSPENDS after ~30s idle,
+// killing the WS connection. On wake (alarm), we reconnect. The HTTP polling
+// loop stays as fallback when WS is unavailable.
+const WS_URL = API.replace(/^http/, "ws") + "/ws";
+let ws = null;
+let wsConnected = false;
+
+function connectWs() {
+	if (ws && (ws.readyState === 0 || ws.readyState === 1)) return; // CONNECTING or OPEN
+	try {
+		ws = new WebSocket(WS_URL);
+	} catch {
+		wsConnected = false;
+		return;
+	}
+	ws.onopen = () => {
+		wsConnected = true;
+	};
+	ws.onmessage = () => {
+		// backend pushes a notification; the actual verify+inject path
+		// lives in pullFromBus (which processes the inbox idempotently).
+		pullFromBus().catch(() => {});
+	};
+	ws.onclose = () => {
+		wsConnected = false;
+	};
+	ws.onerror = () => {
+		wsConnected = false;
+	};
+}
 // MV3 gotcha (learned live): service workers SUSPEND - setInterval dies with
 // the worker after ~30s idle and the whole receive path goes quiet. Alarms
 // are the platform's wake mechanism (min period 30s); we re-claim the loop
 // every tick and keep the work small.
 async function tick() {
-	await pullFromBus().catch(() => {});
+	// WS push is primary; reconnect on wake (MV3 suspension kills the socket).
+	connectWs();
+	// HTTP poll stays as fallback when WS is unavailable.
+	if (!wsConnected) {
+		await pullFromBus().catch(() => {});
+	}
 	// retry the outbox opportunistically
 	const { outbox = [] } = await chrome.storage.local.get(["outbox"]);
 	if (!outbox.length) return;
