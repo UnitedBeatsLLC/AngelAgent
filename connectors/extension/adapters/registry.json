@@ -1,5 +1,5 @@
 {
-  "_why": "§12.3 #6 least privilege: host permissions are declared PER ADAPTER and auditable in one place. An adapter that can read a page can read everything on it, so every adapter's host scope must be listed here, must stay a subset of manifest.json host_permissions, and must never be <all_urls> or a scheme-wide wildcard. Adding a site = adding an entry here AND a scoped host_permissions entry - the test suite enforces both.",
+  "_why": "§12.3 #6 least privilege: host permissions are declared PER ADAPTER and auditable in one place. An adapter that can read a page can read everything on it, so every adapter's host scope must be listed here, must stay a subset of manifest.json host_permissions, and must never be <all_urls> or a scheme-wide wildcard. Adding a site = adding an entry here AND a scoped host_permissions entry - the test suite enforces both. §8 roles are load-bearing: the worker refuses to sign output from a capability the manifest lacks.",
   "system": [
     "http://127.0.0.1:4173/*"
   ],
@@ -8,6 +8,7 @@
       "name": "muse",
       "module": "muse.js",
       "hosts": ["https://muse.ai/*"],
+      "roles": ["history-read", "prompt-inject"],
       "accountBinding": true,
       "_note": "accountBinding=true: this surface exposes per-account identity, so §12.3 #5 applies (bind + fail closed on change)."
     },
@@ -15,6 +16,7 @@
       "name": "chatgpt",
       "module": "chatgpt.js",
       "hosts": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "roles": ["history-read", "prompt-inject"],
       "accountBinding": true,
       "_note": "accountBinding=true: ChatGPT exposes per-account identity (profile button), so §12.3 #5 applies."
     },
@@ -22,13 +24,15 @@
       "name": "grok",
       "module": "grok.js",
       "hosts": ["https://grok.com/*", "https://x.com/i/grok/*"],
+      "roles": ["history-read", "prompt-inject"],
       "accountBinding": true,
-      "_note": "accountBinding=true: Grok exposes per-account identity (X/user menu), so §12.3 #5 applies."
+      "_note": "accountBinding=true: Grok exposes X/user menu identity, so §12.3 #5 applies."
     },
     {
       "name": "generic",
       "module": "generic.js",
       "hosts": ["https://chat.example.com/*"],
+      "roles": ["history-read", "prompt-inject"],
       "accountBinding": false,
       "_note": "Template adapter for standard web chat UIs. Clone for a new site and tighten selectors; register the new host here AND in manifest.json host_permissions (§12.3 #6)."
     }

@@ -30,6 +30,43 @@ import {
 const API = "http://127.0.0.1:4173"; // local backend only - never a remote host
 const OUTBOX_CAP = 200; // spec §5: bounded queue, loud when full
 
+// ---- capability enforcement (spec §8: roles are load-bearing) -------------
+// The registry declares what each adapter may do ("history-read",
+// "prompt-inject"). The worker refuses to sign output from a capability the
+// manifest lacks. Registry is loaded lazily and cached (service worker can
+// fetch its own extension resources via chrome.runtime.getURL).
+let _adapterRegistry = null;
+async function loadAdapterRegistry() {
+	if (_adapterRegistry) return _adapterRegistry;
+	try {
+		const res = await fetch(chrome.runtime.getURL("adapters/registry.json"));
+		_adapterRegistry = await res.json();
+	} catch {
+		_adapterRegistry = { adapters: [] };
+	}
+	return _adapterRegistry;
+}
+
+// Match a URL to its adapter entry in the registry (host patterns).
+function findAdapterForUrl(url) {
+	if (!url || !_adapterRegistry) return null;
+	for (const a of _adapterRegistry.adapters || []) {
+		for (const host of a.hosts || []) {
+			// host is a match pattern like "https://muse.ai/*" — convert to a
+			// simple prefix check (origin + path prefix).
+			const prefix = host.replace(/\*$/, "");
+			if (url.startsWith(prefix)) return a;
+		}
+	}
+	return null;
+}
+
+// Check that the adapter has the named role. Unknown adapters fail closed.
+function hasCapability(adapter, role) {
+	if (!adapter) return false;
+	return Array.isArray(adapter.roles) && adapter.roles.includes(role);
+}
+
 // ---- identity ------------------------------------------------------------
 // Key storage DECIDE (spec §1.1) - RESOLVED by the live demo: chrome.storage
 // is JSON-based and silently turns CryptoKey objects into dead plain objects
@@ -388,6 +425,16 @@ async function injectIntoSurface(parsed, channelId = "") {
 			/* orphaned or non-matching - try the next */
 		}
 		if (!alive) continue;
+		// §8 capability enforcement: refuse to inject into an adapter that
+		// lacks the prompt-inject role (fail closed on unknown adapters).
+		await loadAdapterRegistry();
+		const adapter = findAdapterForUrl(tab.url || "");
+		if (!hasCapability(adapter, "prompt-inject")) {
+			await notify(
+				`capability-denied: adapter "${adapter?.name || "unknown"}" lacks prompt-inject - refusing injection`,
+			);
+			continue;
+		}
 		const res = await chrome.tabs.sendMessage(tab.id, {
 			type: "inject-reply",
 			text: parsed.text,
@@ -422,10 +469,19 @@ async function injectIntoSurface(parsed, channelId = "") {
 // to the backend (deliveredVia records it). A downgrade sends a
 // transport-degraded notice to the coordinator (no silent fallbacks).
 let lastTransportTier = null;
-chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 	if (msg?.type !== "turn") return;
 	loadOrCreateIdentity()
 		.then(async () => {
+			// §8 capability enforcement: refuse to sign output from an adapter
+			// that lacks the history-read role (fail closed on unknown adapters).
+			await loadAdapterRegistry();
+			const adapter = findAdapterForUrl(sender?.tab?.url || "");
+			if (!hasCapability(adapter, "history-read")) {
+				throw new Error(
+					`capability-denied: adapter "${adapter?.name || "unknown"}" lacks history-read - refusing to sign observation`,
+				);
+			}
 			const tier = msg.transport || "dom";
 			if (lastTransportTier === "native" && tier === "dom") {
 				await sendToBus(
