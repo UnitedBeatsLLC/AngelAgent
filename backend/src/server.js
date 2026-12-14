@@ -1268,7 +1268,13 @@ const server = createServer(async (req, res) => {
 				}
 			}
 			try {
-				const message = messaging.send(b);
+				// §12.2: transport tier is POLICY INPUT. The authenticated caller
+				// decides it — a paired connector is DOM-tier (web surface adapter);
+				// anything else is local. The body cannot spoof this.
+				const message = messaging.send({
+					...b,
+					via: req.connector ? "extension" : "local",
+				});
 				// Idempotent re-delivery: the identical envelope was already sent and
 				// bridged once. Ack the retry WITHOUT re-bridging (that would be a
 				// second delivery on the bus - the exact thing §12.3 #2 forbids) or

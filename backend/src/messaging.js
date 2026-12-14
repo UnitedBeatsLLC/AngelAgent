@@ -46,6 +46,26 @@ export const DEFAULT_FLOW_VISIBILITY = {
 // a chat-routable topic at all.
 const CHANNEL_SAFE_VISIBILITY = new Set(["tenant-visible", "owner-visible"]);
 
+// §12.2: deliveredVia is POLICY INPUT, not metadata. DOM-tier content (web
+// surface adapters) is observation + drafts only — flow rules must be able to
+// refuse it for gated topics and approvals. Transport tiers mirror the
+// A2A_EXTENSION_SPEC §2 hierarchy: DOM is the scraping fallback, native is
+// an authenticated peer (session API / MCP / kernel bus), local is trusted
+// internal.
+export const TRANSPORT_TIER = { DOM: "dom", NATIVE: "native", LOCAL: "local" };
+
+export function transportTierFor(via) {
+	if (!via || via === "local") return TRANSPORT_TIER.LOCAL;
+	if (via === "extension" || via.startsWith("extension:")) return TRANSPORT_TIER.DOM;
+	return TRANSPORT_TIER.NATIVE;
+}
+
+// Topics whose flow rules refuse DOM-tier authors by default. "approvals"
+// is the spec's named example (a DOM scrape can lie about who spoke; an
+// approval decision must come from an authenticated peer). Extend as owners
+// gate more topics.
+const DOM_TIER_RESTRICTED_TOPICS = new Set(["approvals"]);
+
 // Per-channel discretion policy (docs/MUSE_INTERNALS.md §1.6, DISCRETION.md
 // analog scoped to one channel/contact/room). Two sections, same shape Muse
 // uses: a DEFAULT section (platform baseline, seeded on every channel) and a
@@ -148,8 +168,9 @@ export class MessagingService {
 	// ANGELAGENT_ADMISSION_TOKEN from the server), registration AND coordinator
 	// claims require it (Gate 1). Policy distribution (who gets tokens) is
 	// Robert's ruling; the mechanism is fail-closed once configured.
-	// flowRules: optional (topic, tenantId) => visibility resolver; defaults to
-	// DEFAULT_FLOW_VISIBILITY.
+	// flowRules: optional (topic, tenantId, transportTier) => visibility
+	// resolver; defaults to DEFAULT_FLOW_VISIBILITY. The tier is the §12.2
+	// policy input — a resolver may tighten visibility for DOM-tier content.
 	constructor(
 		store,
 		{ now = () => Date.now(), admissionToken = null, flowRules = null } = {},
@@ -160,9 +181,9 @@ export class MessagingService {
 		this.flowRules = flowRules;
 	}
 
-	visibilityFor(topic, tenantId) {
+	visibilityFor(topic, tenantId, tier = TRANSPORT_TIER.LOCAL) {
 		if (this.flowRules)
-			return this.flowRules(topic, tenantId) || "tenant-visible";
+			return this.flowRules(topic, tenantId, tier) || "tenant-visible";
 		return DEFAULT_FLOW_VISIBILITY[topic] || "tenant-visible";
 	}
 
@@ -407,8 +428,9 @@ export class MessagingService {
 	// Send a signed envelope. Exactly one of `to` (direct) or `channelId`.
 	// Enforces Gates 2+3 before any persistence: cross-tenant routing is
 	// denied, and flow-rule violations are rejected VISIBLY (403 + audit),
-	// never silently routed.
-	send({ sender, to = "", channelId = "", body, ts, nonce, signature }) {
+	// never silently routed. `via` is the origin transport tier (§12.2) —
+	// the route sets it from the authenticated caller, never from the body.
+	send({ sender, to = "", channelId = "", body, ts, nonce, signature, via = "local" }) {
 		const agent = this.store.getAgent(sender);
 		if (!agent)
 			throw Object.assign(new Error("sender is not registered"), {
@@ -458,7 +480,7 @@ export class MessagingService {
 				});
 			}
 			topic = channel.topic || "shared-work";
-			const visibility = this.visibilityFor(topic, agent.tenantId || "default");
+			const visibility = this.visibilityFor(topic, agent.tenantId || "default", transportTierFor(via));
 			if (!CHANNEL_SAFE_VISIBILITY.has(visibility)) {
 				this.store.audit?.("messaging", sender, "message.rejected", {
 					channelId,
@@ -473,6 +495,25 @@ export class MessagingService {
 					{ status: 403, audited: true },
 				);
 			}
+		}
+		// §12.2: DOM-tier content must be refusable for gated topics and
+		// approvals. The default policy refuses DOM-tier authors on the
+		// restricted-topic set; flowRules can tighten further via the tier arg.
+		const tier = transportTierFor(via);
+		if (tier === TRANSPORT_TIER.DOM && DOM_TIER_RESTRICTED_TOPICS.has(topic)) {
+			this.store.audit?.("messaging", sender, "message.rejected", {
+				to: to || null,
+				channelId: channelId || null,
+				topic,
+				via,
+				reason: `flow-rule violation: DOM-tier transport cannot author topic "${topic}"`,
+			});
+			throw Object.assign(
+				new Error(
+					`flow-rule violation: DOM-tier transport cannot author topic "${topic}"`,
+				),
+				{ status: 403, audited: true },
+			);
 		}
 		const tsNum = Number(ts);
 		if (!Number.isFinite(tsNum) || Math.abs(this.now() - tsNum) > TS_WINDOW_MS)
@@ -565,7 +606,9 @@ export class MessagingService {
 		}
 		return candidates.map((env) => {
 			try {
-				const m = this.send(env);
+				// The kernel bus is a native-tier transport (authenticated peer
+				// bridge), not DOM — §12.2 tier classification.
+				const m = this.send({ ...env, via: "hypernexus-bus" });
 				return m.duplicate
 					? { status: "accepted", id: m.id, sender: m.sender, duplicate: true }
 					: { status: "accepted", id: m.id, sender: m.sender };
