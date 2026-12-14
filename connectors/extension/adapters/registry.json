@@ -10,6 +10,13 @@
       "hosts": ["https://muse.ai/*"],
       "accountBinding": true,
       "_note": "accountBinding=true: this surface exposes per-account identity, so §12.3 #5 applies (bind + fail closed on change)."
+    },
+    {
+      "name": "generic",
+      "module": "generic.js",
+      "hosts": ["https://chat.example.com/*"],
+      "accountBinding": false,
+      "_note": "Template adapter for standard web chat UIs. Clone for a new site and tighten selectors; register the new host here AND in manifest.json host_permissions (§12.3 #6)."
     }
   ]
 }
