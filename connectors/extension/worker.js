@@ -405,13 +405,13 @@ async function resolveSenderKey(sender, token) {
 }
 
 // ---- adapter bridge (spec §1.2: adapters are dumb) ----------------------
-// The active muse adapter (content script) posts harvested turns up here and
+// Each site adapter (content script) posts harvested turns up here and
 // receives inject requests down there. The worker never sees the DOM.
 // Surface discovery is MANIFEST-DRIVEN (single source of truth): the
 // content-script match patterns are exactly the origins we may inject into.
 // A hardcoded "https://muse.ai/*" here drifted from the manifest and made
-// every other matched surface (QA rig, future adapters) permanently
-// invisible. Shipped manifest = muse.ai only, so production is unchanged.
+// every other matched surface permanently invisible. The manifest now
+// declares all four adapter hosts (muse, chatgpt, grok, generic).
 async function collectSurfaceTabs() {
 	const patterns =
 		chrome.runtime.getManifest().content_scripts?.flatMap((cs) => cs.matches || []) || [];
@@ -467,16 +467,24 @@ async function injectIntoSurface(parsed, channelId = "") {
 			channelId,
 		});
 		if (res?.verified) return true;
-		// composer-not-found means WRONG TAB (a thread-less muse page also
-		// matches the URL pattern) - keep looking; anything else is a real
-		// adapter failure worth reporting. Reasons carry actionable hints after
-		// the code (2026-12-08), so match on the code prefix, not equality.
-		if (res?.reason?.startsWith("composer-not-found")) continue;
+		// WRONG-TAB reasons: the target lives on another tab of the same
+		// surface - keep looking. composer-not-found (thread-less page that
+		// still matches the URL pattern), session-mismatch (§12.3 #1: this tab
+		// is a different thread), and account-mismatch (§12.3 #5: this tab
+		// shows a different account) are all "not here", not failures.
+		// Reasons carry actionable hints after the code (2026-12-08), so match
+		// on the code prefix, not equality.
+		if (
+			res?.reason?.startsWith("composer-not-found") ||
+			res?.reason?.startsWith("session-mismatch") ||
+			res?.reason?.startsWith("account-mismatch")
+		)
+			continue;
 		await notify(`Inject verification failed (adapter): ${res?.reason || "unknown"}`);
 		return false;
 	}
 	await notify(
-		"No muse tab with a live connector - reload a muse tab; reply kept.",
+		"No surface tab with a live connector - reload the target surface tab; reply kept.",
 	);
 	return false;
 }
