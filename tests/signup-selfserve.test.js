@@ -253,11 +253,11 @@ test("armed signup: valid token provisions with coordinator agents; failures lea
 
 // ---- regression: mid-loop atomicity (2026-12-15, council objection #3) ----
 // The hotfix moved putTenant AFTER the registration loop so a Gate 1 failure
-// leaves no orphaned TENANT. But registerAgent persists agents immediately,
-// so a mid-loop failure (layer 2+ of N) still leaves orphaned AGENTS. This
-// test pins that behavior: a failure on the 2nd registerAgent call must
-// leave NO tenant record (the primary defect is fixed), even though agents
-// from the 1st call were persisted.
+// leaves no orphaned TENANT. This test pins the tenant-atomicity contract:
+// a failure on the 2nd registerAgent call must leave NO tenant record.
+// Note: the mock does not persist agents (it only counts calls), so this
+// test witnesses the tenant half of the contract; the orphaned-agent residue
+// from real registerAgent calls is a known pre-existing limitation.
 test("mid-loop registration failure leaves no tenant (atomicity)", async () => {
 	const { provisionHierarchy } = await import("../backend/src/provision.js");
 	const { Store } = await import("../backend/src/store.js");
