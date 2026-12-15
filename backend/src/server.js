@@ -418,7 +418,13 @@ const server = createServer(async (req, res) => {
 				store,
 				messaging,
 				hierarchy,
-				{ generateIdentities: b.generateIdentities !== false },
+				{
+					generateIdentities: b.generateIdentities !== false,
+					// The route already validated the caller's admission token
+					// above; forward the server's configured token so the
+					// registerAgent Gate 1 check passes on the trusted path.
+					admissionToken: process.env.ANGELAGENT_ADMISSION_TOKEN || null,
+				},
 			);
 			const { provider, ...safe } = tenant;
 			return json(res, 201, {

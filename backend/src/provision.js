@@ -93,7 +93,7 @@ export function provisionHierarchy(
 	store,
 	messaging,
 	h,
-	{ generateIdentities = true } = {},
+	{ generateIdentities = true, admissionToken = null } = {},
 ) {
 	const tenant = hierarchyToTenant(h);
 	// Re-provisioning must not clobber operator-set inference config: keep the
@@ -102,7 +102,6 @@ export function provisionHierarchy(
 	// follow-up PUT ran; an operator's choice must survive re-provisioning).
 	const existing = store.getTenant(tenant.id);
 	if (existing && existing.provider) tenant.provider = existing.provider;
-	store.putTenant(tenant);
 	const agents = [];
 	if (messaging && generateIdentities) {
 		for (const layer of h.layers) {
@@ -130,6 +129,10 @@ export function provisionHierarchy(
 					: null,
 				publicKeyPem: identity.publicKeyPem,
 				transportId: layer.busId || null,
+				// Server-internal trusted path: the caller (signup route) has
+				// already validated the admission token, so we forward it here
+				// to satisfy the Gate 1 check inside registerAgent.
+				token: admissionToken || "",
 			});
 			agents.push({
 				layerId: layer.id,
@@ -139,6 +142,11 @@ export function provisionHierarchy(
 			});
 		}
 	}
+	// Atomicity: only persist the tenant AFTER all agent registrations
+	// succeed. A failure mid-registration must leave NO half-provisioned
+	// tenant behind (2026-12-15 production defect: putTenant ran first, so
+	// a Gate 1 rejection orphaned the tenant record).
+	store.putTenant(tenant);
 	store.audit(tenant.id, "provisioning", "tenant.provisioned", {
 		layers: h.layers.map((l) => l.id),
 		agents: agents.map((a) => a.agentId),

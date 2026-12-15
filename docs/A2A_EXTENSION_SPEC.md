@@ -118,11 +118,13 @@ defines — the extension adds no addressing of its own.
 
 ## 5. Failure modes (all must be loud)
 
+> **[Ruled Dec 15 (HYBRID) — supersedes the prior §7-class "do not implement" judgment.]** Hard failures (adapter root selectors absent) auto-mark `adapter-broken` in the registry + loud coordinator notice + worker stops signing/injecting for that surface. Soft failures (verify-after mismatch, timeouts) notice-only until a repeat threshold. Auto-clear on a successful re-probe. Operator can force either state anytime. Negative tests required: a falsely-marked adapter recovers; a broken one does not keep signing. Owner queue item 3.
+
 | Failure | Behavior |
 |---|---|
 | Bus unreachable | Queued locally (bounded, e.g. 50 msgs / 24h), UI shows "disconnected", nothing sent |
 | Signature verify fails | Drop + audit record + coordinator notice; never deliver |
-| Adapter broken (site redesign) | Surface marked `adapter-broken` in the registry; other surfaces unaffected |
+| Adapter broken (site redesign) | Surface marked `adapter-broken` in the registry; other surfaces unaffected **[Hybrid ruled Dec 15: hard = auto-mark + stop signing; soft = notice-only w/ threshold; auto-clear on re-probe; operator override]** |
 | Transport downgrade (1→3) | `transport-degraded` notice on the coordinator channel |
 
 ## 6. Phased implementation

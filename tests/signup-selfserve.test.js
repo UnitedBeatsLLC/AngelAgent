@@ -166,3 +166,87 @@ test("org-id auto-clean announces itself instead of stripping silently", () => {
 		"both the auto-fill path and the manual slug input must flag a clean",
 	);
 });
+
+// ---- regression: armed signup + provision token wiring (2026-12-15) --------
+// Production defect: with ANGELAGENT_ADMISSION_TOKEN set at server boot (the
+// armed invite gate), an invited signup with a VALID token still failed —
+// provisionHierarchy called messaging.registerAgent WITHOUT the token, so
+// Gate 1 403'd AFTER putTenant (half-provisioned tenant). The prior test
+// armed only the route (env set post-boot); MessagingService was constructed
+// unarmed. This test sets the token BEFORE boot so BOTH consumers see it.
+test("armed signup: valid token provisions with coordinator agents; failures leave no tenant", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aa-armed-"));
+	process.env.ANGELAGENT_AUTH_TOKEN = `test-owner-${crypto.randomBytes(6).toString("hex")}`;
+	process.env.ANGELAGENT_DB = path.join(dir, "db.json");
+	// Arm BEFORE boot: the server constructs MessagingService with this value.
+	process.env.ANGELAGENT_ADMISSION_TOKEN = `invite-${crypto.randomBytes(6).toString("hex")}`;
+	const ARMED = process.env.ANGELAGENT_ADMISSION_TOKEN;
+	const { server } = await import(
+		`../backend/src/server.js?boot=${crypto.randomBytes(6).toString("hex")}`
+	);
+	await new Promise((r) => server.listen(0, r));
+	const base = `http://localhost:${server.address().port}`;
+	const TOKEN = process.env.ANGELAGENT_AUTH_TOKEN;
+	const request = async (p, o = {}) => {
+		const res = await fetch(base + p, {
+			...o,
+			headers: {
+				authorization: `Bearer ${TOKEN}`,
+				"content-type": "application/json",
+				...(o.headers || {}),
+			},
+		});
+		return { status: res.status, body: await res.json().catch(() => ({})) };
+	};
+	try {
+		// 1. No token -> 403 (bare signup refused).
+		const bare = await request("/api/tenants/provision", {
+			method: "POST",
+			body: JSON.stringify({
+				...signupPayload(),
+				hierarchy: { ...signupPayload().hierarchy, tenantId: "armed-bare" },
+			}),
+		});
+		assert.equal(bare.status, 403, `bare signup must 403, got ${bare.status}`);
+
+		// 2. Wrong token -> 403.
+		const wrong = await request("/api/tenants/provision", {
+			method: "POST",
+			headers: { "x-admission-token": "not-the-token" },
+			body: JSON.stringify({
+				...signupPayload(),
+				hierarchy: { ...signupPayload().hierarchy, tenantId: "armed-wrong" },
+			}),
+		});
+		assert.equal(wrong.status, 403, `wrong token must 403, got ${wrong.status}`);
+
+		// 3. Atomicity: the failed attempts must leave NO tenant behind.
+		const listAfterFail = await request("/api/tenants");
+		const allTenants = listAfterFail.body.tenants || listAfterFail.body || [];
+		for (const id of ["armed-bare", "armed-wrong"]) {
+			assert.ok(!allTenants.find?.((t) => t.id === id), `failed signup must not leave tenant "${id}" behind`);
+		}
+
+		// 4. Valid token -> 201 with coordinator agents registered.
+		const ok = await request("/api/tenants/provision", {
+			method: "POST",
+			headers: { "x-admission-token": ARMED },
+			body: JSON.stringify({
+				...signupPayload(),
+				hierarchy: { ...signupPayload().hierarchy, tenantId: "armed-ok" },
+			}),
+		});
+		assert.equal(ok.status, 201, `valid token must provision, got ${ok.status}: ${JSON.stringify(ok.body)}`);
+		assert.ok(Array.isArray(ok.body.agents) && ok.body.agents.length > 0, "agents must be registered");
+		const coordinatorAgents = ok.body.agents.filter((a) => a.layerId === "owner" || a.layerId === "sales" || a.layerId === "delivery");
+		assert.ok(coordinatorAgents.length > 0, "coordinator agents must be present");
+		// The tenant must exist after a successful provision (no GET /:id route;
+		// use the list).
+		const list = await request("/api/tenants");
+		const found = (list.body.tenants || list.body || []).find?.((t) => t.id === "armed-ok");
+		assert.ok(found, "successful provision must persist the tenant");
+	} finally {
+		delete process.env.ANGELAGENT_ADMISSION_TOKEN;
+		await new Promise((r) => server.close(r));
+	}
+});
