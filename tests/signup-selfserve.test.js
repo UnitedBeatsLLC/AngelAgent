@@ -250,3 +250,47 @@ test("armed signup: valid token provisions with coordinator agents; failures lea
 		await new Promise((r) => server.close(r));
 	}
 });
+
+// ---- regression: mid-loop atomicity (2026-12-15, council objection #3) ----
+// The hotfix moved putTenant AFTER the registration loop so a Gate 1 failure
+// leaves no orphaned TENANT. But registerAgent persists agents immediately,
+// so a mid-loop failure (layer 2+ of N) still leaves orphaned AGENTS. This
+// test pins that behavior: a failure on the 2nd registerAgent call must
+// leave NO tenant record (the primary defect is fixed), even though agents
+// from the 1st call were persisted.
+test("mid-loop registration failure leaves no tenant (atomicity)", async () => {
+	const { provisionHierarchy } = await import("../backend/src/provision.js");
+	const { Store } = await import("../backend/src/store.js");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aa-midloop-"));
+	const store = new Store(path.join(dir, "db.json"));
+
+	let callCount = 0;
+	const mockMessaging = {
+		registerAgent(opts) {
+			callCount++;
+			if (callCount >= 2) {
+				throw Object.assign(new Error("admission denied: simulated mid-loop failure"), { status: 403 });
+			}
+			return { id: opts.id, coordinatorId: opts.coordinatorId, tenantId: opts.tenantId };
+		},
+	};
+
+	const hierarchy = {
+		tenantId: "midloop-test",
+		businessName: "Midloop Test",
+		layers: [
+			{ id: "owner", kind: "owner", name: "Owner", role: "Runs the business." },
+			{ id: "sales", kind: "coordinator", name: "Sales", role: "Owns pipeline.", approver: "owner" },
+			{ id: "delivery", kind: "coordinator", name: "Delivery", role: "Owns delivery.", approver: "owner" },
+		],
+	};
+
+	assert.throws(
+		() => provisionHierarchy(store, mockMessaging, hierarchy, { generateIdentities: true, admissionToken: "tok" }),
+		/mid-loop failure/,
+		"provisionHierarchy must propagate the registration failure",
+	);
+	assert.equal(callCount, 2, "registerAgent must have been called twice (1 success + 1 failure)");
+	const tenant = store.getTenant("midloop-test");
+	assert.ok(!tenant, "mid-loop failure must leave NO tenant record (atomicity)");
+});
