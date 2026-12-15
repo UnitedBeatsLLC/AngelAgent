@@ -67,6 +67,23 @@ function hasCapability(adapter, role) {
 	return Array.isArray(adapter.roles) && adapter.roles.includes(role);
 }
 
+// §4.3 origin allowlist: the worker refuses to sign adapter output that
+// carries a foreign origin. An origin is declared if it equals the adapter's
+// `id` or matches the hostname of one of its `hosts` entries.
+function isDeclaredOrigin(adapter, origin) {
+	if (!adapter || !origin) return false;
+	if (origin === adapter.id) return true;
+	for (const host of adapter.hosts || []) {
+		try {
+			const h = new URL(host.replace(/\*$/, "")).hostname;
+			if (origin === h) return true;
+		} catch {
+			/* unparseable host pattern - skip */
+		}
+	}
+	return false;
+}
+
 // ---- identity ------------------------------------------------------------
 // Key storage DECIDE (spec §1.1) - RESOLVED by the live demo: chrome.storage
 // is JSON-based and silently turns CryptoKey objects into dead plain objects
@@ -482,6 +499,12 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 					`capability-denied: adapter "${adapter?.name || "unknown"}" lacks history-read - refusing to sign observation`,
 				);
 			}
+			// §4.3 origin allowlist: refuse output carrying a foreign origin.
+			if (msg.origin && !isDeclaredOrigin(adapter, msg.origin)) {
+				throw new Error(
+					`origin-denied: "${msg.origin}" is not a declared origin for adapter "${adapter.name}" - refusing to sign observation`,
+				);
+			}
 			const tier = msg.transport || "dom";
 			if (lastTransportTier === "native" && tier === "dom") {
 				await sendToBus(
@@ -490,8 +513,8 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 					{
 						author: "connector",
 						at: Date.now(),
-						text: `transport-degraded: ${msg.origin || "surface"} demoted from native API to DOM fallback`,
-						origin: "muse.ai",
+						text: `transport-degraded: ${msg.origin || adapter.id} demoted from native API to DOM fallback`,
+						origin: adapter.id,
 						transport: tier,
 					},
 				);
@@ -506,7 +529,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 					author: msg.author,
 					at: msg.at || Date.now(),
 					text: msg.text,
-					origin: "muse.ai",
+					origin: adapter.id,
 					transport: tier,
 				},
 			);

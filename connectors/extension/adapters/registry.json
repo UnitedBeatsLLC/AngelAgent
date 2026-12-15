@@ -1,11 +1,12 @@
 {
-  "_why": "§12.3 #6 least privilege: host permissions are declared PER ADAPTER and auditable in one place. An adapter that can read a page can read everything on it, so every adapter's host scope must be listed here, must stay a subset of manifest.json host_permissions, and must never be <all_urls> or a scheme-wide wildcard. Adding a site = adding an entry here AND a scoped host_permissions entry - the test suite enforces both. §8 roles are load-bearing: the worker refuses to sign output from a capability the manifest lacks.",
+  "_why": "§12.3 #6 least privilege: host permissions are declared PER ADAPTER and auditable in one place. An adapter that can read a page can read everything on it, so every adapter's host scope must be listed here, must stay a subset of manifest.json host_permissions, and must never be <all_urls> or a scheme-wide wildcard. Adding a site = adding an entry here AND a scoped host_permissions entry - the test suite enforces both. §8 roles are load-bearing: the worker refuses to sign output from a capability the manifest lacks. §4.3 origin allowlist: each adapter's `id` is its surface origin; the worker stamps signed observations with it and refuses output carrying a foreign origin.",
   "system": [
     "http://127.0.0.1:4173/*"
   ],
   "adapters": [
     {
       "name": "muse",
+      "id": "muse.ai",
       "module": "muse.js",
       "hosts": ["https://muse.ai/*"],
       "roles": ["history-read", "prompt-inject"],
@@ -14,6 +15,7 @@
     },
     {
       "name": "chatgpt",
+      "id": "chatgpt.com",
       "module": "chatgpt.js",
       "hosts": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
       "roles": ["history-read", "prompt-inject"],
@@ -22,6 +24,7 @@
     },
     {
       "name": "grok",
+      "id": "grok.com",
       "module": "grok.js",
       "hosts": ["https://grok.com/*", "https://x.com/i/grok/*"],
       "roles": ["history-read", "prompt-inject"],
@@ -30,6 +33,7 @@
     },
     {
       "name": "generic",
+      "id": "chat.example.com",
       "module": "generic.js",
       "hosts": ["https://chat.example.com/*"],
       "roles": ["history-read", "prompt-inject"],
