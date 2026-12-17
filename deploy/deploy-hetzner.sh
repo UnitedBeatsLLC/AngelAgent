@@ -110,6 +110,13 @@ cat > \$CONF <<'NGINX'
 # Managed by AngelAgent deploy/deploy-hetzner.sh
 server {
     server_name $DOMAIN www.$DOMAIN;
+    # ads.txt (AdSense) - baked in 2026-12-17 so redeploys keep it. The
+    # live vhost gained this block by hand on 2026-12-17 and a regen
+    # would have silently dropped it.
+    location = /ads.txt {
+        default_type text/plain;
+        return 200 "google.com, pub-1203453275296694, DIRECT, f08c47fec0942fa0\n";
+    }
     location / {
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
