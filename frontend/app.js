@@ -8,35 +8,37 @@
 // which structurally prevents XSS — no escaping functions to get wrong.
 // Storage resilience (2026-12-17): if this browser blocks site data
 // (per-site cookie/site-data block, strict privacy settings, some
-// extensions), native localStorage access THROWS — and the unguarded
-// top-level reads below (tenant + gateway token) killed the whole app
-// before it booted: static page, dead controls, zero API calls (found
-// live in the owner's Edge: full shell loads, no /api/ traffic at all).
-// Probe once; if storage is hostile, shadow it with an in-memory store
-// so the app boots signed-out instead of dying silently. The in-memory
-// store does not persist across reloads — a degraded but WORKING mode.
-try {
-	localStorage.setItem("__aa_probe", "1");
-	localStorage.removeItem("__aa_probe");
-} catch {
-	const mem = new Map();
-	const shim = {
-		getItem: (k) => (mem.has(String(k)) ? mem.get(String(k)) : null),
-		setItem: (k, v) => void mem.set(String(k), String(v)),
-		removeItem: (k) => void mem.delete(String(k)),
-		clear: () => mem.clear(),
-		key: (i) => [...mem.keys()][i] ?? null,
-		get length() { return mem.size; },
-	};
-	try { Object.defineProperty(window, "localStorage", { value: shim, configurable: true }); } catch { /* app may still degrade */ }
+// extensions), native AA_STORE access THROWS — and this file
+// reads it at top level (tenant + gateway token), which killed the
+// whole app before boot: static page, inert controls, zero API
+// calls (found live in the owner's Edge via the server access log:
+// full shell loads, no /api/ traffic at all). AA_STORE probes the
+// native store ONCE; if it throws, AA_STORE is an in-memory store
+// with the same interface, and EVERY storage touch in this file
+// goes through AA_STORE — so no call site can throw, whether or
+// not window.AA_STORE itself can be shadowed. The in-memory
+// store does not persist across reloads: degraded, but WORKING.
+const AA_STORE = (() => {
 	try {
-		sessionStorage.setItem("__aa_probe", "1");
-		sessionStorage.removeItem("__aa_probe");
+		localStorage.setItem("__aa_probe", "1");
+		localStorage.removeItem("__aa_probe");
+		return localStorage;
 	} catch {
-		try { Object.defineProperty(window, "sessionStorage", { value: shim, configurable: true }); } catch { /* ignore */ }
+		const mem = new Map();
+		const shim = {
+			getItem: (k) => (mem.has(String(k)) ? mem.get(String(k)) : null),
+			setItem: (k, v) => void mem.set(String(k), String(v)),
+			removeItem: (k) => void mem.delete(String(k)),
+			clear: () => mem.clear(),
+			key: (i) => [...mem.keys()][i] ?? null,
+			get length() { return mem.size; },
+		};
+		try { Object.defineProperty(window, "localStorage", { value: shim, configurable: true }); } catch { /* adapter alone suffices */ }
+		window.__aaStorageShimmed = true;
+		return shim;
 	}
-	window.__aaStorageShimmed = true;
-}
+})();
+
 
 const API = ""; // same origin
 let currentSession = null;
@@ -170,11 +172,11 @@ function confirmButton(
 
 // Tenant resolution: the app can drive ANY tenant's white-label surface.
 // Precedence: ?tenant= URL param (shareable tenant links) -> saved choice in
-// localStorage -> demo. Everything below flows through api(), which injects
+// AA_STORE -> demo. Everything below flows through api(), which injects
 // the tenant into every call, so the whole UI reflects the tenant identity.
 const TENANT =
 	new URLSearchParams(location.search).get("tenant") ||
-	localStorage.getItem("angelagent-tenant") ||
+	AA_STORE.getItem("angelagent-tenant") ||
 	"demo";
 
 // ---- error surfacing (muse QA finding 2026-12-03: "silence is the app's only
@@ -240,7 +242,7 @@ function unauthedGate(path, quiet) {
 }
 
 async function api(path, opts = {}) {
-	const token = localStorage.getItem("angelagent-gateway-token") || "";
+	const token = AA_STORE.getItem("angelagent-gateway-token") || "";
 	if (!token) {
 		const gateErr = unauthedGate(path, opts.quiet);
 		if (gateErr) throw gateErr;
@@ -446,7 +448,7 @@ $("#ckptBtn").onclick = async () => {
 	if (!currentSession) {
 		// Say WHICH problem the user actually has (2026-12-08): signed-out and
 		// no-session-yet are different states with different next steps.
-		const signedOut = !localStorage.getItem("angelagent-gateway-token");
+		const signedOut = !AA_STORE.getItem("angelagent-gateway-token");
 		const msg = signedOut
 			? "No session selected - and this browser has no gateway token yet, so sessions can't load at all. Paste the token in Admin → Config → Gateway token first."
 			: "No session selected - checkpoints live on a session. Start or open a chat first.";
@@ -589,7 +591,7 @@ async function streamChat(text) {
 	try {
 		// Same auth + tenant as api(): this raw fetch used to send neither,
 		// so every authed stream POST 401'd and silently fell back to /chat.
-		const streamToken = localStorage.getItem("angelagent-gateway-token") || "";
+		const streamToken = AA_STORE.getItem("angelagent-gateway-token") || "";
 		const r = await fetch(
 			`/api/sessions/${currentSession}/chat/stream?tenant=${encodeURIComponent(TENANT)}`,
 			{
@@ -693,7 +695,7 @@ $("#composer").onsubmit = async (e) => {
 			// Same auth + tenant as api() (see streamChat): the raw fetch
 			// sent neither, so authed tool streams 401'd before they started.
 			const toolStreamToken =
-				localStorage.getItem("angelagent-gateway-token") || "";
+				AA_STORE.getItem("angelagent-gateway-token") || "";
 			const r = await fetch(
 				`/api/sessions/${currentSession}/chat/tools/stream?tenant=${encodeURIComponent(TENANT)}`,
 				{
@@ -1347,14 +1349,14 @@ $("#memSearchForm").onsubmit = async (e) => {
 };
 
 // ---- Memory & Agents: secure messaging -------------------------------------
-// This browser holds its own Ed25519 private key (localStorage, never sent
+// This browser holds its own Ed25519 private key (AA_STORE, never sent
 // anywhere); the server only ever sees the public key.
-// loadMe() reads the device identity defensively: localStorage can hold a
+// loadMe() reads the device identity defensively: AA_STORE can hold a
 // corrupt/partial record (user edits, quota eviction mid-write), and one bad
 // parse must degrade to "not registered" instead of breaking every handler.
 function loadMe() {
 	try {
-		return JSON.parse(localStorage.getItem("angelagent-agent") || "null");
+		return JSON.parse(AA_STORE.getItem("angelagent-agent") || "null");
 	} catch {
 		return null;
 	}
@@ -1594,7 +1596,7 @@ $("#agentForm").onsubmit = async (e) => {
 		showBanner(`Register device failed: ${String(err?.message || err)}`);
 		return;
 	}
-	localStorage.setItem("angelagent-agent", JSON.stringify(out));
+	AA_STORE.setItem("angelagent-agent", JSON.stringify(out));
 	loadMessages();
 };
 $("#coordBtn").onclick = async () => {
@@ -1957,7 +1959,7 @@ function renderProvisionKeys(out) {
 					}, "Copy key"),
 					h("button", {
 						type: "button",
-						title: "Store this key in THIS browser's key-custody vault (localStorage — the key never touches the server)",
+						title: "Store this key in THIS browser's key-custody vault (AA_STORE — the key never touches the server)",
 						onclick: (e) => {
 							custodyPut(out.tenant?.id || null, a.agentId, a.privateKeyPem, { layerId: a.layerId });
 							e.target.textContent = "✓ in custody";
@@ -2188,7 +2190,7 @@ window.addEventListener("DOMContentLoaded", loadStakeholders);
 
 // ---- R-4: agent-key custody vault (browser-side only; keys never touch the server) ----
 // The one-time capture gap ("no place to PUT the keys"): provisioned private
-// keys live in THIS browser's localStorage so a reload doesn't lose them.
+// keys live in THIS browser's AA_STORE so a reload doesn't lose them.
 // The security posture that makes the feature acceptable (pinned by
 // tests/key-custody.test.js):
 //   - storage is namespaced per tenant+agent: angelagent:keycustody:<tenant>:<agent>,
@@ -2199,7 +2201,7 @@ const CUSTODY_PREFIX = "angelagent:keycustody:";
 const custodyKey = (tenantId, agentId) =>
 	`${CUSTODY_PREFIX}${tenantId || "unknown"}:${agentId}`;
 function custodyPut(tenantId, agentId, privateKeyPem, extra = {}) {
-	localStorage.setItem(custodyKey(tenantId, agentId), JSON.stringify({
+	AA_STORE.setItem(custodyKey(tenantId, agentId), JSON.stringify({
 		tenantId: tenantId || null,
 		agentId,
 		privateKeyPem,
@@ -2210,18 +2212,18 @@ function custodyPut(tenantId, agentId, privateKeyPem, extra = {}) {
 }
 function custodyList() {
 	const out = [];
-	for (let i = 0; i < localStorage.length; i++) {
-		const k = localStorage.key(i);
+	for (let i = 0; i < AA_STORE.length; i++) {
+		const k = AA_STORE.key(i);
 		if (k && k.startsWith(CUSTODY_PREFIX)) {
 			try {
-				out.push(JSON.parse(localStorage.getItem(k)));
+				out.push(JSON.parse(AA_STORE.getItem(k)));
 			} catch { /* skip corrupt rows rather than lose the whole vault */ }
 		}
 	}
 	return out.sort((a, b) => String(a.agentId).localeCompare(String(b.agentId)));
 }
 function custodyRemove(tenantId, agentId) {
-	localStorage.removeItem(custodyKey(tenantId, agentId));
+	AA_STORE.removeItem(custodyKey(tenantId, agentId));
 	renderCustodyList();
 }
 function custodyExport() {
@@ -2522,7 +2524,7 @@ async function loadConfig() {
 		),
 	);
 	$("#flowEditor").value = JSON.stringify(flow.rules, null, 2);
-	$("#gwToken").value = localStorage.getItem("angelagent-gateway-token") || "";
+	$("#gwToken").value = AA_STORE.getItem("angelagent-gateway-token") || "";
 	$("#cfgTenant").value = TENANT;
 	const conns = await api("/api/connectors");
 	fill(
@@ -2671,8 +2673,8 @@ $("#manifestBtn").onclick = async () => {
 };
 $("#gwSave").onclick = async () => {
 	const v = $("#gwToken").value.trim();
-	if (v) localStorage.setItem("angelagent-gateway-token", v);
-	else localStorage.removeItem("angelagent-gateway-token");
+	if (v) AA_STORE.setItem("angelagent-gateway-token", v);
+	else AA_STORE.removeItem("angelagent-gateway-token");
 	if (!v) {
 		showBanner("Gateway token cleared.", "info");
 		return;
@@ -2703,7 +2705,7 @@ $("#gwSave").onclick = async () => {
 	}
 };
 function doTenantSwitch(v) {
-	localStorage.setItem("angelagent-tenant", v);
+	AA_STORE.setItem("angelagent-tenant", v);
 	// Reflect the choice in the URL too (?tenant= links stay shareable), then
 	// reload so branding, sessions, memory and prompts all re-resolve. This is
 	// a same-document history update + reload - no navigation target to
@@ -2976,7 +2978,7 @@ async function authStatusBanner() {
 	try {
 		const st = await api("/api/auth/status");
 		if (st?.required) {
-			const hasToken = Boolean(localStorage.getItem("angelagent-gateway-token"));
+			const hasToken = Boolean(AA_STORE.getItem("angelagent-gateway-token"));
 			showBanner(
 				hasToken
 					? `Gateway token set — calls are authenticated (${st.mode}); header: ${st.header}.`
@@ -3179,12 +3181,12 @@ $("#signinBtn")?.addEventListener("click", () => {
 		out.textContent = "Paste your gateway token first — it was shown when your organization was created.";
 		return;
 	}
-	localStorage.setItem("angelagent-gateway-token", token);
+	AA_STORE.setItem("angelagent-gateway-token", token);
 	out.textContent = "Signed in — opening your workspace…";
 	location.reload();
 });
 // Signed-in visitors get a workspace shortcut instead of trial CTAs.
-if (localStorage.getItem("angelagent-gateway-token")) {
+if (AA_STORE.getItem("angelagent-gateway-token")) {
 	const t = $("#topTrial");
 	if (t) t.classList.add("hidden");
 	const si = $("#topSignin");
@@ -3476,7 +3478,7 @@ document.querySelectorAll(".nav").forEach(
 		[...document.querySelectorAll(".nav")]
 			.find((b) => b.dataset.view === "signup")
 			?.click();
-	} else if (!localStorage.getItem("angelagent-gateway-token")) {
+	} else if (!AA_STORE.getItem("angelagent-gateway-token")) {
 		// Signed-out visitors get the front door (landing: pricing, sign
 		// in, $1 trial), NOT the app console. Signed-in browsers keep the
 		// console default.

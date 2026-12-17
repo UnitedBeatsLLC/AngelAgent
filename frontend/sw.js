@@ -1,6 +1,6 @@
 // AngelAgent PWA service worker: app-shell cache, network-first for API,
 // plus Web Push (approval interrupts) with click-through to the app.
-const CACHE = "angelagent-v9"; // v6: front door (landing/topbar/sign-in) shell // v5: offline fallback fixed (v4 could resolve undefined into respondWith); v4 was network-first shell (v3 cache-first froze stale app.js forever)
+const CACHE = "angelagent-v10"; // v6: front door (landing/topbar/sign-in) shell // v5: offline fallback fixed (v4 could resolve undefined into respondWith); v4 was network-first shell (v3 cache-first froze stale app.js forever)
 const SHELL = [
 	"./",
 	"./index.html",

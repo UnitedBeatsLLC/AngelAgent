@@ -38,8 +38,14 @@ test("the signup flow captures keys into custody instead of only show-once", () 
 });
 
 test("custody is browser-side only — no server round-trip carries a private key", () => {
-	// The vault is localStorage-backed...
-	assert.ok(js.includes("localStorage.setItem(custodyKey("), "vault must be localStorage-backed");
+	// The vault is localStorage-backed: every storage touch routes
+	// through AA_STORE (top of app.js), which IS the native localStorage
+	// whenever the browser allows site data — the 2026-12-17 storage-
+	// resilience adapter. The adapter definition itself must return the
+	// native store on a successful probe, so "localStorage-backed"
+	// stays pinned one level up instead of at each call site.
+	assert.ok(js.includes("AA_STORE.setItem(custodyKey("), "vault must write through the storage adapter");
+	assert.ok(js.includes("return localStorage;"), "AA_STORE must be the native localStorage when storage is available");
 	assert.ok(js.includes("angelagent:keycustody:"), "vault must use the namespaced key pattern");
 	// ...and the custody code path never posts key material: no api()/fetch
 	// call in the custody module mentions privateKeyPem. This is the posture
