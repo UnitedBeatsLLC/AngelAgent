@@ -1322,9 +1322,16 @@ test("export/import round-trip is secret-free and merges without duplicates", as
 
 test("MCP stdio server answers initialize, tools/list, tools/call", async () => {
 	const { spawn } = await import("node:child_process");
+	const { fileURLToPath } = await import("node:url");
 	const proc = spawn(
 		process.execPath,
-		[new URL("../mcp-server.js", import.meta.url).pathname.replace(/^\//, "")],
+		// fileURLToPath is the platform-correct URL->path conversion. The
+		// previous .pathname.replace(/^\//, "") was a Windows-only munging:
+		// on Linux it stripped the leading slash and produced a relative
+		// path, so the child died with "Cannot find module" and this test
+		// failed on every non-Windows run — the reason GitHub CI was never
+		// green (fixed 2026-12-17). Product code already uses fileURLToPath.
+		[fileURLToPath(new URL("../mcp-server.js", import.meta.url))],
 		{
 			env: { ...process.env, ANGELAGENT_DB: process.env.ANGELAGENT_DB },
 			stdio: ["pipe", "pipe", "pipe"],
