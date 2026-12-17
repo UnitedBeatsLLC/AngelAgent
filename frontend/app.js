@@ -6,6 +6,38 @@
 // Rendering policy (hard rule, enforced by pi-lens): no innerHTML/outerHTML
 // anywhere. All DOM is built through the h() helper with textContent semantics,
 // which structurally prevents XSS — no escaping functions to get wrong.
+// Storage resilience (2026-12-17): if this browser blocks site data
+// (per-site cookie/site-data block, strict privacy settings, some
+// extensions), native localStorage access THROWS — and the unguarded
+// top-level reads below (tenant + gateway token) killed the whole app
+// before it booted: static page, dead controls, zero API calls (found
+// live in the owner's Edge: full shell loads, no /api/ traffic at all).
+// Probe once; if storage is hostile, shadow it with an in-memory store
+// so the app boots signed-out instead of dying silently. The in-memory
+// store does not persist across reloads — a degraded but WORKING mode.
+try {
+	localStorage.setItem("__aa_probe", "1");
+	localStorage.removeItem("__aa_probe");
+} catch {
+	const mem = new Map();
+	const shim = {
+		getItem: (k) => (mem.has(String(k)) ? mem.get(String(k)) : null),
+		setItem: (k, v) => void mem.set(String(k), String(v)),
+		removeItem: (k) => void mem.delete(String(k)),
+		clear: () => mem.clear(),
+		key: (i) => [...mem.keys()][i] ?? null,
+		get length() { return mem.size; },
+	};
+	try { Object.defineProperty(window, "localStorage", { value: shim, configurable: true }); } catch { /* app may still degrade */ }
+	try {
+		sessionStorage.setItem("__aa_probe", "1");
+		sessionStorage.removeItem("__aa_probe");
+	} catch {
+		try { Object.defineProperty(window, "sessionStorage", { value: shim, configurable: true }); } catch { /* ignore */ }
+	}
+	window.__aaStorageShimmed = true;
+}
+
 const API = ""; // same origin
 let currentSession = null;
 
