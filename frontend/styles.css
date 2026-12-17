@@ -978,3 +978,28 @@ h1, h2, h3, #brandName, .nav-title {
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
 .hero h1 { font-size: 2rem; margin: 6px 0 10px; }
 .cta-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+
+/* CTA anchors (2026-12-17): the trial CTAs are real links to
+   /?view=signup, so they navigate even if a script handler fails to
+   attach in a degraded client; app.js intercepts for the in-page
+   switch when healthy. .btn-link mirrors the base button metrics. */
+a.btn-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--border-strong);
+	background: #fff;
+	color: var(--text-soft);
+	border-radius: 10px;
+	padding: 7px 13px;
+	font-size: 13px;
+	font-weight: 550;
+	text-decoration: none;
+	cursor: pointer;
+}
+a.btn-link:hover { background: var(--soft); }
+a.btn-link.primary {
+	background: var(--brand);
+	border-color: var(--brand);
+	color: #fff;
+}

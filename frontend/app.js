@@ -3121,9 +3121,14 @@ function showViewDirect(view) {
 // ---- front door: topbar + landing + sign-in -------------------------------
 const goView = (v) =>
 	[...document.querySelectorAll(".nav")].find((b) => b.dataset.view === v)?.click();
-$("#topTrial")?.addEventListener("click", () => goView("signup"));
-$("#landingTrial")?.addEventListener("click", () => goView("signup"));
-$("#pricingTrial")?.addEventListener("click", () => goView("signup"));
+// Trial CTAs are anchors to /?view=signup: they navigate even if this
+// script never runs in a degraded client; when healthy, intercept for
+// the in-page switch instead of a full reload.
+const ctaTrial = (el) =>
+	el?.addEventListener("click", (e) => { e.preventDefault(); goView("signup"); });
+ctaTrial($("#topTrial"));
+ctaTrial($("#landingTrial"));
+ctaTrial($("#pricingTrial"));
 $("#signinToSignup")?.addEventListener("click", (e) => { e.preventDefault(); goView("signup"); });
 $("#topPricing")?.addEventListener("click", () => {
 	goView("landing");
