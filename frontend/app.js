@@ -3062,11 +3062,21 @@ $("#planContinue")?.addEventListener("click", async () => {
 // land a breath after the redirect, so poll the status, then claim the
 // one-time keys exactly once and render the same credentials panel the
 // invite path shows.
+// Direct view switch for code that runs BEFORE the nav handlers are
+// bound (the checkout-return flow below): mirrors the router's class
+// toggles exactly, so the buyer lands on a VISIBLE panel.
+function showViewDirect(view) {
+	document.querySelectorAll(".nav").forEach((x) => x.classList.toggle("active", x.dataset.view === view));
+	document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
+	const m = document.querySelector("main");
+	if (m) m.scrollTop = 0;
+}
 (async () => {
 	const q = new URLSearchParams(window.location.search);
 	const out = $("#signupResult");
 	if (!out) return;
 	if (q.get("checkout") === "cancelled") {
+		showViewDirect("signup");
 		out.classList.remove("hidden");
 		out.textContent = "";
 		out.append(h("p", {}, "Checkout cancelled — nothing was charged and no organization was created. You can start again whenever you are ready."));
@@ -3074,6 +3084,7 @@ $("#planContinue")?.addEventListener("click", async () => {
 		return;
 	}
 	if (q.get("checkout") !== "success" || !q.get("session")) return;
+	showViewDirect("signup");
 	const session = q.get("session");
 	out.classList.remove("hidden");
 	out.textContent = "Payment received — setting up your organization…";
@@ -3107,6 +3118,41 @@ $("#planContinue")?.addEventListener("click", async () => {
 	out.textContent = "Your payment is confirmed; provisioning is taking longer than usual. Refresh in a minute — your keys will be claimable from the link in your receipt email.";
 })();
 
+// ---- front door: topbar + landing + sign-in -------------------------------
+const goView = (v) =>
+	[...document.querySelectorAll(".nav")].find((b) => b.dataset.view === v)?.click();
+$("#topTrial")?.addEventListener("click", () => goView("signup"));
+$("#landingTrial")?.addEventListener("click", () => goView("signup"));
+$("#pricingTrial")?.addEventListener("click", () => goView("signup"));
+$("#signinToSignup")?.addEventListener("click", (e) => { e.preventDefault(); goView("signup"); });
+$("#topPricing")?.addEventListener("click", () => {
+	goView("landing");
+	requestAnimationFrame(() => $("#pricingCard")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+});
+const focusSignin = () => {
+	goView("landing");
+	requestAnimationFrame(() => $("#signinToken")?.focus());
+};
+$("#topSignin")?.addEventListener("click", focusSignin);
+$("#landingSignin")?.addEventListener("click", focusSignin);
+$("#signinBtn")?.addEventListener("click", () => {
+	const token = $("#signinToken").value.trim();
+	const out = $("#signinOut");
+	if (!token) {
+		out.textContent = "Paste your gateway token first — it was shown when your organization was created.";
+		return;
+	}
+	localStorage.setItem("angelagent-gateway-token", token);
+	out.textContent = "Signed in — opening your workspace…";
+	location.reload();
+});
+// Signed-in visitors get a workspace shortcut instead of trial CTAs.
+if (localStorage.getItem("angelagent-gateway-token")) {
+	const t = $("#topTrial");
+	if (t) t.classList.add("hidden");
+	const si = $("#topSignin");
+	if (si) { si.textContent = "Open workspace"; si.onclick = () => goView("console"); }
+}
 // ---- billing card (Admin -> Billing) --------------------------------------
 async function loadBillingCard() {
 	const body = $("#billingBody");
@@ -3387,6 +3433,20 @@ document.querySelectorAll(".nav").forEach(
 		(b) => b.dataset.view === v,
 	);
 	if (btn) btn.click();
+	else if (new URLSearchParams(location.search).get("checkout")) {
+		// Checkout return: the claim flow already switched to the signup
+		// view directly; keep it there.
+		[...document.querySelectorAll(".nav")]
+			.find((b) => b.dataset.view === "signup")
+			?.click();
+	} else if (!localStorage.getItem("angelagent-gateway-token")) {
+		// Signed-out visitors get the front door (landing: pricing, sign
+		// in, $1 trial), NOT the app console. Signed-in browsers keep the
+		// console default.
+		[...document.querySelectorAll(".nav")]
+			.find((b) => b.dataset.view === "landing")
+			?.click();
+	}
 }
 
 if ("serviceWorker" in navigator)
