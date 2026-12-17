@@ -31,10 +31,11 @@ echo "== 1/4 sync source -> $HOST:$DEST"
 ssh "$HOST" "mkdir -p $DEST"
 tar -czf - \
 	--exclude='./.git' --exclude='./node_modules' --exclude='./HyperNexus' \
-	--exclude='./HyperNexus.partial-clone-archived*' \
 	--exclude='./logs' --exclude='./backend/data' --exclude='./deploy/vm' \
 	--exclude='./.pi' --exclude='*.log' \
-	--exclude='./deploy/embed-model-runner' \
+	--exclude='./deploy/embed-model-runner/node_modules' \
+	--exclude='./deploy/embed-model-runner/models' \
+	--exclude='./deploy/embed-model-runner/.warmup.out' \
 	-C "$REPO_ROOT" . | ssh "$HOST" "tar -xzf - -C $DEST"
 
 echo "== 2/4 pm2 process '$PM2_NAME' on :$PORT"
