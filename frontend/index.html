@@ -280,6 +280,34 @@
             <strong>Admin → Config → Gateway token</strong> to unlock it.
           </p>
         </form>
+        <div id="planStep" class="card hidden" aria-live="polite">
+          <h2 title="The paid plan step: $1 starts the trial, the seat price follows it">Choose your plan</h2>
+          <p id="planTerms" class="hint"></p>
+          <label title="Monthly: $50 per seat per month after the 14-day trial">
+            <input type="radio" name="planChoice" value="monthly" checked />
+            Monthly — <span class="price">$50/seat/month</span> after the trial
+          </label>
+          <label title="Annual: $500 per seat per year after the 14-day trial — two months free versus monthly">
+            <input type="radio" name="planChoice" value="annual" />
+            Annual — <span class="price">$500/seat/year</span> after the trial
+          </label>
+          <label title="Seats are your team size for billing (up to 5 on the trial plan)">
+            Seats
+            <select id="planSeats">
+              <option value="1">1 seat</option>
+              <option value="2">2 seats</option>
+              <option value="3" selected>3 seats</option>
+              <option value="4">4 seats</option>
+              <option value="5">5 seats</option>
+            </select>
+          </label>
+          <p class="hint">You pay <span class="price">$1</span> today. Nothing else is charged during the 14-day trial, and cancelling during the trial means no further charge — cancel anytime from Admin → Billing.</p>
+          <div class="row">
+            <button id="planContinue" type="button" class="primary" title="Go to secure checkout (Stripe) to pay the $1 trial charge">Continue to payment</button>
+            <button id="planBack" type="button" title="Return to the organization form">Back</button>
+          </div>
+          <p id="planError" class="error hidden" role="alert"></p>
+        </div>
         <div id="signupResult" class="card hidden" aria-live="polite"></div>
       </section>
       <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
@@ -1400,6 +1428,15 @@
               Save token
             </button>
           </div>
+        </div>
+        <div class="panel">
+          <h2 title="Your paid plan: status, trial, next charge, and cancellation">Billing</h2>
+          <div id="billingBody" class="status">Loading billing…</div>
+          <div class="row">
+            <button id="billingManage" type="button" title="Open the Stripe customer portal (payment method, invoices, cancellation)">Manage billing</button>
+            <button id="billingCancel" type="button" title="Cancel this plan at the end of the current period — no further charges after that">Cancel plan</button>
+          </div>
+          <p class="hint">Plans: <span class="price">$1</span> 14-day trial, then <span class="price">$50/seat/month</span> or <span class="price">$500/seat/year</span>. Cancel anytime; cancelling during the trial means no further charge.</p>
         </div>
       </section>
       <!-- ============ ABOUT: the founders and the company ============ -->

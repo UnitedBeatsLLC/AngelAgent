@@ -21,6 +21,8 @@ export const emptyDb = () => ({
   workAccounts: {}, workSessions: {},
   // R-6 stakeholder registry (the section 12.3 existing-circle import).
   stakeholders: {},
+  // Paid signup (billing.js): checkout pendings keyed by pending id.
+  pendingCheckouts: {},
 });
 
 export class Store {
@@ -201,6 +203,12 @@ export class Store {
   }
 
   // ---- spaces: small web apps the agent/tenant publishes, served at /spaces/:id ----
+  putPendingCheckout(p) { (this.db.pendingCheckouts ||= {})[p.id] = p; this.save(); return p; }
+  getPendingCheckout(id) { return (this.db.pendingCheckouts || {})[id] || null; }
+  getPendingCheckoutBySession(sessionId) {
+    return Object.values(this.db.pendingCheckouts || {}).find(p => p.sessionId === sessionId) || null;
+  }
+  deletePendingCheckout(id) { if (!(this.db.pendingCheckouts || {})[id]) return false; delete this.db.pendingCheckouts[id]; this.save(); return true; }
   putSpace(s) { this.db.spaces[s.id] = s; this.save(); return s; }
   getSpace(id) { return this.db.spaces[id] || null; }
   listSpaces(tenantId) { return Object.values(this.db.spaces).filter(s => s.tenantId === tenantId); }

@@ -26,6 +26,7 @@ import { bearerToken } from "./auth.js";
 import { randomBytes } from "node:crypto";
 import { PushService } from "./push.js";
 import { validateHierarchy, provisionHierarchy } from "./provision.js";
+import { billingConfig, billingTerms, createCheckoutSession, createPortalSession, cancelSubscriptionAtPeriodEnd, verifyWebhookSignature, publicBaseUrl, MAX_SEATS } from "./billing.js";
 import { PgVectorStore } from "./pgvector.js";
 import {
 	validateConnector,
@@ -133,6 +134,20 @@ const body = async (req) => {
 		e.status = 400;
 		throw e;
 	}
+};
+// Raw-body twin of body(): the Stripe webhook signature is computed over
+// the exact bytes, so that route must NOT go through the JSON parser.
+const rawBody = async (req) => {
+	let s = "";
+	for await (const c of req) {
+		s += c;
+		if (s.length > MAX_BODY) {
+			const e = new Error("request body too large");
+			e.status = 413;
+			throw e;
+		}
+	}
+	return s;
 };
 // GAP-1/GAP-2 (docs/TENANT-BOUNDARY-MATRIX.md): tenant attribution is
 // EXPLICIT and, for tenant tokens, PINNED to the credential. There is no
@@ -258,6 +273,15 @@ const server = createServer(async (req, res) => {
 				!connRec &&
 				p !== "/api/connector/claim" &&
 				!(p === "/api/tenants/provision" && req.method === "POST") &&
+				// Paid signup front door (billing.js): config/checkout are
+				// pre-credential like provision; the webhook authenticates by
+				// Stripe signature; status/claim are capability-keyed by the
+				// checkout session id (the one-time claim mirrors provision).
+				!(p === "/api/billing/config" && req.method === "GET") &&
+				!(p === "/api/billing/checkout" && req.method === "POST") &&
+				!(p === "/api/billing/webhook" && req.method === "POST") &&
+				!(p === "/api/billing/status" && req.method === "GET") &&
+				!(p === "/api/billing/claim" && req.method === "POST") &&
 				!(await requireGatewayAuth(req))
 			)
 				return json(res, 401, { error: "gateway authentication required" });
@@ -435,6 +459,191 @@ const server = createServer(async (req, res) => {
 				warning:
 					"Agent private keys are returned once; store them with each agent/layer.",
 			});
+		}
+		// ---- Paid signup (billing.js; owner ruling 2026-12-15 Tier 2 #13) ----
+		if (p === "/api/billing/config" && req.method === "GET") {
+			const cfg = billingConfig();
+			return json(res, 200, { configured: cfg.configured, terms: billingTerms() });
+		}
+		if (p === "/api/billing/checkout" && req.method === "POST") {
+			const cfg = billingConfig();
+			if (!cfg.configured)
+				return json(res, 503, {
+					error: "checkout not configured: paid signup is not armed on this deployment (invite signup remains available)",
+				});
+			const b = await body(req);
+			const hierarchy = b.hierarchy || b;
+			const errors = validateHierarchy(hierarchy);
+			if (errors.length) return json(res, 400, { error: errors.join("; ") });
+			const plan = b.plan === "annual" ? "annual" : b.plan === "monthly" ? "monthly" : null;
+			if (!plan) return json(res, 400, { error: "plan required (monthly|annual)" });
+			const seats = Number(b.seats);
+			if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS)
+				return json(res, 400, { error: `seats must be an integer 1..${MAX_SEATS}` });
+			if (store.getTenant(hierarchy.tenantId))
+				return json(res, 409, {
+					error: `tenant "${hierarchy.tenantId}" already exists — pick another organization id or contact support`,
+				});
+			const pending = {
+				id: store.id(),
+				sessionId: null,
+				hierarchy,
+				plan,
+				seats,
+				state: "awaiting-payment",
+				createdAt: new Date().toISOString(),
+				provision: null,
+			};
+			store.putPendingCheckout(pending);
+			try {
+				const session = await createCheckoutSession(cfg, {
+					pendingId: pending.id,
+					plan,
+					seats,
+					baseUrl: publicBaseUrl(req),
+					customerEmail: hierarchy.contactEmail || null,
+				});
+				pending.sessionId = session.id;
+				store.putPendingCheckout(pending);
+				store.audit(hierarchy.tenantId, "billing", "billing.checkout_created", { plan, seats });
+				return json(res, 201, { url: session.url, sessionId: session.id });
+			} catch (err) {
+				pending.state = "failed";
+				pending.error = String(err?.message || err);
+				store.putPendingCheckout(pending);
+				return json(res, 502, { error: `checkout creation failed: ${pending.error}` });
+			}
+		}
+		if (p === "/api/billing/webhook" && req.method === "POST") {
+			const cfg = billingConfig();
+			if (!cfg.configured)
+				return json(res, 503, { error: "billing not configured" });
+			const raw = await rawBody(req);
+			const verdict = verifyWebhookSignature(cfg, raw, req.headers["stripe-signature"]);
+			if (!verdict.ok) return json(res, 400, { error: verdict.error });
+			let event;
+			try { event = JSON.parse(raw); } catch { return json(res, 400, { error: "invalid event JSON" }); }
+			const obj = event?.data?.object || {};
+			const findTenantByBilling = () =>
+				store.listTenants().find(
+					(t) => t.billing && ((obj.subscription && t.billing.subscriptionId === obj.subscription) || (obj.customer && t.billing.customerId === obj.customer) || (obj.id && t.billing.subscriptionId === obj.id)),
+				) || null;
+			if (event.type === "checkout.session.completed") {
+				const pending = store.getPendingCheckoutBySession(obj.id);
+				if (!pending) return json(res, 200, { received: true, note: "unknown session" });
+				if (pending.state === "provisioned") return json(res, 200, { received: true, note: "already provisioned" });
+				if (obj.payment_status && obj.payment_status !== "paid")
+					return json(res, 200, { received: true, note: `payment_status=${obj.payment_status}` });
+				const { tenant, agents, prewarm } = provisionHierarchy(store, messaging, pending.hierarchy, {
+					generateIdentities: true,
+					admissionToken: process.env.ANGELAGENT_ADMISSION_TOKEN || null,
+				});
+				const billing = {
+					customerId: obj.customer || null,
+					subscriptionId: obj.subscription || null,
+					plan: pending.plan,
+					seats: pending.seats,
+					status: "trialing",
+					trialEnd: new Date(Date.now() + 14 * 86400000).toISOString(),
+					sessionId: obj.id,
+				};
+				store.putTenant({ ...tenant, billing });
+				pending.state = "provisioned";
+				pending.provision = { tenantId: tenant.id, agents, prewarm };
+				store.putPendingCheckout(pending);
+				store.audit(tenant.id, "billing", "billing.provisioned", { plan: pending.plan, seats: pending.seats, sessionId: obj.id });
+				return json(res, 200, { received: true, provisioned: tenant.id });
+			}
+			if (event.type === "checkout.session.expired") {
+				const pending = store.getPendingCheckoutBySession(obj.id);
+				if (pending && pending.state === "awaiting-payment") {
+					pending.state = "expired";
+					store.putPendingCheckout(pending);
+				}
+				return json(res, 200, { received: true });
+			}
+			if (event.type === "customer.subscription.created" || event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
+				const t = findTenantByBilling();
+				if (t && t.billing) {
+					const next = { ...t.billing };
+					if (obj.id) next.subscriptionId = obj.id;
+					if (obj.customer) next.customerId = obj.customer;
+					next.status = event.type === "customer.subscription.deleted" ? "canceled" : (obj.status || next.status);
+					if (obj.cancel_at_period_end) next.status = "canceling";
+					if (obj.trial_end) next.trialEnd = new Date(obj.trial_end * 1000).toISOString();
+					if (obj.current_period_end) next.currentPeriodEnd = new Date(obj.current_period_end * 1000).toISOString();
+					store.putTenant({ ...t, billing: next });
+					store.audit(t.id, "billing", "billing.subscription_event", { type: event.type, status: next.status });
+				}
+				return json(res, 200, { received: true });
+			}
+			if (event.type === "invoice.paid" || event.type === "invoice.payment_failed") {
+				const t = findTenantByBilling();
+				if (t && t.billing) {
+					const status = event.type === "invoice.paid" ? (t.billing.status === "canceling" ? "canceling" : "active") : "past_due";
+					store.putTenant({ ...t, billing: { ...t.billing, status } });
+					store.audit(t.id, "billing", "billing.invoice_event", { type: event.type, status });
+				}
+				return json(res, 200, { received: true });
+			}
+			return json(res, 200, { received: true, note: "unhandled type" });
+		}
+		if (p === "/api/billing/status" && req.method === "GET") {
+			const sessionId = new URL(req.url, "http://x").searchParams.get("session");
+			const pending = sessionId ? store.getPendingCheckoutBySession(sessionId) : null;
+			if (!pending) return json(res, 404, { error: "unknown checkout session" });
+			return json(res, 200, {
+				state: pending.state,
+				tenantId: pending.state === "provisioned" ? pending.provision?.tenantId || null : null,
+			});
+		}
+		if (p === "/api/billing/claim" && req.method === "POST") {
+			const b = await body(req);
+			const pending = b.session ? store.getPendingCheckoutBySession(b.session) : null;
+			if (!pending) return json(res, 404, { error: "unknown checkout session" });
+			if (pending.state !== "provisioned" || !pending.provision)
+				return json(res, 409, { error: `checkout is ${pending.state}; nothing to claim` });
+			const t = store.getTenant(pending.provision.tenantId);
+			const { provider, ...safe } = t || {};
+			const out = {
+				tenant: t ? { ...safe, providerKind: provider?.kind || "mock" } : null,
+				agents: pending.provision.agents,
+				prewarm: pending.provision.prewarm,
+				warning: "Agent private keys are returned once; store them with each agent/layer.",
+			};
+			// One-time: the keys leave the server record with this response.
+			pending.provision = null;
+			pending.claimedAt = new Date().toISOString();
+			store.putPendingCheckout(pending);
+			store.audit(out.tenant?.id || pending.hierarchy.tenantId, "billing", "billing.claimed", {});
+			return json(res, 200, out);
+		}
+		if (p === "/api/billing/subscription" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			return json(res, 200, { billing: t.billing || null, terms: billingTerms() });
+		}
+		if (p === "/api/billing/portal" && req.method === "POST") {
+			const cfg = billingConfig();
+			if (!cfg.configured) return json(res, 503, { error: "billing not configured" });
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (!t.billing?.customerId) return json(res, 404, { error: "no billing customer for this tenant" });
+			const session = await createPortalSession(cfg, { customerId: t.billing.customerId, baseUrl: publicBaseUrl(req) });
+			return json(res, 200, { url: session.url });
+		}
+		if (p === "/api/billing/cancel" && req.method === "POST") {
+			const cfg = billingConfig();
+			if (!cfg.configured) return json(res, 503, { error: "billing not configured" });
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (!t.billing?.subscriptionId) return json(res, 404, { error: "no subscription for this tenant" });
+			const sub = await cancelSubscriptionAtPeriodEnd(cfg, t.billing.subscriptionId);
+			const next = { ...t.billing, status: "canceling" };
+			if (sub?.current_period_end) next.currentPeriodEnd = new Date(sub.current_period_end * 1000).toISOString();
+			store.putTenant({ ...t, billing: next });
+			store.audit(t.id, "billing", "billing.cancel_requested", { atPeriodEnd: true });
+			return json(res, 200, { billing: next });
 		}
 		if (p === "/api/tenants" && req.method === "POST") {
 			const t = await body(req);

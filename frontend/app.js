@@ -194,7 +194,7 @@ window.addEventListener("error", (e) => {
 // the request. The allowlist mirrors the server's own auth exemptions
 // (backend/src/server.js: /api/connector/claim + POST /api/tenants/provision)
 // so self-serve signup still works signed-out.
-const PUBLIC_UNAUTHED = ["/api/connector/claim", "/api/tenants/provision"];
+const PUBLIC_UNAUTHED = ["/api/connector/claim", "/api/tenants/provision", "/api/billing/config", "/api/billing/checkout", "/api/billing/status", "/api/billing/claim"];
 function unauthedGate(path, quiet) {
 	const isPublic = PUBLIC_UNAUTHED.some(
 		(pub) => path === pub || path.startsWith(pub + "?"),
@@ -3033,6 +3033,116 @@ $("#signupSlug")?.addEventListener("input", (e) => {
 	flagSlugClean(e.target.value, slugify(e.target.value));
 });
 
+// ---- paid signup: plan step, checkout return, billing card ----------------
+let pendingSignup = null;
+$("#planBack")?.addEventListener("click", () => {
+	$("#planStep").classList.add("hidden");
+	$("#signupForm").classList.remove("hidden");
+});
+$("#planContinue")?.addEventListener("click", async () => {
+	const err = $("#planError");
+	err.classList.add("hidden");
+	if (!pendingSignup) return;
+	const plan = document.querySelector("input[name='planChoice']:checked")?.value || "monthly";
+	const seats = Number($("#planSeats").value || 1);
+	try {
+		const res = await api("/api/billing/checkout", {
+			method: "POST",
+			body: JSON.stringify({ hierarchy: pendingSignup.hierarchy, plan, seats }),
+		});
+		window.location.assign(res.url);
+	} catch (e2) {
+		err.textContent = `Checkout failed: ${e2.message}`;
+		err.classList.remove("hidden");
+	}
+});
+
+// Returning from hosted checkout: ?checkout=success&session=... — the
+// tenant is provisioned by the signature-verified webhook, which can
+// land a breath after the redirect, so poll the status, then claim the
+// one-time keys exactly once and render the same credentials panel the
+// invite path shows.
+(async () => {
+	const q = new URLSearchParams(window.location.search);
+	const out = $("#signupResult");
+	if (!out) return;
+	if (q.get("checkout") === "cancelled") {
+		out.classList.remove("hidden");
+		out.textContent = "";
+		out.append(h("p", {}, "Checkout cancelled — nothing was charged and no organization was created. You can start again whenever you are ready."));
+		history.replaceState(null, "", window.location.pathname);
+		return;
+	}
+	if (q.get("checkout") !== "success" || !q.get("session")) return;
+	const session = q.get("session");
+	out.classList.remove("hidden");
+	out.textContent = "Payment received — setting up your organization…";
+	history.replaceState(null, "", window.location.pathname);
+	for (let i = 0; i < 30; i++) {
+		let st = null;
+		try { st = await api(`/api/billing/status?session=${encodeURIComponent(session)}`); } catch { /* keep polling */ }
+		if (st && st.state === "provisioned") {
+			try {
+				const res = await api("/api/billing/claim", { method: "POST", body: JSON.stringify({ session }) });
+				out.textContent = "";
+				out.append(
+					h("h2", {}, "Welcome, " + res.tenant.name + "!"),
+					h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities. Your 14-day trial has started; the $1 trial charge is on your card.`),
+					h("p", { class: "warning" }, res.warning),
+					h("h3", {}, "One-time agent keys — copy each to its layer now"),
+					h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} · ${ag.agentId}`), h("button", { title: "Copy this layer's private key", onclick: () => navigator.clipboard?.writeText(ag.privateKeyPem) }, "Copy key"), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem))))),
+					h("p", { class: "hint" }, "Manage or cancel your plan anytime in Admin → Billing."),
+				);
+			} catch (e3) {
+				out.textContent = `Your organization is provisioned, but the one-time keys could not be claimed here (${e3.message}). Contact support with your organization id.`;
+			}
+			return;
+		}
+		if (st && (st.state === "expired" || st.state === "failed")) {
+			out.textContent = "That checkout did not complete, so nothing was provisioned. Start again from the signup form.";
+			return;
+		}
+		await new Promise((r) => setTimeout(r, 2000));
+	}
+	out.textContent = "Your payment is confirmed; provisioning is taking longer than usual. Refresh in a minute — your keys will be claimable from the link in your receipt email.";
+})();
+
+// ---- billing card (Admin -> Billing) --------------------------------------
+async function loadBillingCard() {
+	const body = $("#billingBody");
+	if (!body) return;
+	try {
+		const res = await api(`/api/billing/subscription?tenant=${encodeURIComponent(TENANT)}`, { quiet: true });
+		const b = res.billing;
+		if (!b) {
+			body.textContent = "No paid plan on this workspace (it was provisioned by invite/admission). Paid plans show here with trial and renewal dates.";
+			return;
+		}
+		const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString() : "—");
+		body.textContent = "";
+		body.append(
+			h("p", {}, `Plan: ${b.plan} · ${b.seats} seat(s) · status: ${b.status}`),
+			h("p", {}, b.status === "trialing" ? `Trial ends ${fmt(b.trialEnd)} — the seat price is first charged then.` : `Current period ends ${fmt(b.currentPeriodEnd)}.`),
+			h("p", { class: "hint" }, b.status === "canceling" ? "Cancellation is scheduled: access continues to the period end, then no further charges." : "Cancel anytime — during the trial there is no further charge at all."),
+		);
+	} catch {
+		body.textContent = "Billing is unavailable right now (signed out or not configured).";
+	}
+}
+$("#billingManage")?.addEventListener("click", async () => {
+	try {
+		const res = await api(`/api/billing/portal?tenant=${encodeURIComponent(TENANT)}`, { method: "POST", body: "{}" });
+		window.open(res.url, "_blank");
+	} catch (e) { showBanner(`Billing portal failed: ${e.message}`); }
+});
+$("#billingCancel")?.addEventListener("click", async () => {
+	try {
+		const res = await api(`/api/billing/cancel?tenant=${encodeURIComponent(TENANT)}`, { method: "POST", body: "{}" });
+		showBanner(`Plan will cancel at period end (${res.billing.status}).`);
+		loadBillingCard();
+	} catch (e) { showBanner(`Cancel failed: ${e.message}`); }
+});
+loadBillingCard();
 $("#signupForm")?.addEventListener("submit", async (e) => {
 	e.preventDefault();
 	const out = $("#signupResult");
@@ -3055,6 +3165,35 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 		}
 		out.textContent = "";
 		out.append(h("p", { class: "error" }, "Organization id must be lowercase letters, digits and dashes."));
+		return;
+	}
+	// Paid front door (billing): with no admission token, signup goes
+	// form -> plan step -> hosted checkout -> provision on the verified
+	// webhook. An admission token keeps the invite path below. If paid
+	// checkout is not configured on this deployment, say so honestly and
+	// STOP — never silently fall through to a free provision.
+	if (!$("#signupAdmission").value.trim()) {
+		let cfg = null;
+		try { cfg = await api("/api/billing/config"); } catch { cfg = null; }
+		if (!cfg || !cfg.configured) {
+			out.textContent = "";
+			out.append(h("p", { class: "error" }, "Paid checkout is not configured on this deployment yet — signup is invite-only right now. If you have an admission token, enter it above and submit again."));
+			return;
+		}
+		pendingSignup = {
+			hierarchy: {
+				tenantId: slug,
+				businessName: business,
+				contactEmail: email,
+				layers: (SIGNUP_PRESETS[size] || SIGNUP_PRESETS.team)(business, owner),
+			},
+		};
+		$("#planTerms").textContent = cfg.terms.summary;
+		$("#signupForm").classList.add("hidden");
+		out.textContent = "";
+		out.classList.add("hidden");
+		$("#planStep").classList.remove("hidden");
+		$("#planStep").scrollIntoView({ behavior: "smooth", block: "start" });
 		return;
 	}
 	try {
