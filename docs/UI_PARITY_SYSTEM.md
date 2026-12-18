@@ -1,5 +1,17 @@
 # UI Parity System — parity by default, superiority behind a switch
 
+> **REVERSED — Robert's ruling, Dec 18, 2026.** The hide-behind-a-switch
+> rule in this document is RETIRED, fleet-wide. AngelAgent (and every
+> other project) now ALWAYS shows all functionality and features;
+> nothing is gated, tucked, or hidden behind a mode switch, tier, or
+> toggle. Parity-by-default survives ONLY as a design discipline (match
+> the reference products' layout and function); it no longer governs
+> VISIBILITY. The mode flag (uiMode parity/enhanced), the ui_mode.js
+> resolver, the CSS gate, and the Admin interface-mode controls were
+> removed from the live frontend in the Dec 18 2026 UX pass (SW v17).
+> Everything below this banner is the historical record of the retired
+> system — retained for context, NOT in force.
+
 > **Directive (Robert, 2026-12-08):** every customer-facing surface — web
 > interface, web client, mobile app (PWA or store-wrapper), and every branded
 > page a whitelabel tenant ships — must be **visually identical in layout and
