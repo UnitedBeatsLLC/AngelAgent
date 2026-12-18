@@ -143,6 +143,8 @@
           + Side chat
         </button>
       </div>
+      <input id="sessionSearch" type="text" placeholder="Search conversations"
+        title="Filter the conversation list by title" />
       <ul
         id="sessions"
         data-empty="No conversations yet — press ‘Start new chat’ above and say hello. Your sessions are listed here with the agent's name and how long ago they were active."
@@ -227,7 +229,7 @@
             during the trial means no further charge, ever.
           </p>
           <div class="cta-row">
-            <a id="pricingTrial" href="/?view=signup" class="primary btn-link" title="Start your $1 trial">Start your $1 trial</a>
+            <a id="pricingTrial" href="/?view=signup" class="btn-link" title="Start your $1 trial">Start your $1 trial</a>
           </div>
         </div>
         <div class="card">
@@ -249,7 +251,7 @@
           </p>
           <div class="row">
             <input id="signinToken" type="password" placeholder="gateway token" size="34" title="Stored only in this browser's localStorage and sent as a Bearer header" />
-            <button id="signinBtn" type="button" class="primary" title="Save the token in this browser and open your workspace">Sign in</button>
+            <button id="signinBtn" type="button" title="Save the token in this browser and open your workspace">Sign in</button>
           </div>
           <p id="signinOut" class="status" role="status"></p>
         </div>
@@ -867,7 +869,23 @@
           rules that govern it, and the backups that protect it. Low-frequency,
           high-importance controls live here.
         </p>
-        
+        <nav class="admin-nav" aria-label="Admin sections">
+          <a href="#admin-billing">Billing &amp; plan</a>
+          <a href="#admin-workspace">Workspace</a>
+          <a href="#admin-people">People &amp; access</a>
+          <a href="#admin-danger">Danger zone</a>
+        </nav>
+        <h2 class="admin-group" id="admin-billing">Billing &amp; plan</h2>
+        <div class="panel">
+          <h2 title="Your paid plan: status, trial, next charge, and cancellation">Billing</h2>
+          <div id="billingBody" class="status">Loading billing…</div>
+          <div class="row">
+            <button id="billingManage" type="button" title="Open the Stripe customer portal (payment method, invoices, cancellation)">Manage billing</button>
+            <button id="billingCancel" type="button" title="Cancel this plan at the end of the current period — no further charges after that">Cancel plan</button>
+          </div>
+          <p class="hint">Plans: <span class="price">$1</span> 14-day trial, then <span class="price">$50/seat/month</span> or <span class="price">$500/seat/year</span>. Cancel anytime; cancelling during the trial means no further charge.</p>
+        </div>
+        <h2 class="admin-group" id="admin-workspace">Workspace</h2>
         <div class="panel">
           <h2
             title="Read-only status from the AngelAgent backend API - green here means the stack is healthy"
@@ -930,306 +948,6 @@
             id="auditList"
             title="Newest first - actor, action, and timestamp for each audited operation"
            data-empty="No audit rows loaded — press “Load audit” above to read the paper trail."></ul>
-        </div>
-        <div class="panel">
-          <h2
-            title="Create whitelabel tenants or provision a full UnitedCore hierarchy (roles, flow rules, per-layer messaging identities)"
-          >
-            Tenants
-          </h2>
-          <p class="sub">
-            Create and configure tenants — the white-label units that each get
-            their own brand, roles, rules and isolated data. Start with a
-            business name and a provider below, or paste a full hierarchy.
-          </p>
-          <form id="tenantForm" class="row">
-            <input
-              id="tenantId"
-              placeholder="tenant id"
-              required
-              title="URL-safe tenant identifier (used in ?tenant= query params)"
-            />
-            <input
-              id="tenantBrand"
-              placeholder="brand display name"
-              required
-              title="Display name shown in the header of this tenant's dashboard"
-            />
-            <input
-              id="tenantColor"
-              placeholder="#6d28d9"
-              size="9"
-              title="Primary brand color (hex) applied to the dashboard theme"
-            />
-            <select
-              id="tenantProvider"
-              title="Model provider kind: mock (offline), kernel (TormentNexus kernel), litellm (sidecar on :4000), openai-compatible"
-            >
-              <option value="mock">mock</option>
-              <option value="kernel">kernel</option>
-              <option value="litellm">litellm</option>
-              <option value="openai-compatible">openai-compatible</option>
-            </select>
-            <button title="Create the tenant with this brand and provider">
-              Create tenant
-            </button>
-            <span id="tenantOut" class="status"></span>
-          </form>
-          <details
-            title="Provisioning turns a UnitedCore hierarchy JSON into tenant roles, scoped tools, prompt personas, approvers, flow rules, and one messaging identity per layer"
-          >
-            <summary>Provision from hierarchy (UnitedCore)</summary>
-            <textarea
-              id="hierarchyJson"
-              rows="7"
-              placeholder='{"tenantId":"acme","businessName":"Acme","layers":[...]}'
-              title="Hierarchy JSON: layers with roles, tool scopes, approver templates, and flow rules"
-            ></textarea>
-            <div class="row">
-              <button
-                id="provisionBtn"
-                type="button"
-                title="Validate the hierarchy and provision the tenant, roles, and per-layer Ed25519 identities (private keys are returned once in the response)"
-              >
-                Provision tenant + identities
-              </button>
-              <span id="provisionOut" class="status"></span>
-            </div>
-            <!-- R-4: the credentials-once capture panel (rehearsal finding:
-                 keys were only in the network response). Rendered after
-                 provisioning with copy/show/download actions; keys live in
-                 the DOM as text nodes only. -->
-            <div id="provisionKeys"></div>
-          </details>
-          <!-- R-4: key custody — the "place to PUT the keys" (browser-side vault).
-               Keys stay in THIS browser's localStorage; the server keeps public
-               halves only (pinned by tests/key-custody.test.js).
-               data-ui="enhanced": beyond-parity capability (browser-held keys have
-               no reference equivalent) — hidden in parity mode per the UI parity
-               system (docs/UI_PARITY_SYSTEM.md), visible via the Interface mode
-               switch. Same for any future beyond-parity feature: ship it tagged. -->
-          <details
-            data-ui="enhanced"
-            title="A browser-side vault for the one-time agent keys: save them so a reload doesn't lose them, import a key you saved elsewhere, export the vault as a file."
-          >
-            <summary>Key custody (agent keys)</summary>
-            <p class="sub">
-              Saved in THIS browser only (localStorage) — keys never touch the server.
-              Export to a file if you change browsers.
-            </p>
-            <div id="keyCustodyList"></div>
-            <div class="row">
-              <input
-                id="custodyImportTenant"
-                placeholder="tenant id"
-                title="The tenant these keys belong to"
-              />
-              <input
-                id="custodyImportAgent"
-                placeholder="agent id"
-                title="The agent/layer id this key belongs to"
-              />
-            </div>
-            <textarea
-              id="custodyImportPem"
-              rows="3"
-              placeholder="-----BEGIN ... PRIVATE KEY----- (paste a saved key to recover it)"
-              title="Recovery import: paste a private key you saved outside the browser to bring it into custody"
-            ></textarea>
-            <div class="row">
-              <button
-                id="custodyImportBtn"
-                type="button"
-                title="Store the pasted key in this browser's custody vault (it never leaves the browser)"
-              >
-                Import key to custody
-              </button>
-              <span id="custodyImportOut" class="status"></span>
-            </div>
-          </details>
-          <!-- R-3: tenant inventory + teardown (exact-id confirmation) -->
-          <div class="row" style="margin-top: 0.6em">
-            <button
-              id="loadTenantsBtn"
-              type="button"
-              title="List every tenant with its size and open the teardown path. Teardown is irreversible and asks you to type the exact tenant id."
-            >
-              Load tenants
-            </button>
-            <span id="tenantListOut" class="status"></span>
-          </div>
-          <ul
-            id="tenantList"
-            title="Tenant inventory - each row shows size and offers teardown with exact-id confirmation"
-            data-empty="No tenants loaded yet — press “Load tenants” to read the inventory."
-          ></ul>
-<!-- R-5: the section 12.3 work-account capture surface. A work
-               account is a sanctioned automation's service-account address
-               (Yvonne/Frank-style spans: intake + billing + scheduling).
-               Sessions mint against captured accounts only (fail closed). -->
-          <details
-            title="Work accounts (section 12.3): capture the service-account addresses your sanctioned automations act AS, and mint work-account sessions"
-          >
-            <summary>Work accounts (section 12.3)</summary>
-            <div class="row" title="Capture a work account: its service-account address + which span of work it covers">
-              <input
-                id="workAccountAddress"
-                placeholder="service-account address (e.g. yvonne@yourco.com)"
-                size="36"
-                title="The address this sanctioned automation acts AS — sessions mint only for captured addresses"
-              />
-              <input
-                id="workAccountSpan"
-                placeholder="span (e.g. intake + billing)"
-                size="22"
-                title="Which span of work this account covers (intake / billing / scheduling / ...)"
-              />
-              <input
-                id="workAccountAgent"
-                placeholder="bound agent id (optional)"
-                size="18"
-                title="Which agent identity is expected to act as this account (informational binding)"
-              />
-              <button
-                id="workAccountAddBtn"
-                type="button"
-                title="Capture this work account into the tenant registry (audited)"
-              >
-                Capture work account
-              </button>
-              <span id="workAccountOut" class="status"></span>
-            </div>
-            <div id="workAccountList"></div>
-          </details>
-
-          <!-- R-6: the section 12.3 existing-stakeholder import. Reconciles
-               the business's existing circle of clients/partners/contacts
-               (from their prior CRM) into the tenant at onboarding. Paste
-               CSV lines (name,email,phone,role) or type rows; re-imports
-               reconcile instead of duplicating. -->
-          <details
-            title="Import stakeholders (section 12.3): reconcile the business's existing circle of clients/partners/contacts into this tenant at onboarding"
-          >
-            <summary>Import stakeholders (section 12.3)</summary>
-            <div
-              class="row"
-              title="Paste CSV lines: name,email,phone,role (one per line; a 'name' header row is skipped). Re-importing reconciles duplicates instead of creating them."
-            >
-              <textarea
-                id="stakeholderCsv"
-                rows="4"
-                cols="72"
-                placeholder="name,email,phone,role&#10;Dana Client,dana@client.test,555-0101,client&#10;Sam Partner,sam@partner.test,555-0102,partner"
-                title="CSV rows to import: name (required), email, phone, role. Rows without a name are rejected and counted."
-              ></textarea>
-            </div>
-            <div class="row" title="Import the pasted rows; the result summary reports added / reconciled / rejected counts">
-              <input
-                id="stakeholderSource"
-                placeholder="source (e.g. old CRM export)"
-                size="28"
-                title="Where this circle came from — recorded in the audit trail"
-              />
-              <button
-                id="stakeholderImportBtn"
-                type="button"
-                title="Import these stakeholders into the tenant registry (audited; safe to re-run — duplicates reconcile)"
-              >
-                Import stakeholders
-              </button>
-              <span id="stakeholderOut" class="status"></span>
-            </div>
-            <div id="stakeholderList"></div>
-          </details>
-        </div>
-        <div class="panel">
-          <h2
-            title="Whitelabel identity: how this tenant presents itself - brand, assistant persona, and role personas with tool allowlists (fail-closed admin CRUD, every change audited)"
-          >
-            Whitelabel identity
-          </h2>
-          <p class="sub">
-            White-label branding per tenant: display name, logo, colours and
-            persona. This is what the tenant's own users see — make it feel like
-            their product, not ours.
-          </p>
-          <form id="wlBrandForm" class="row">
-            <input
-              id="wlDisplayName"
-              placeholder="display name"
-              required
-              title="Brand display name shown in the dashboard header and exports"
-            />
-            <input
-              id="wlColor"
-              placeholder="#6d28d9"
-              size="9"
-              title="Primary brand color (hex) applied to the dashboard theme"
-            />
-            <input
-              id="wlLogo"
-              placeholder="logo letter"
-              size="3"
-              title="One-or-two letter logo mark shown in the header badge"
-            />
-            <label
-              title="Retired Dec 18 2026: all features are always shown for every tenant \u2014 there is no interface mode anymore. This stored value is ignored."
-              >Interface mode
-              <select id="wlUiMode" disabled>
-                <option value="parity">parity (reference-matching)</option>
-                <option value="enhanced">enhanced (beyond parity)</option>
-              </select>
-            </label>
-            <button
-              title="Save the brand (validated server-side; a brand without a display name is rejected 400)"
-            >
-              Save brand
-            </button>
-          </form>
-          <label
-            title="The tenant-level assistant persona - layered into the system prompt between the platform core and workspace config files"
-            >Assistant persona</label
-          >
-          <textarea
-            id="wlPersona"
-            rows="3"
-            title="What the tenant's agents are, at the tenant level (role personas below refine per role)"
-          ></textarea>
-          <div class="row">
-            <button
-              id="wlPersonaSave"
-              type="button"
-              title="Save the tenant persona (must be non-empty)"
-            >
-              Save persona
-            </button>
-            <span id="wlStatus" class="status"></span>
-          </div>
-          <h3
-            title="Each role gets its own persona and an explicit tool allowlist - a role never sees tools outside its list"
-          >
-            Roles (persona + tool allowlist)
-          </h3>
-          <ul
-            id="wlRoles"
-            title="Role editors - tools are comma-separated names or * for all; changes validate fail-closed server-side"
-          ></ul>
-          <div class="row">
-            <button
-              id="wlAddRole"
-              type="button"
-              title="Add a new role row (fill it in, then Save roles)"
-            >
-              Add role
-            </button>
-            <button
-              id="wlRolesSave"
-              type="button"
-              title="Save all roles - rejected 400 if any role lacks a persona or has a malformed tools list"
-            >
-              Save roles
-            </button>
-          </div>
         </div>
         <div class="panel">
           <h2
@@ -1496,14 +1214,307 @@
             </button>
           </div>
         </div>
+        <h2 class="admin-group" id="admin-people">People &amp; access</h2>
         <div class="panel">
-          <h2 title="Your paid plan: status, trial, next charge, and cancellation">Billing</h2>
-          <div id="billingBody" class="status">Loading billing…</div>
+          <h2
+            title="Whitelabel identity: how this tenant presents itself - brand, assistant persona, and role personas with tool allowlists (fail-closed admin CRUD, every change audited)"
+          >
+            Whitelabel identity
+          </h2>
+          <p class="sub">
+            White-label branding per tenant: display name, logo, colours and
+            persona. This is what the tenant's own users see — make it feel like
+            their product, not ours.
+          </p>
+          <form id="wlBrandForm" class="row">
+            <input
+              id="wlDisplayName"
+              placeholder="display name"
+              required
+              title="Brand display name shown in the dashboard header and exports"
+            />
+            <input
+              id="wlColor"
+              placeholder="#6d28d9"
+              size="9"
+              title="Primary brand color (hex) applied to the dashboard theme"
+            />
+            <input
+              id="wlLogo"
+              placeholder="logo letter"
+              size="3"
+              title="One-or-two letter logo mark shown in the header badge"
+            />
+            <label
+              title="Retired Dec 18 2026: all features are always shown for every tenant \u2014 there is no interface mode anymore. This stored value is ignored."
+              >Interface mode
+              <select id="wlUiMode" disabled>
+                <option value="parity">parity (reference-matching)</option>
+                <option value="enhanced">enhanced (beyond parity)</option>
+              </select>
+            </label>
+            <button
+              title="Save the brand (validated server-side; a brand without a display name is rejected 400)"
+            >
+              Save brand
+            </button>
+          </form>
+          <label
+            title="The tenant-level assistant persona - layered into the system prompt between the platform core and workspace config files"
+            >Assistant persona</label
+          >
+          <textarea
+            id="wlPersona"
+            rows="3"
+            title="What the tenant's agents are, at the tenant level (role personas below refine per role)"
+          ></textarea>
           <div class="row">
-            <button id="billingManage" type="button" title="Open the Stripe customer portal (payment method, invoices, cancellation)">Manage billing</button>
-            <button id="billingCancel" type="button" title="Cancel this plan at the end of the current period — no further charges after that">Cancel plan</button>
+            <button
+              id="wlPersonaSave"
+              type="button"
+              title="Save the tenant persona (must be non-empty)"
+            >
+              Save persona
+            </button>
+            <span id="wlStatus" class="status"></span>
           </div>
-          <p class="hint">Plans: <span class="price">$1</span> 14-day trial, then <span class="price">$50/seat/month</span> or <span class="price">$500/seat/year</span>. Cancel anytime; cancelling during the trial means no further charge.</p>
+          <h3
+            title="Each role gets its own persona and an explicit tool allowlist - a role never sees tools outside its list"
+          >
+            Roles (persona + tool allowlist)
+          </h3>
+          <ul
+            id="wlRoles"
+            title="Role editors - tools are comma-separated names or * for all; changes validate fail-closed server-side"
+          ></ul>
+          <div class="row">
+            <button
+              id="wlAddRole"
+              type="button"
+              title="Add a new role row (fill it in, then Save roles)"
+            >
+              Add role
+            </button>
+            <button
+              id="wlRolesSave"
+              type="button"
+              title="Save all roles - rejected 400 if any role lacks a persona or has a malformed tools list"
+            >
+              Save roles
+            </button>
+          </div>
+        </div>
+        <h2 class="admin-group" id="admin-danger">Danger zone</h2>
+        <div class="panel">
+          <h2
+            title="Create whitelabel tenants or provision a full UnitedCore hierarchy (roles, flow rules, per-layer messaging identities)"
+          >
+            Tenants
+          </h2>
+          <p class="sub">
+            Create and configure tenants — the white-label units that each get
+            their own brand, roles, rules and isolated data. Start with a
+            business name and a provider below, or paste a full hierarchy.
+          </p>
+          <form id="tenantForm" class="row">
+            <input
+              id="tenantId"
+              placeholder="tenant id"
+              required
+              title="URL-safe tenant identifier (used in ?tenant= query params)"
+            />
+            <input
+              id="tenantBrand"
+              placeholder="brand display name"
+              required
+              title="Display name shown in the header of this tenant's dashboard"
+            />
+            <input
+              id="tenantColor"
+              placeholder="#6d28d9"
+              size="9"
+              title="Primary brand color (hex) applied to the dashboard theme"
+            />
+            <select
+              id="tenantProvider"
+              title="Model provider kind: mock (offline), kernel (TormentNexus kernel), litellm (sidecar on :4000), openai-compatible"
+            >
+              <option value="mock">mock</option>
+              <option value="kernel">kernel</option>
+              <option value="litellm">litellm</option>
+              <option value="openai-compatible">openai-compatible</option>
+            </select>
+            <button title="Create the tenant with this brand and provider">
+              Create tenant
+            </button>
+            <span id="tenantOut" class="status"></span>
+          </form>
+          <details
+            title="Provisioning turns a UnitedCore hierarchy JSON into tenant roles, scoped tools, prompt personas, approvers, flow rules, and one messaging identity per layer"
+          >
+            <summary>Provision from hierarchy (UnitedCore)</summary>
+            <textarea
+              id="hierarchyJson"
+              rows="7"
+              placeholder='{"tenantId":"acme","businessName":"Acme","layers":[...]}'
+              title="Hierarchy JSON: layers with roles, tool scopes, approver templates, and flow rules"
+            ></textarea>
+            <div class="row">
+              <button
+                id="provisionBtn"
+                type="button"
+                title="Validate the hierarchy and provision the tenant, roles, and per-layer Ed25519 identities (private keys are returned once in the response)"
+              >
+                Provision tenant + identities
+              </button>
+              <span id="provisionOut" class="status"></span>
+            </div>
+            <!-- R-4: the credentials-once capture panel (rehearsal finding:
+                 keys were only in the network response). Rendered after
+                 provisioning with copy/show/download actions; keys live in
+                 the DOM as text nodes only. -->
+            <div id="provisionKeys"></div>
+          </details>
+          <!-- R-4: key custody — the "place to PUT the keys" (browser-side vault).
+               Keys stay in THIS browser's localStorage; the server keeps public
+               halves only (pinned by tests/key-custody.test.js).
+               data-ui="enhanced": beyond-parity capability (browser-held keys have
+               no reference equivalent) — hidden in parity mode per the UI parity
+               system (docs/UI_PARITY_SYSTEM.md), visible via the Interface mode
+               switch. Same for any future beyond-parity feature: ship it tagged. -->
+          <details
+            data-ui="enhanced"
+            title="A browser-side vault for the one-time agent keys: save them so a reload doesn't lose them, import a key you saved elsewhere, export the vault as a file."
+          >
+            <summary>Key custody (agent keys)</summary>
+            <p class="sub">
+              Saved in THIS browser only (localStorage) — keys never touch the server.
+              Export to a file if you change browsers.
+            </p>
+            <div id="keyCustodyList"></div>
+            <div class="row">
+              <input
+                id="custodyImportTenant"
+                placeholder="tenant id"
+                title="The tenant these keys belong to"
+              />
+              <input
+                id="custodyImportAgent"
+                placeholder="agent id"
+                title="The agent/layer id this key belongs to"
+              />
+            </div>
+            <textarea
+              id="custodyImportPem"
+              rows="3"
+              placeholder="-----BEGIN ... PRIVATE KEY----- (paste a saved key to recover it)"
+              title="Recovery import: paste a private key you saved outside the browser to bring it into custody"
+            ></textarea>
+            <div class="row">
+              <button
+                id="custodyImportBtn"
+                type="button"
+                title="Store the pasted key in this browser's custody vault (it never leaves the browser)"
+              >
+                Import key to custody
+              </button>
+              <span id="custodyImportOut" class="status"></span>
+            </div>
+          </details>
+          <!-- R-3: tenant inventory + teardown (exact-id confirmation) -->
+          <div class="row" style="margin-top: 0.6em">
+            <button
+              id="loadTenantsBtn"
+              type="button"
+              title="List every tenant with its size and open the teardown path. Teardown is irreversible and asks you to type the exact tenant id."
+            >
+              Load tenants
+            </button>
+            <span id="tenantListOut" class="status"></span>
+          </div>
+          <ul
+            id="tenantList"
+            title="Tenant inventory - each row shows size and offers teardown with exact-id confirmation"
+            data-empty="No tenants loaded yet — press “Load tenants” to read the inventory."
+          ></ul>
+<!-- R-5: the section 12.3 work-account capture surface. A work
+               account is a sanctioned automation's service-account address
+               (Yvonne/Frank-style spans: intake + billing + scheduling).
+               Sessions mint against captured accounts only (fail closed). -->
+          <details
+            title="Work accounts (section 12.3): capture the service-account addresses your sanctioned automations act AS, and mint work-account sessions"
+          >
+            <summary>Work accounts (section 12.3)</summary>
+            <div class="row" title="Capture a work account: its service-account address + which span of work it covers">
+              <input
+                id="workAccountAddress"
+                placeholder="service-account address (e.g. yvonne@yourco.com)"
+                size="36"
+                title="The address this sanctioned automation acts AS — sessions mint only for captured addresses"
+              />
+              <input
+                id="workAccountSpan"
+                placeholder="span (e.g. intake + billing)"
+                size="22"
+                title="Which span of work this account covers (intake / billing / scheduling / ...)"
+              />
+              <input
+                id="workAccountAgent"
+                placeholder="bound agent id (optional)"
+                size="18"
+                title="Which agent identity is expected to act as this account (informational binding)"
+              />
+              <button
+                id="workAccountAddBtn"
+                type="button"
+                title="Capture this work account into the tenant registry (audited)"
+              >
+                Capture work account
+              </button>
+              <span id="workAccountOut" class="status"></span>
+            </div>
+            <div id="workAccountList"></div>
+          </details>
+
+          <!-- R-6: the section 12.3 existing-stakeholder import. Reconciles
+               the business's existing circle of clients/partners/contacts
+               (from their prior CRM) into the tenant at onboarding. Paste
+               CSV lines (name,email,phone,role) or type rows; re-imports
+               reconcile instead of duplicating. -->
+          <details
+            title="Import stakeholders (section 12.3): reconcile the business's existing circle of clients/partners/contacts into this tenant at onboarding"
+          >
+            <summary>Import stakeholders (section 12.3)</summary>
+            <div
+              class="row"
+              title="Paste CSV lines: name,email,phone,role (one per line; a 'name' header row is skipped). Re-importing reconciles duplicates instead of creating them."
+            >
+              <textarea
+                id="stakeholderCsv"
+                rows="4"
+                cols="72"
+                placeholder="name,email,phone,role&#10;Dana Client,dana@client.test,555-0101,client&#10;Sam Partner,sam@partner.test,555-0102,partner"
+                title="CSV rows to import: name (required), email, phone, role. Rows without a name are rejected and counted."
+              ></textarea>
+            </div>
+            <div class="row" title="Import the pasted rows; the result summary reports added / reconciled / rejected counts">
+              <input
+                id="stakeholderSource"
+                placeholder="source (e.g. old CRM export)"
+                size="28"
+                title="Where this circle came from — recorded in the audit trail"
+              />
+              <button
+                id="stakeholderImportBtn"
+                type="button"
+                title="Import these stakeholders into the tenant registry (audited; safe to re-run — duplicates reconcile)"
+              >
+                Import stakeholders
+              </button>
+              <span id="stakeholderOut" class="status"></span>
+            </div>
+            <div id="stakeholderList"></div>
+          </details>
         </div>
       </section>
       <!-- ============ ABOUT: the founders and the company ============ -->

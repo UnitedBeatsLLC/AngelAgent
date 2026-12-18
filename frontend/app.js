@@ -378,7 +378,15 @@ async function loadTenant() {
 }
 
 // ---- Console: sessions & chat --------------------------------------------
+function applySessionFilter() {
+	const q = ($("#sessionSearch")?.value || "").toLowerCase();
+	document.querySelectorAll("#sessions li").forEach((li) => {
+		li.style.display = !q || li.textContent.toLowerCase().includes(q) ? "" : "none";
+	});
+}
 async function loadSessions() {
+	const ss = $("#sessionSearch");
+	if (ss && !ss.dataset.wired) { ss.dataset.wired = "1"; ss.addEventListener("input", applySessionFilter); }
 	const list = await api("/api/sessions");
 	fill(
 		"#sessions",
@@ -413,6 +421,7 @@ async function loadSessions() {
 			),
 		),
 	);
+	applySessionFilter();
 }
 async function selectSession(id) {
 	currentSession = id;
@@ -491,7 +500,7 @@ async function refreshApprovals() {
 						),
 					),
 				)
-			: [h("li", {}, "No pending approvals.")],
+			: [],
 	);
 }
 
@@ -1549,7 +1558,7 @@ async function loadMessages() {
 					),
 					),
 				)
-			: [h("li", {}, "No agents registered.")],
+			: [h("li", { class: "empty-state" }, "No agents registered yet \u2014 agent identities appear here when a workspace is created or a key is issued for a layer.")],
 	);
 	const channels = await api("/api/channels");
 	fill(
@@ -3214,25 +3223,22 @@ function showViewDirect(view) {
 function renderClaimPanel(out, res, restored) {
 	showViewDirect("signup");
 	out.textContent = "";
+	const copyBtn = (label, title, text) => h("button", { class: "copy-btn", title, onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(text); b.textContent = "\u2713 Copied"; b.classList.add("copied"); } catch { b.textContent = "Copy blocked \u2014 use Show below"; } } }, label);
 	out.append(
 		h("h2", {}, "Welcome, " + res.tenant.name + "!"),
 		h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities. Your 14-day trial has started; the $1 trial charge is on your card.`),
 		h("p", { class: "warning" }, res.warning),
 		...(restored ? [h("p", { class: "hint" }, "Restored from your claim a moment ago \u2014 reloading this tab keeps these keys on screen; closing the tab clears them.")] : []),
-		h("h3", {}, "One-time agent keys \u2014 copy each to its layer now"),
-		h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} \u00b7 ${ag.agentId}`), h("button", { title: "Copy this layer's private key", onclick: () => navigator.clipboard?.writeText(ag.privateKeyPem) }, "Copy key"), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem))))),
-		...(res.signinToken
-			? [
-					h("h3", {}, "Your sign-in token"),
-					h("p", {}, "Sign in at unitedbeats.net with this token to open your organization's workspace. Treat it like a password. Unlike the agent keys above it is not one-time \u2014 you can re-read it later in Admin \u2192 Billing while signed in."),
-					h("ul", {}, h("li", {}, h("strong", {}, "sign-in token"), h("button", { title: "Copy your sign-in token", onclick: () => navigator.clipboard?.writeText(res.signinToken) }, "Copy token"), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, res.signinToken)))),
-				]
-			: []),
-		h("p", {}, h("button", { title: "Clear the keys from this tab once you have saved them", onclick: () => { try { sessionStorage.removeItem("aa-claim-" + res.session); sessionStorage.removeItem("aa-claim-session"); } catch {} out.textContent = "Keys hidden. Your workspace is live \u2014 sign in with your token to open it."; } }, "I\u2019ve saved my keys \u2014 hide them")),
+		h("ol", { class: "claim-steps" },
+			...(res.signinToken
+				? [h("li", {}, h("h3", {}, "Save your sign-in token"), h("p", {}, "Sign in at unitedbeats.net with this token to open your organization's workspace. Treat it like a password. Unlike the agent keys it is not one-time \u2014 you can re-read it later in Admin \u2192 Billing while signed in."), h("ul", {}, h("li", {}, h("strong", {}, "sign-in token"), copyBtn("Copy token", "Copy your sign-in token", res.signinToken), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, res.signinToken)))))]
+				: []),
+			h("li", {}, h("h3", {}, "Copy each agent key to its layer"), h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} \u00b7 ${ag.agentId}`), copyBtn("Copy key", "Copy this layer's private key", ag.privateKeyPem), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem)))))),
+			h("li", {}, h("h3", {}, "Then hide the keys"), h("p", {}, "Once everything above is saved, clear this panel:"), h("p", {}, h("button", { title: "Clear the keys from this tab once you have saved them", onclick: () => { try { sessionStorage.removeItem("aa-claim-" + res.session); sessionStorage.removeItem("aa-claim-session"); } catch {} out.textContent = "Keys hidden. Your workspace is live \u2014 sign in with your token to open it."; } }, "I\u2019ve saved my keys \u2014 hide them"))),
+		),
 		h("p", { class: "hint" }, "Manage or cancel your plan anytime in Admin \u2192 Billing."),
 	);
-}
-function renderClaimExplainer(out) {
+}function renderClaimExplainer(out) {
 	showViewDirect("signup");
 	out.textContent = "";
 	out.append(

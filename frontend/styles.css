@@ -1080,3 +1080,75 @@ body.signup-focus #view-signup {
 	background: #fef3c7;
 	color: #92400e;
 }
+
+/* ---------- UX pass phase 2 (Dec 18 2026): one system ---------- */
+/* The one primary action per view: class="primary" now means the
+   same filled accent on buttons and links alike. */
+button.primary:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat) {
+	background: var(--brand);
+	border-color: var(--brand);
+	color: #fff;
+}
+button.primary:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat):hover { background: var(--brand); filter: brightness(1.08); }
+/* Visible focus everywhere, not just text inputs. */
+button:focus-visible, a:focus-visible, .nav:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 2px;
+}
+/* Admin: sticky section nav + group headers (Billing first). */
+.admin-nav {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 10px 0;
+	background: var(--bg);
+}
+.admin-nav a {
+	border: 1px solid var(--border-strong);
+	border-radius: 999px;
+	padding: 6px 12px;
+	font-size: 13px;
+	font-weight: 550;
+	color: var(--text-soft);
+	text-decoration: none;
+	background: #fff;
+}
+.admin-nav a:hover { background: var(--soft); }
+.admin-group {
+	font-size: 13px;
+	text-transform: uppercase;
+	letter-spacing: 0.07em;
+	color: var(--muted);
+	margin: 18px 0 2px;
+	scroll-margin-top: 64px;
+}
+/* Rich empty states for JS-rendered lists. */
+li.empty-state {
+	border: 1.5px dashed var(--border-strong);
+	border-radius: var(--radius-m);
+	padding: 14px;
+	color: var(--text-soft);
+	font-size: 13.5px;
+	list-style: none;
+}
+/* Session search. */
+#sessionSearch { width: 100%; box-sizing: border-box; margin: 8px 0 4px; }
+/* Claim panel steps + copy ticks (phase 2 on the phase 1 panel). */
+.claim-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; }
+.claim-steps > li::marker { font-weight: 700; color: var(--brand); }
+button.copy-btn.copied { background: var(--ok); border-color: var(--ok); color: #fff; }
+@media (max-width: 980px) {
+	.admin-nav { flex-wrap: nowrap; overflow-x: auto; }
+	header#topbar { position: sticky; top: 0; z-index: 30; background: var(--bg); }
+	/* Mobile collapse (phase 2): the sidebar becomes a compact top
+	   block — nav as a two-column title grid (subs hidden), so the
+	   view and its primary action reach the first screenful. */
+	aside#sessionsPane nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+	aside#sessionsPane nav .nav { padding: 9px 10px; }
+	aside#sessionsPane nav .nav-sub { display: none; }
+	aside#sessionsPane .sidebar-label { margin-top: 10px; }
+}
