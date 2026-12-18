@@ -929,17 +929,10 @@ h1, h2, h3, #brandName, .nav-title {
 }
 .sidebar-foot.founders strong { display: block; margin-bottom: 2px; }
 
-/* ---- UI mode gate (docs/UI_PARITY_SYSTEM.md) -----------------------------
-   Enhanced-only elements are hidden by default so PARITY is the safe mode
-   before ui_mode.js runs and even if it never runs: this rule only ever hides,
-   and only while <html> lacks data-ui-mode="enhanced" (which ui_mode.js
-   publishes). Reveal therefore needs no display override at all — enhanced
-   elements keep whatever layout the page gives them. Elements opt in via
-   class="enhanced-only" or data-ui="enhanced"; untagged means parity-visible. */
-:where(html:not([data-ui-mode="enhanced"])) .enhanced-only,
-:where(html:not([data-ui-mode="enhanced"])) [data-ui="enhanced"] {
-	display: none !important;
-}
+
+/* Dec 18 2026 (Robert's ruling): the mode gate is REMOVED. All
+   functionality is always shown; nothing is hidden behind a switch. */
+
 
 /* ---- PWA parity budget: touch targets (docs/UI_PARITY_SYSTEM.md §6) -------
    The reference products ship 44px-class touch targets on phones; desktop
@@ -1002,4 +995,88 @@ a.btn-link.primary {
 	background: var(--brand);
 	border-color: var(--brand);
 	color: #fff;
+}
+
+/* ---------- signup clarity pass (2026-12-18) ----------
+   Owner finding (Dec 18): the signup view did not read as a form - the
+   form sat below a marketing essay, in the same flat card language as
+   the prose around it, and the submit button never registered. These
+   rules are scoped to the signup view: fields that look like fields, a
+   full-width primary CTA, step headers, and (with body.signup-focus,
+   set by app.js for signed-out visitors) the console chrome hidden so
+   the page reads as a signup page, not a locked dashboard. */
+.step-head { margin: 8px 0 18px; }
+.step-kicker {
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--brand);
+	margin: 0 0 4px;
+}
+.step-head h2 { margin: 0 0 6px; font-size: 26px; }
+.step-sub { margin: 0; color: var(--text-soft); max-width: 56ch; }
+#view-signup form label,
+#view-signup #planStep label {
+	display: block;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--text);
+	margin: 0 0 16px;
+}
+#view-signup form input:not([type="radio"]):not([type="checkbox"]),
+#view-signup form select,
+#view-signup #planStep select {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-top: 6px;
+	padding: 12px 14px;
+	font-size: 15px;
+	border: 1.5px solid var(--border-strong);
+	border-radius: 10px;
+	background: #fff;
+	color: var(--text);
+}
+#view-signup form button[type="submit"],
+#planContinue {
+	width: 100%;
+	padding: 14px;
+	font-size: 16px;
+	font-weight: 650;
+}
+#planBack { width: 100%; padding: 12px; margin-top: 8px; }
+.cta-next { text-align: center; margin-top: 10px; }
+body.signup-focus aside#sessionsPane,
+body.signup-focus header#topbar { display: none; }
+body.signup-focus #view-signup {
+	max-width: 680px;
+	margin: 0 auto;
+	width: 100%;
+	box-sizing: border-box;
+}
+
+/* Link-styled button (Dec 18 2026): inline actions inside error/hint
+   copy - the duplicate-tenant routing uses one. */
+.linklike {
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: var(--brand);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+/* Tenant context bar (Dec 18 2026 UX pass): always visible above every
+   view, naming the workspace the UI is acting on. */
+#tenantBar {
+	padding: 8px 14px;
+	font-weight: 600;
+	border-bottom: 1px solid var(--border, #ddd);
+}
+#tenantBar:empty { display: none; }
+#tenantBar.demo {
+	background: #fef3c7;
+	color: #92400e;
 }

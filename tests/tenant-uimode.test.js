@@ -40,12 +40,14 @@ test("the section route serves and validates uiMode fail-closed", () => {
 	assert.match(server, /tenant\.uiMode must be/);
 });
 
-test("the admin UI exposes a labeled, tooled interface-mode control", () => {
+test("the admin UI carries the interface-mode control RETIRED (Dec 18 2026 ruling)", () => {
 	assert.ok(html.includes('id="wlUiMode"'), "index.html must carry the select");
-	// Section 5 UI rule: explicit label + tooltip on the control.
-	assert.match(html, /Interface mode/, "the control must carry a visible label");
-	assert.match(html, /title="Interface mode for THIS tenant's branded app[^"]*"/s,
-		"the control must carry a tooltip explaining the pin");
+	// Robert retired the mode switch Dec 18 2026: the control stays in
+	// the form (the backend field is still accepted) but is disabled,
+	// and the annotation says plainly that there is no mode anymore.
+	assert.ok(html.includes('<select id="wlUiMode" disabled>'), "the retired control must be disabled");
+	assert.match(html, /Retired Dec 18 2026: all features are always shown/,
+		"the annotation must record the retirement and its terms");
 });
 
 test("wiring: load, save, and the boot-time tenant pin all reach AAUi", () => {

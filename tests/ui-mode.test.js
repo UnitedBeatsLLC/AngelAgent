@@ -1,12 +1,18 @@
-// tests/ui-mode.test.js — contract tests for the UI parity flag
-// (frontend/ui_mode.js, spec: docs/UI_PARITY_SYSTEM.md).
+// tests/ui-mode.test.js — contract tests for the RETIRED UI mode flag
+// (frontend/ui_mode.js, spec: docs/UI_PARITY_SYSTEM.md — see its
+// REVERSED banner).
 //
-// The hard contract these pin:
-//   1. parity is the TOTAL default — no input, bad input, or blocked storage
-//      ever parks the UI in enhanced mode;
-//   2. the tier order is URL > localStorage > tenant > default;
-//   3. only whitelisted mode strings are honored at every tier (a stale or
-//      hand-edited store cannot select a mode that does not exist).
+// Robert ruled Dec 18, 2026: the parity/enhanced switch is retired
+// fleet-wide. AngelAgent ALWAYS shows all functionality; nothing is
+// gated behind a mode switch. ui_mode.js remains only so existing
+// call sites keep working, permanently publishing the full surface.
+// The hard contract these pin NOW:
+//   1. the resolved mode is ALWAYS "enhanced" (the full surface), for
+//      every input — no signal, junk signal, or tier can park the UI
+//      in the reduced "parity" surface ever again;
+//   2. no toggle is mounted and no storage-event sync exists — the
+//      switch cannot quietly come back;
+//   3. the exported vocabulary stays for call-site compatibility.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -16,54 +22,50 @@ import { resolveUiMode, isEnhancedMode, UI_MODES, STORAGE_KEY } from "../fronten
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("parity is the default with no signals at all", () => {
-	assert.equal(resolveUiMode("", null, null), "parity");
-	assert.equal(resolveUiMode(), "parity");
+test("the full surface is the only surface: no signals at all", () => {
+	assert.equal(resolveUiMode("", null, null), "enhanced");
+	assert.equal(resolveUiMode(), "enhanced");
 });
 
-test("tier order: URL beats stored beats tenant", () => {
+test("no tier can select the reduced surface anymore", () => {
 	assert.equal(resolveUiMode("?ui=enhanced", "parity", "parity"), "enhanced");
-	assert.equal(resolveUiMode("?ui=parity", "enhanced", "enhanced"), "parity");
-	assert.equal(resolveUiMode("?other=1", "enhanced", "parity"), "enhanced");
-	assert.equal(resolveUiMode("?other=1", null, "enhanced"), "enhanced");
+	assert.equal(resolveUiMode("?ui=parity", "enhanced", "enhanced"), "enhanced");
+	assert.equal(resolveUiMode("?other=1", "parity", "parity"), "enhanced");
+	assert.equal(resolveUiMode("?other=1", null, "parity"), "enhanced");
 });
 
-test("unrecognized values fall through instead of erroring", () => {
-	// A stale localStorage row or hand-edited ?ui= must never select a mode
-	// that does not exist — the fall-through lands on the hard default.
-	assert.equal(resolveUiMode("?ui=super", "invalid", "junk"), "parity");
-	assert.equal(resolveUiMode("?ui=", "", ""), "parity");
-	assert.equal(resolveUiMode("?ui=PARITY", null, null), "parity");
-	// ...but a valid lower tier still applies when the upper tier is junk.
-	assert.equal(resolveUiMode("?ui=super", "enhanced", null), "enhanced");
+test("unrecognized values change nothing", () => {
+	assert.equal(resolveUiMode("?ui=super", "invalid", "junk"), "enhanced");
+	assert.equal(resolveUiMode("?ui=", "", ""), "enhanced");
+	assert.equal(resolveUiMode("?ui=PARITY", null, null), "enhanced");
 });
 
-test("isEnhancedMode matches exactly the enhanced mode", () => {
+test("isEnhancedMode is always true", () => {
 	assert.equal(isEnhancedMode("enhanced"), true);
-	assert.equal(isEnhancedMode("parity"), false);
-	assert.equal(isEnhancedMode(null), false);
+	assert.equal(isEnhancedMode("parity"), true);
+	assert.equal(isEnhancedMode(null), true);
+	assert.equal(isEnhancedMode(), true);
 });
 
-test("the exported vocabulary is the whole vocabulary", () => {
+test("the exported vocabulary is kept for call-site compatibility", () => {
 	assert.deepEqual(UI_MODES, ["parity", "enhanced"]);
 	assert.equal(STORAGE_KEY, "angelagent-ui-mode");
 });
 
-// F6 (2026-12-10 QA): the enhanced-features toggle desynced across tabs —
-// localStorage is shared but each tab only republished on its own setMode().
-// Pin the storage-event sync so a refactor cannot drop it again.
-test("cross-tab toggle sync: storage events on the UI key republish the mode", () => {
+// The switch stays gone: a refactor must not resurrect the toggle, the
+// storage listener, or a mode-dependent publish.
+test("no toggle, no storage sync, publish is unconditional", () => {
 	const src = fs.readFileSync(path.join(root, "frontend", "ui_mode.js"), "utf8");
 	assert.ok(
-		/addEventListener\("storage"/.test(src),
-		"installUiMode must listen for cross-tab storage events",
+		!/addEventListener\("storage"/.test(src),
+		"the retired module must not listen for cross-tab storage events",
 	);
 	assert.ok(
-		/e\.key !== STORAGE_KEY/.test(src) || /e\.key !== null && e\.key !== STORAGE_KEY/.test(src),
-		"the storage handler must filter to the UI-mode key (or a full clear)",
+		!/uiModeToggle/.test(src),
+		"the retired module must not mount or refresh a mode toggle",
 	);
 	assert.ok(
-		/getElementById\("uiModeToggle"\)/.test(src),
-		"the storage handler must refresh the toggle checkbox, not only <html data-ui-mode>",
+		/dataset\.uiMode = "enhanced"/.test(src),
+		"installUiMode must publish the full surface unconditionally",
 	);
 });

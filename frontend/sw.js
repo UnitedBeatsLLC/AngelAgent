@@ -1,6 +1,18 @@
 // AngelAgent PWA service worker: app-shell cache, network-first for API,
 // plus Web Push (approval interrupts) with click-through to the app.
-const CACHE = "angelagent-v10"; // v6: front door (landing/topbar/sign-in) shell // v5: offline fallback fixed (v4 could resolve undefined into respondWith); v4 was network-first shell (v3 cache-first froze stale app.js forever)
+//
+// STORAGE RESILIENCE (2026-12-17): every Cache Storage touch in this file is
+// failure-proofed. In a storage-blocked browser context (per-site site-data
+// block, strict tracking prevention), caches.open() REJECTS with "Access to
+// storage is not allowed from this context" — and an install/activate
+// waitUntil that rejects means the new worker NEVER activates, so the client
+// stays pinned to whatever ancient worker it already has, serving a stale
+// shell forever (found live: the owner's Edge, stuck on a pre-shim build
+// while v10 sat uninstalled). Install and activate must therefore complete
+// even when every cache operation fails: the worker activates cache-less
+// and the fetch handler degrades to plain network. Caching is an
+// optimization; activation is the lifeline.
+const CACHE = "angelagent-v18"; // v18: claim restore survives the URL strip (session pointer in sessionStorage) // v17: mode switch removed (all features always shown), tenant context bar, claim panel survives reload in-tab // v15: claim panel re-asserts its view at render (cold-landing fix) // v14: tenant sign-in token (claim panel + Admin>Billing) // v13: duplicate-tenant 409 routes to sign-in/claim // v12: signup clarity pass (form-first, step headers, focus layout) // v12: signup clarity pass (form-first, step headers, focus layout) // v11: storage-resilient install/activate // v10: network-first shell + skipWaiting // v6: front door (landing/topbar/sign-in) shell // v5: offline fallback fixed (v4 could resolve undefined into respondWith); v4 was network-first shell (v3 cache-first froze stale app.js forever)
 const SHELL = [
 	"./",
 	"./index.html",
@@ -13,12 +25,14 @@ self.addEventListener("install", (e) =>
 		caches
 			.open(CACHE)
 			.then((c) => c.addAll(SHELL))
+			.catch(() => {
+				/* cache unavailable (storage blocked): install anyway */
+			})
 			.then(() => self.skipWaiting()),
 	),
 );
 self.addEventListener("activate", (e) =>
 	e.waitUntil(
-		// Drop old shell caches so only the current strategy survives activation.
 		caches
 			.keys()
 			.then((keys) =>
@@ -26,6 +40,9 @@ self.addEventListener("activate", (e) =>
 					keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
 				),
 			)
+			.catch(() => {
+				/* cache unavailable: nothing to clean, still claim clients */
+			})
 			.then(() => self.clients.claim()),
 	),
 );
@@ -56,11 +73,17 @@ self.addEventListener("fetch", (e) => {
 				// Offline fallback. ignoreSearch: view URLs (/?view=console) must
 				// match the cached shell. Never resolve undefined here -
 				// respondWith throws "Failed to convert value to 'Response'"
-				// on it and the navigation dies as a network error.
-				const cached = await caches.match(e.request, {
-					ignoreSearch: true,
-				});
-				return cached || Response.error();
+				// on it and the navigation dies as a network error. Cache
+				// Storage itself may be blocked: a throw here must still
+				// resolve to a Response, never reject respondWith.
+				try {
+					const cached = await caches.match(e.request, {
+						ignoreSearch: true,
+					});
+					return cached || Response.error();
+				} catch {
+					return Response.error();
+				}
 			}),
 	);
 });

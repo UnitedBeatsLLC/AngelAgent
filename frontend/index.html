@@ -197,6 +197,7 @@
         </span>
       </header>
       <div id="globalBanner" class="banner hidden" role="alert"></div>
+      <div id="tenantBar" role="note" title="The workspace every screen on this page applies to."><span id="tenantBarText"></span> <select id="tenantSwitch" class="hidden" title="Switch workspace — the whole console (billing included) follows the workspace you pick"></select></div>
       <!-- ============ LANDING: the front door (pricing, sign in, trial) ============ -->
       <section id="view-landing" class="view hidden">
         <div class="card hero">
@@ -255,32 +256,11 @@
       </section>
       <!-- ============ GET STARTED: self-serve signup (R-1) ============ -->
       <section id="view-signup" class="view hidden">
-        <div class="card offer-card">
-          <p class="stamp">UNITED BEATS LLC · MACOMB COUNTY, MI</p>
-          <h2 class="offer-head">An AI team that works inside your business — with you approving what matters.</h2>
-          <p>This is the United Core dashboard: the workspace where your agents draft, schedule, follow up, and keep records. You set the rules; nothing goes out without your approval. It runs on AngelAgent, the agentic stack powered by HyperNexus (powered by TormentNexus oss), powering the United Core service.</p>
-          <div class="offer-grid">
-            <div><h3>What it does</h3><p>Agents that handle messages, scheduling, follow-ups and records in one workspace, working under approval rules you set.</p></div>
-            <div><h3>Who it is for</h3><p>Owners and small teams who need the office work done without hiring an office.</p></div>
-            <div><h3>What it does not do</h3><p>It does not sign contracts, move money, or send anything you have not approved. It does not replace your accountant or your lawyer.</p></div>
-            <div><h3>What happens next</h3><p>Create your organization below — your workspace and one-time agent keys are generated in one step. Prefer a human? Book the consult and both founders set it up with you.</p></div>
-          </div>
-          <p class="price-block">SELF-SERVE: $1 FOR 14 DAYS, THEN $50/SEAT/MO OR $500/SEAT/YR<br />
-          DONE-FOR-YOU (UNITED CORE): $150 CONSULT — CREDITED IN FULL TO YOUR SETUP · SETUPS $500–$1,900 · CARE FROM $59/SEAT/MO</p>
-          <p class="stamp">FOUNDING COHORT — WE ARE ONBOARDING OUR FIRST CLIENTS DIRECTLY. YOU GET BOTH FOUNDERS BUILDING AND SUPPORTING YOUR SYSTEM.</p>
-          <p>Built by both founders, supported by both founders — Robert Pelloni &amp; Lum Kourlos. We level you up from the position you are at to where you want to be.</p>
+        <div class="step-head">
+          <p class="step-kicker">Step 1 of 2</p>
+          <h2>Create your organization</h2>
+          <p class="step-sub">Fill in the form below, then pick a plan and pay $1 at secure checkout. Your workspace is created the moment your payment is verified.</p>
         </div>
-        <p class="view-intro">
-          Create your organization here. This is the self-serve signup: it
-          provisions your tenant and generates your agent identities in one
-          step, and hands you the private keys <strong>once</strong> — store
-          them with each agent/layer before you close this panel.
-        </p>
-        <h2
-          title="Business identity: how your organization appears across the workspace"
-        >
-          Your organization
-        </h2>
         <div class="card">
           <p class="price-block">TRIAL $1 · 14 DAYS · UP TO 5 SEATS — THEN $50/SEAT/MONTH OR $500/SEAT/YEAR · CANCEL ANYTIME</p>
           <p class="hint">Fill in your organization, pick a plan on the next step, and pay the $1 at secure checkout (Stripe). Your workspace is created the moment payment is verified — not before.</p>
@@ -352,6 +332,7 @@
             </select>
           </label>
           <button type="submit" class="primary">Create my organization</button>
+          <p class="hint cta-next">Next: pick your plan — $1 due at checkout, on Stripe’s secure page. Nothing is charged until you confirm there.</p>
           <p class="guarantee-lockup">NO LOCK-IN // FIRE-US GUARANTEE: IF WE DON'T DELIVER WHAT WE SCOPED, YOU DON'T PAY.</p>
           <p class="hint">
             Already have a workspace? Paste your gateway token in
@@ -359,6 +340,7 @@
           </p>
         </form>
         <div id="planStep" class="card hidden" aria-live="polite">
+          <p class="step-kicker">Step 2 of 2</p>
           <h2 title="The paid plan step: $1 starts the trial, the seat price follows it">Choose your plan</h2>
           <p id="planTerms" class="hint"></p>
           <label title="Monthly: $50 per seat per month after the 14-day trial">
@@ -387,6 +369,27 @@
           <p id="planError" class="error hidden" role="alert"></p>
         </div>
         <div id="signupResult" class="card hidden" aria-live="polite"></div>
+        <p class="view-intro">
+          Create your organization here. This is the self-serve signup: it
+          provisions your tenant and generates your agent identities in one
+          step, and hands you the private keys <strong>once</strong> — store
+          them with each agent/layer before you close this panel.
+        </p>
+        <div class="card offer-card">
+          <p class="stamp">UNITED BEATS LLC · MACOMB COUNTY, MI</p>
+          <h2 class="offer-head">An AI team that works inside your business — with you approving what matters.</h2>
+          <p>This is the United Core dashboard: the workspace where your agents draft, schedule, follow up, and keep records. You set the rules; nothing goes out without your approval. It runs on AngelAgent, the agentic stack powered by HyperNexus (powered by TormentNexus oss), powering the United Core service.</p>
+          <div class="offer-grid">
+            <div><h3>What it does</h3><p>Agents that handle messages, scheduling, follow-ups and records in one workspace, working under approval rules you set.</p></div>
+            <div><h3>Who it is for</h3><p>Owners and small teams who need the office work done without hiring an office.</p></div>
+            <div><h3>What it does not do</h3><p>It does not sign contracts, move money, or send anything you have not approved. It does not replace your accountant or your lawyer.</p></div>
+            <div><h3>What happens next</h3><p>Create your organization below — your workspace and one-time agent keys are generated in one step. Prefer a human? Book the consult and both founders set it up with you.</p></div>
+          </div>
+          <p class="price-block">SELF-SERVE: $1 FOR 14 DAYS, THEN $50/SEAT/MO OR $500/SEAT/YR<br />
+          DONE-FOR-YOU (UNITED CORE): $150 CONSULT — CREDITED IN FULL TO YOUR SETUP · SETUPS $500–$1,900 · CARE FROM $59/SEAT/MO</p>
+          <p class="stamp">FOUNDING COHORT — WE ARE ONBOARDING OUR FIRST CLIENTS DIRECTLY. YOU GET BOTH FOUNDERS BUILDING AND SUPPORTING YOUR SYSTEM.</p>
+          <p>Built by both founders, supported by both founders — Robert Pelloni &amp; Lum Kourlos. We level you up from the position you are at to where you want to be.</p>
+        </div>
       </section>
       <!-- ============ CONSOLE: the core agent loop (highest value) ============ -->
       <section id="view-console" class="view">
@@ -864,21 +867,7 @@
           rules that govern it, and the backups that protect it. Low-frequency,
           high-importance controls live here.
         </p>
-        <div class="panel">
-          <h2
-            title="Interface mode (docs/UI_PARITY_SYSTEM.md): parity matches the reference products exactly; enhanced adds everything beyond them. Nothing is ever removed - only hidden until you flip the switch."
-          >
-            Interface mode
-          </h2>
-          <p class="sub">
-            <strong>Parity</strong> (default) shows the reference-matching
-            layout and function — identical to what the competing products do.
-            <strong>Enhanced</strong> reveals everything we do beyond them.
-            The choice is stored per browser; a whitelabel tenant can pin its
-            branded app to parity.
-          </p>
-          <div id="uiModeMount"></div>
-        </div>
+        
         <div class="panel">
           <h2
             title="Read-only status from the AngelAgent backend API - green here means the stack is healthy"
@@ -1184,9 +1173,9 @@
               title="One-or-two letter logo mark shown in the header badge"
             />
             <label
-              title="Interface mode for THIS tenant's branded app (docs/UI_PARITY_SYSTEM.md): Parity (default) shows the reference-matching interface; Enhanced reveals everything beyond the competition. This sets the branded default - an individual user's switch can still override it."
+              title="Retired Dec 18 2026: all features are always shown for every tenant \u2014 there is no interface mode anymore. This stored value is ignored."
               >Interface mode
-              <select id="wlUiMode">
+              <select id="wlUiMode" disabled>
                 <option value="parity">parity (reference-matching)</option>
                 <option value="enhanced">enhanced (beyond parity)</option>
               </select>

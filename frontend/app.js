@@ -197,6 +197,24 @@ function showBanner(text, kind = "error") {
 	bannerTimer = setTimeout(() => b.classList.add("hidden"), 15000);
 }
 
+// Front-door contexts (landing / signup): signed-out is the NORMAL state
+// there, not an error. A first-time visitor has no session to be signed
+// out OF, and the unlock banner on the front door reads as a locked door
+// (owner finding, Dec 18 2026: two nights of "the site is broken" that
+// were this banner over an unrecognized form). Suppress the signed-out
+// banner on the front door; app views keep it, and a REJECTED token (a
+// session that actually existed) always banners, everywhere.
+function frontDoorContext() {
+	try {
+		const qv = new URLSearchParams(location.search).get("view");
+		if (qv === "signup" || qv === "landing") return true;
+		const vis = document.querySelector(".view:not(.hidden)");
+		return !!vis && (vis.id === "view-signup" || vis.id === "view-landing");
+	} catch {
+		return false;
+	}
+}
+
 // NOTHING FAILS SILENTLY (muse re-check finding 2026-12-03: the banner fixed
 // api() failures but pre-flight throws and raw-fetch paths still died quiet).
 // These two global hooks catch every unhandled failure at the window level,
@@ -237,7 +255,7 @@ function unauthedGate(path, quiet) {
 	const err = new Error("signed out");
 	err.bannered = true; // the window hook must not double-report
 	err.signedOut = true;
-	if (!quiet) showBanner(SIGNED_OUT_MSG);
+	if (!quiet && !frontDoorContext()) showBanner(SIGNED_OUT_MSG);
 	return err;
 }
 
@@ -269,14 +287,16 @@ async function api(path, opts = {}) {
 		if (quiet) {
 			const qerr = new Error(msg);
 			qerr.bannered = true;
+			qerr.status = r.status;
 			throw qerr;
 		}
-		if (r.status === 401)
-			showBanner(
-				token
-					? "Your gateway token was REJECTED (401). Re-copy it from the server and paste it in Admin → Config → Gateway token."
-					: SIGNED_OUT_MSG,
-			);
+		if (r.status === 401) {
+			if (token)
+				showBanner(
+					"Your gateway token was REJECTED (401). Re-copy it from the server and paste it in Admin → Config → Gateway token.",
+				);
+			else if (!frontDoorContext()) showBanner(SIGNED_OUT_MSG);
+		}
 		else if (r.status === 429)
 			showBanner(
 				"Rate limit reached — the API asked us to slow down. Wait a moment and retry.",
@@ -285,6 +305,7 @@ async function api(path, opts = {}) {
 		else showBanner(`Request failed (${r.status}): ${msg} — on ${path}`);
 		const bannered = new Error(msg);
 		bannered.bannered = true; // the hook below must not double-report this
+		bannered.status = r.status; // callers route on status (e.g. 409 duplicate tenant)
 		throw bannered;
 	}
 	return r.json();
@@ -307,6 +328,46 @@ async function loadTenant() {
 	// Tenant UI-parity pin: the branded default mode (docs/UI_PARITY_SYSTEM.md
 	// §2). ui_mode.js's tier order keeps the explicit ?ui= / toggle override.
 	if (t.uiMode && window.AAUi) window.AAUi.setTenantMode(t.uiMode);
+	// Tenant context bar (Dec 18 2026 UX pass): the current workspace is
+	// unmissable on every view; the demo workspace says so in plain words.
+	// (Robert hit the demo trap three times in one morning: his billing
+	// requests went out as tenant=demo while he hunted for his own org.)
+	const tb = $("#tenantBar");
+	if (tb) {
+		const isDemo = t.id === "demo";
+		tb.classList.toggle("demo", isDemo);
+		($("#tenantBarText") || tb).textContent = isDemo
+			? "Workspace: DEMO \u2014 you are exploring the demo workspace. Billing, settings and data here are not your organization\u2019s. Open your own workspace from its link (the address carries ?tenant=<your-org-id>)."
+			: `Workspace: ${t.brand.displayName} (${t.id}) \u2014 every screen, including Billing, applies to this workspace.`;
+	}
+	// Tenant switcher (Dec 18 2026 UX pass addendum): the console used to
+	// take its workspace only from the URL (?tenant=, then a saved choice,
+	// else demo) \u2014 the mechanism behind the morning's three demo-trap
+	// hits. GET /api/tenants is already pin-filtered server-side (a tenant
+	// credential sees only its own workspace), so the switcher offers
+	// exactly what the caller may see; with one visible workspace it stays
+	// hidden and the bar is an indicator only.
+	const tsw = $("#tenantSwitch");
+	if (tsw && !tsw.dataset.wired) {
+		tsw.dataset.wired = "1";
+		tsw.addEventListener("change", () => {
+			const id = tsw.value;
+			if (!id || id === t.id) return;
+			try { AA_STORE.setItem("angelagent-tenant", id); } catch {}
+			const u = new URL(window.location.href);
+			u.searchParams.set("tenant", id);
+			window.location.href = u.toString();
+		});
+		try {
+			const rows = (await api("/api/tenants", { quiet: true })).tenants || [];
+			if (rows.length > 1) {
+				tsw.textContent = "";
+				for (const r of rows) tsw.append(h("option", { value: r.id }, r.displayName + " (" + r.id + ")"));
+				tsw.value = t.id;
+				tsw.classList.remove("hidden");
+			}
+		} catch { /* list unavailable: indicator only */ }
+	}
 	// Chat header (muse-style): who you are talking to + a plain-language
 	// status line describing the live setup.
 	const who = $("#chatWith");
@@ -1914,6 +1975,7 @@ function renderProvisionKeys(out) {
 	const download = () => {
 		const doc = {
 			tenantId: out.tenant?.id || null,
+			signinToken: out.tenant?.apiToken || null,
 			exportedAt: new Date().toISOString(),
 			warning: "Private keys are shown once and never stored server-side. Vault this file.",
 			agents: agents.map((a) => ({
@@ -1935,6 +1997,13 @@ function renderProvisionKeys(out) {
 	box.append(
 		h("h3", { title: "These private keys exist only in this response - capture them now" }, "One-time agent keys — capture now"),
 		h("p", { class: "warning" }, out.warning || "Agent private keys are returned once; store them with each agent/layer."),
+		...(out.tenant?.apiToken
+			? [
+					h("h3", {}, "Sign-in token — the owner's console credential"),
+					h("p", {}, "Sign in at unitedbeats.net with this token to open the workspace. Unlike the agent keys it is not one-time: it stays on the tenant and can be re-read in Admin → Billing while signed in."),
+					h("ul", {}, h("li", {}, h("strong", {}, "sign-in token"), h("button", { type: "button", title: "Copy the sign-in token", onclick: () => navigator.clipboard?.writeText(out.tenant.apiToken) }, "Copy token"), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, out.tenant.apiToken)))),
+				]
+			: []),
 		h(
 			"div",
 			{ class: "row" },
@@ -3086,7 +3155,28 @@ $("#planContinue")?.addEventListener("click", async () => {
 		});
 		window.location.assign(res.url);
 	} catch (e2) {
-		err.textContent = `Checkout failed: ${e2.message}`;
+		if (e2.status === 409) {
+			// Duplicate organization id: an existing owner re-running signup
+			// is not an error to strand on - route them to sign-in / claim
+			// instead of a dead-end "contact support" (owner finding,
+			// Dec 18 2026: the $1 buyer hit exactly this claiming his keys).
+			err.textContent = "";
+			err.append(
+				h("span", {}, "This organization already exists \u2014 if it\u2019s yours, "),
+				h(
+					"button",
+					{ type: "button", class: "linklike", onclick: () => focusSignin() },
+					"sign in / claim your account",
+				),
+				h(
+					"span",
+					{},
+					". Already paid for this organization? Your one-time keys are shown on the page Stripe returned you to after checkout.",
+				),
+			);
+		} else {
+			err.textContent = `Checkout failed: ${e2.message}`;
+		}
 		err.classList.remove("hidden");
 	}
 });
@@ -3099,11 +3189,59 @@ $("#planContinue")?.addEventListener("click", async () => {
 // Direct view switch for code that runs BEFORE the nav handlers are
 // bound (the checkout-return flow below): mirrors the router's class
 // toggles exactly, so the buyer lands on a VISIBLE panel.
+// Signup focus (Dec 18 2026 clarity pass): for a SIGNED-OUT visitor the
+// signup view hides the console sidebar/topbar (body.signup-focus CSS),
+// so the page reads as a signup page instead of a locked dashboard.
+function syncSignupFocus(view) {
+	const signedOut = !AA_STORE.getItem("angelagent-gateway-token");
+	document.body.classList.toggle("signup-focus", view === "signup" && signedOut);
+}
+
 function showViewDirect(view) {
+	syncSignupFocus(view);
 	document.querySelectorAll(".nav").forEach((x) => x.classList.toggle("active", x.dataset.view === view));
 	document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
 	const m = document.querySelector("main");
 	if (m) m.scrollTop = 0;
+}
+// Claim panel rendering (Dec 18 2026 UX pass): the one-time keys are
+// stashed in sessionStorage (tab-scoped: survives a reload of THIS tab,
+// dies when the tab closes, never written to disk) so an accidental
+// reload no longer replaces the panel with an empty state. A claim that
+// arrives after the keys were already claimed (and no stash survives)
+// gets a plain-language explainer with the recovery paths instead of a
+// bare error.
+function renderClaimPanel(out, res, restored) {
+	showViewDirect("signup");
+	out.textContent = "";
+	out.append(
+		h("h2", {}, "Welcome, " + res.tenant.name + "!"),
+		h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities. Your 14-day trial has started; the $1 trial charge is on your card.`),
+		h("p", { class: "warning" }, res.warning),
+		...(restored ? [h("p", { class: "hint" }, "Restored from your claim a moment ago \u2014 reloading this tab keeps these keys on screen; closing the tab clears them.")] : []),
+		h("h3", {}, "One-time agent keys \u2014 copy each to its layer now"),
+		h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} \u00b7 ${ag.agentId}`), h("button", { title: "Copy this layer's private key", onclick: () => navigator.clipboard?.writeText(ag.privateKeyPem) }, "Copy key"), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem))))),
+		...(res.signinToken
+			? [
+					h("h3", {}, "Your sign-in token"),
+					h("p", {}, "Sign in at unitedbeats.net with this token to open your organization's workspace. Treat it like a password. Unlike the agent keys above it is not one-time \u2014 you can re-read it later in Admin \u2192 Billing while signed in."),
+					h("ul", {}, h("li", {}, h("strong", {}, "sign-in token"), h("button", { title: "Copy your sign-in token", onclick: () => navigator.clipboard?.writeText(res.signinToken) }, "Copy token"), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, res.signinToken)))),
+				]
+			: []),
+		h("p", {}, h("button", { title: "Clear the keys from this tab once you have saved them", onclick: () => { try { sessionStorage.removeItem("aa-claim-" + res.session); sessionStorage.removeItem("aa-claim-session"); } catch {} out.textContent = "Keys hidden. Your workspace is live \u2014 sign in with your token to open it."; } }, "I\u2019ve saved my keys \u2014 hide them")),
+		h("p", { class: "hint" }, "Manage or cancel your plan anytime in Admin \u2192 Billing."),
+	);
+}
+function renderClaimExplainer(out) {
+	showViewDirect("signup");
+	out.textContent = "";
+	out.append(
+		h("h2", {}, "Your organization is ready \u2014 its one-time keys were already shown"),
+		h("p", {}, "The agent keys for this organization are displayed exactly once, on the first completed claim. This page has already claimed them (most often: the tab was reloaded after they appeared), and they cannot be shown again here."),
+		h("p", {}, "If you copied the keys when they appeared, you are all set \u2014 nothing more to do on this page."),
+		h("h3", {}, "If you did not copy them"),
+		h("p", {}, "Your sign-in token is NOT one-time: sign in with it and open Admin \u2192 Billing \u2014 it is shown at the top of the Billing card. The two agent private keys are the one-time part: contact support with your organization id and ask for a key reissue, and a fresh set will be generated for you."),
+	);
 }
 (async () => {
 	const q = new URLSearchParams(window.location.search);
@@ -3117,9 +3255,35 @@ function showViewDirect(view) {
 		history.replaceState(null, "", window.location.pathname);
 		return;
 	}
-	if (q.get("checkout") !== "success" || !q.get("session")) return;
+	const urlSession = q.get("session");
+	if (!urlSession) {
+		// Reload case: the first visit strips the checkout params from
+		// the URL (the replaceState in the claim flow below), so a
+		// reload of the return page arrives with NO session param and
+		// the stash would never be consulted. If this tab still holds
+		// a claim stash, re-render it. The pointer is written with the
+		// stash and cleared by the hide button.
+		try {
+			const last = sessionStorage.getItem("aa-claim-session");
+			const stash = last && sessionStorage.getItem("aa-claim-" + last);
+			if (stash) {
+				// Render, then re-assert twice: on a cold landing the
+				// boot view selection runs AFTER this flow and would
+				// hide the signup view again (the same race the claim
+				// path's render-time re-assert guards against).
+				const restore = () => { showViewDirect("signup"); out.classList.remove("hidden"); renderClaimPanel(out, JSON.parse(stash), true); };
+				restore(); setTimeout(restore, 500); setTimeout(restore, 2000);
+			}
+		} catch { /* storage unavailable: nothing to restore */ }
+		return;
+	}
+	if (q.get("checkout") !== "success") return;
 	showViewDirect("signup");
-	const session = q.get("session");
+	const session = urlSession;
+	try {
+		const stash = sessionStorage.getItem("aa-claim-" + session);
+		if (stash) { renderClaimPanel(out, JSON.parse(stash), true); return; }
+	} catch { /* storage unavailable: fall through to the claim */ }
 	out.classList.remove("hidden");
 	out.textContent = "Payment received — setting up your organization…";
 	history.replaceState(null, "", window.location.pathname);
@@ -3129,27 +3293,31 @@ function showViewDirect(view) {
 		if (st && st.state === "provisioned") {
 			try {
 				const res = await api("/api/billing/claim", { method: "POST", body: JSON.stringify({ session }) });
+				// Re-assert the signup view at render time: on a cold landing
+				// the app's boot selects the default (landing) view AFTER this
+				// flow's initial switch, so without this the completed claim
+				// panel renders into a hidden view (verified Dec 18 2026 in
+				// the sign-in-token E2E: panel present, view-landing visible).
+				showViewDirect("signup");
 				out.textContent = "";
-				out.append(
-					h("h2", {}, "Welcome, " + res.tenant.name + "!"),
-					h("p", {}, `Tenant ${res.tenant.id} is live with ${res.agents.length} agent identities. Your 14-day trial has started; the $1 trial charge is on your card.`),
-					h("p", { class: "warning" }, res.warning),
-					h("h3", {}, "One-time agent keys — copy each to its layer now"),
-					h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} · ${ag.agentId}`), h("button", { title: "Copy this layer's private key", onclick: () => navigator.clipboard?.writeText(ag.privateKeyPem) }, "Copy key"), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem))))),
-					h("p", { class: "hint" }, "Manage or cancel your plan anytime in Admin → Billing."),
-				);
+				try { sessionStorage.setItem("aa-claim-" + session, JSON.stringify({ ...res, session })); sessionStorage.setItem("aa-claim-session", session); } catch { /* panel still renders */ }
+				out.textContent = "";
+				renderClaimPanel(out, res, false);
 			} catch (e3) {
-				out.textContent = `Your organization is provisioned, but the one-time keys could not be claimed here (${e3.message}). Contact support with your organization id.`;
+				showViewDirect("signup");
+				if (e3.status === 409) { renderClaimExplainer(out); } else { out.textContent = `Your organization is provisioned, but the one-time keys could not be claimed here (${e3.message}). Contact support with your organization id.`; }
 			}
 			return;
 		}
 		if (st && (st.state === "expired" || st.state === "failed")) {
+			showViewDirect("signup");
 			out.textContent = "That checkout did not complete, so nothing was provisioned. Start again from the signup form.";
 			return;
 		}
 		await new Promise((r) => setTimeout(r, 2000));
 	}
-	out.textContent = "Your payment is confirmed; provisioning is taking longer than usual. Refresh in a minute — your keys will be claimable from the link in your receipt email.";
+	showViewDirect("signup");
+	out.textContent = "Your payment is confirmed; provisioning is taking longer than usual. Refresh in a minute — this same page (the one Stripe returned you to) will show your keys once provisioning finishes. Keep this tab, or its address, until you have claimed them.";
 })();
 
 // ---- front door: topbar + landing + sign-in -------------------------------
@@ -3197,32 +3365,55 @@ async function loadBillingCard() {
 	const body = $("#billingBody");
 	if (!body) return;
 	try {
-		const res = await api(`/api/billing/subscription?tenant=${encodeURIComponent(TENANT)}`, { quiet: true });
+		const res = await api(`/api/billing/subscription`, { quiet: true });
 		const b = res.billing;
-		if (!b) {
-			body.textContent = "No paid plan on this workspace (it was provisioned by invite/admission). Paid plans show here with trial and renewal dates.";
-			return;
-		}
 		const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString() : "—");
 		body.textContent = "";
+		// Sign-in token row (Dec 18 2026): every tenant has one (minted at
+		// provisioning; the route backfills older tenants lazily). This is
+		// also how an owner who claimed before tokens existed receives
+		// theirs: sign in, open Admin -> Billing, copy it here.
+		try {
+			const tok = await api(`/api/billing/signin-token`, { quiet: true });
+			if (tok.signinToken)
+				body.append(
+					h("h3", {}, "Your sign-in token"),
+					h("p", { class: "hint" }, "Sign in with this token to open this workspace. Treat it like a password."),
+					h("p", {}, h("button", { title: "Copy your sign-in token", onclick: () => navigator.clipboard?.writeText(tok.signinToken) }, "Copy token"), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, tok.signinToken))),
+				);
+		} catch { /* additive row — the plan card below still renders */ }
+		const setBillingBtns = () => {
+			const mb = $("#billingManage"), cb = $("#billingCancel");
+			if (mb) { mb.disabled = !(b && b.customerId); mb.title = mb.disabled ? "No billing account for this workspace yet — paid plans created at signup manage billing here." : "Open the Stripe customer portal (payment method, invoices, cancellation)"; }
+			if (cb) { cb.disabled = !(b && b.subscriptionId); cb.title = cb.disabled ? "No subscription to cancel on this workspace." : "Cancel this plan at the end of the current period — no further charges after that"; }
+		};
+		if (!b) {
+			body.append(h("p", {}, "No paid plan on this workspace (it was provisioned by invite/admission). Paid plans show here with trial and renewal dates."));
+			setBillingBtns();
+			return;
+		}
 		body.append(
 			h("p", {}, `Plan: ${b.plan} · ${b.seats} seat(s) · status: ${b.status}`),
 			h("p", {}, b.status === "trialing" ? `Trial ends ${fmt(b.trialEnd)} — the seat price is first charged then.` : `Current period ends ${fmt(b.currentPeriodEnd)}.`),
 			h("p", { class: "hint" }, b.status === "canceling" ? "Cancellation is scheduled: access continues to the period end, then no further charges." : "Cancel anytime — during the trial there is no further charge at all."),
 		);
+		setBillingBtns();
 	} catch {
 		body.textContent = "Billing is unavailable right now (signed out or not configured).";
+		const mb = $("#billingManage"), cb = $("#billingCancel");
+		if (mb) mb.disabled = true;
+		if (cb) cb.disabled = true;
 	}
 }
 $("#billingManage")?.addEventListener("click", async () => {
 	try {
-		const res = await api(`/api/billing/portal?tenant=${encodeURIComponent(TENANT)}`, { method: "POST", body: "{}" });
+		const res = await api(`/api/billing/portal`, { method: "POST", body: "{}" });
 		window.open(res.url, "_blank");
 	} catch (e) { showBanner(`Billing portal failed: ${e.message}`); }
 });
 $("#billingCancel")?.addEventListener("click", async () => {
 	try {
-		const res = await api(`/api/billing/cancel?tenant=${encodeURIComponent(TENANT)}`, { method: "POST", body: "{}" });
+		const res = await api(`/api/billing/cancel`, { method: "POST", body: "{}" });
 		showBanner(`Plan will cancel at period end (${res.billing.status}).`);
 		loadBillingCard();
 	} catch (e) { showBanner(`Cancel failed: ${e.message}`); }
@@ -3407,6 +3598,7 @@ document.querySelectorAll(".nav").forEach(
 			document
 				.querySelectorAll(".view")
 				.forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
+			syncSignupFocus(view);
 			// Every area switch starts at the top: <main> keeps its scroll
 			// position across views, so a taller previous view lands the new
 			// one scrolled down (the offer card's first line was clipped on
