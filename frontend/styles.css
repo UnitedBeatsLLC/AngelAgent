@@ -11,7 +11,30 @@
  * panels, forms, status/empty states, responsive.
  */
 
+/* Highlight sweep (Robert, Dec 19, 2026): the house highlight hue drifts
+ * through the full wheel over 8 minutes - barely perceptible, always in
+ * sync, because every highlight in the UI reads var(--brand) and --brand
+ * is derived from this one animated angle. Saturation/lightness are the
+ * current brass values, unchanged. A tenant's runtime brand color
+ * (app.js sets --brand inline) is NOT swept - it stays the tenant's.
+ * Browsers without @property get the same drift from the JS fallback in
+ * app.js. prefers-reduced-motion turns the sweep off entirely. */
+@property --hue {
+	syntax: "<angle>";
+	inherits: false;
+	initial-value: 43deg;
+}
+@keyframes hue-sweep {
+	from { --hue: 43deg; }
+	to { --hue: 403deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+	:root { animation: none; }
+}
+
 :root {
+	animation: hue-sweep 480s linear infinite;
+	--hue: 43deg;
 	--bg: #ffffff;
 	--sidebar: #f7f7f8;
 	--soft: #f3f4f6;
@@ -22,7 +45,7 @@
 	--text-soft: #374151;
 	--muted: #6b7280;
 	--faint: #9ca3af;
-	--brand: #8c6d1f;
+	--brand: hsl(var(--hue) 63.7% 33.5%); /* = #8c6d1f at the 43deg rest angle */
 	--brass: #c2a36b;
 	--brand-soft: color-mix(in srgb, var(--brand) 10%, white);
 	--danger: #b91c1c;
