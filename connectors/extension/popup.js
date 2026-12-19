@@ -13,6 +13,10 @@ function refresh() {
 		status.textContent = s.paired
 			? `paired\nagent: ${s.agentId}\ntenant: ${s.tenantId}\noutbox pending: ${s.outbox}`
 			: `not paired\nagent (pending): ${s.agentId || "…"}`;
+		const broken = Object.entries(s.adapters || {})
+			.filter(([, v]) => v.state === "broken")
+			.map(([k]) => k);
+		if (broken.length) status.textContent += `\nadapter-broken: ${broken.join(", ")}`;
 		if (s.lastNotice?.text) {
 			notice.className = "notice";
 			notice.textContent = s.lastNotice.text;
@@ -36,3 +40,11 @@ document.getElementById("pair").onclick = () => {
 };
 
 refresh();
+
+function forceAdapter(state) {
+	const id = document.getElementById("adapterId").value.trim();
+	if (!id) return;
+	chrome.runtime.sendMessage({ type: "adapter-force", id, state }, () => refresh());
+}
+document.getElementById("forceBroken").onclick = () => forceAdapter("broken");
+document.getElementById("forceOk").onclick = () => forceAdapter("ok");

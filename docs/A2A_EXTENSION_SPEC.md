@@ -118,7 +118,7 @@ defines — the extension adds no addressing of its own.
 
 ## 5. Failure modes (all must be loud)
 
-> **[Ruled Dec 15 (HYBRID) — supersedes the prior §7-class "do not implement" judgment.]** Hard failures (adapter root selectors absent) auto-mark `adapter-broken` in the registry + loud coordinator notice + worker stops signing/injecting for that surface. Soft failures (verify-after mismatch, timeouts) notice-only until a repeat threshold. Auto-clear on a successful re-probe. Operator can force either state anytime. Negative tests required: a falsely-marked adapter recovers; a broken one does not keep signing. Owner queue item 3.
+> **[Ruled Dec 15 (HYBRID) — supersedes the prior §7-class "do not implement" judgment.]** Hard failures (adapter root selectors absent) auto-mark `adapter-broken` in the registry + loud coordinator notice + worker stops signing/injecting for that surface. Soft failures (verify-after mismatch, timeouts) notice-only until a repeat threshold. Auto-clear on a successful re-probe. Operator can force either state anytime. Negative tests required: a falsely-marked adapter recovers; a broken one does not keep signing. Owner queue item 3. **[IMPLEMENTED Dec 19, 2026: connectors/extension/adapter-health.js (pure state machine) + worker sign/inject gates, coordinator notices, popup operator override + status, root-health reporters in all four adapters; pins tests/adapter-health.test.js H-1..H-7.]**
 
 | Failure | Behavior |
 |---|---|

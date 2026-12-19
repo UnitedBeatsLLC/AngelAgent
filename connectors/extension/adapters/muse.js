@@ -123,6 +123,25 @@ function reportNewTurns() {
 
 const observer = new MutationObserver(() => reportNewTurns());
 observer.observe(document.body, { childList: true, subtree: true });
+// A§5 adapter-broken hybrid (ruled Dec 15, 2026): report root-selector
+// health to the worker. Root absent = hard-failure signal (the worker
+// marks this surface adapter-broken and stops signing/injecting); root
+// present again = the re-probe that auto-clears the mark.
+const ROOT_SEL = SELECTORS.thread_root || SELECTORS.root || SELECTORS.message;
+let lastRootPresent = null;
+function reportRootHealth() {
+	const present = Boolean(ROOT_SEL && document.querySelector(ROOT_SEL));
+	if (present === lastRootPresent) return;
+	lastRootPresent = present;
+	chrome.runtime.sendMessage(
+		{ type: "adapter-report", status: present ? "root-present" : "root-missing" },
+		() => void chrome.runtime.lastError,
+	);
+}
+reportRootHealth();
+const healthTimer = setInterval(reportRootHealth, 30000);
+healthTimer?.unref?.(); // never hold a host process (or a test harness) alive
+
 reportNewTurns(); // initial harvest of visible history
 
 // ---- inject (verified) ---------------------------------------------------

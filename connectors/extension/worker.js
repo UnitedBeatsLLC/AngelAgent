@@ -26,9 +26,37 @@ import {
 	parseBody,
 	freshNonce,
 } from "./envelope.js";
+import { createAdapterHealth } from "./adapter-health.js";
 
 const API = "http://127.0.0.1:4173"; // local backend only - never a remote host
-const OUTBOX_CAP = 200; // spec §5: bounded queue, loud when full
+const OUTBOX_CAP = 200;
+// A§5 adapter-broken hybrid (spec §5, ruled Dec 15, 2026): hard failures
+// (adapter root selectors absent) auto-mark a surface adapter-broken -
+// the worker stops signing/injecting for it and the coordinator gets a
+// loud notice. Soft failures (verify-after mismatch, timeouts) are
+// notice-only until the repeat threshold. A successful re-probe
+// auto-clears. The operator can force either state (adapter-force).
+const adapterHealth = createAdapterHealth({ softThreshold: 3 });
+let healthLoaded = false;
+async function loadHealth() {
+	if (healthLoaded) return;
+	healthLoaded = true;
+	const { adapterHealth: saved } = await chrome.storage.local.get(["adapterHealth"]);
+	adapterHealth.restore(saved || {});
+}
+async function saveHealth() {
+	await chrome.storage.local.set({ adapterHealth: adapterHealth.snapshot() });
+}
+async function noticeAdapterBroken(adapter, why) {
+	await sendToBus({ to: "coordinator" }, KIND.SURFACE_OBSERVATION, {
+		author: "connector",
+		at: Date.now(),
+		text: `adapter-broken: ${adapter.id} marked broken (${why}) - signing and injection suspended for this surface until a re-probe succeeds`,
+		origin: adapter.id,
+		transport: "dom",
+	});
+	await notify(`Adapter broken: ${adapter.id} (${why})`);
+} // spec §5: bounded queue, loud when full
 
 // ---- capability enforcement (spec §8: roles are load-bearing) -------------
 // The registry declares what each adapter may do ("history-read",
@@ -452,6 +480,14 @@ async function injectIntoSurface(parsed, channelId = "") {
 			);
 			continue;
 		}
+		// A§5: a broken surface does not keep injecting either.
+		await loadHealth();
+		if (adapterHealth.isBroken(adapter.id)) {
+			await notify(
+				`adapter-broken: "${adapter.id}" is marked broken - refusing injection`,
+			);
+			continue;
+		}
 		const res = await chrome.tabs.sendMessage(tab.id, {
 			type: "inject-reply",
 			text: parsed.text,
@@ -480,6 +516,11 @@ async function injectIntoSurface(parsed, channelId = "") {
 			res?.reason?.startsWith("account-mismatch")
 		)
 			continue;
+		// A§5 soft failure: notice-only until the repeat threshold.
+		const soft = adapterHealth.recordSoftFailure(adapter.id);
+		await saveHealth();
+		if (soft.changed)
+			await noticeAdapterBroken(adapter, "soft failures reached the repeat threshold (verify-after mismatch)");
 		await notify(`Inject verification failed (adapter): ${res?.reason || "unknown"}`);
 		return false;
 	}
@@ -513,6 +554,13 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 					`origin-denied: "${msg.origin}" is not a declared origin for adapter "${adapter.name}" - refusing to sign observation`,
 				);
 			}
+			// A§5: a broken surface does not keep signing.
+			await loadHealth();
+			if (adapterHealth.isBroken(adapter.id)) {
+				throw new Error(
+					`adapter-broken: surface "${adapter.id}" is marked adapter-broken - refusing to sign observation`,
+				);
+			}
 			const tier = msg.transport || "dom";
 			if (lastTransportTier === "native" && tier === "dom") {
 				await sendToBus(
@@ -528,7 +576,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 				);
 			}
 			lastTransportTier = tier;
-			return sendToBus(
+			const sent = await sendToBus(
 				msg.channelId
 					? { channelId: msg.channelId }
 					: { to: msg.to || "coordinator" },
@@ -541,6 +589,9 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 					transport: tier,
 				},
 			);
+			adapterHealth.recordSuccess(adapter.id);
+			await saveHealth();
+			return sent;
 		})
 		.then(() => respond({ ok: true }))
 		.catch(async (e) => {
@@ -633,11 +684,13 @@ globalThis.__a2a = {
 	pair: (code) => pair(code),
 	status: async () => {
 		const s = await chrome.storage.local.get(["connector", "lastNotice", "outbox"]);
+	await loadHealth();
 		return {
 			paired: Boolean(s.connector),
 			agentId: s.connector?.agentId,
 			tenantId: s.connector?.tenantId,
 			outbox: (s.outbox || []).length,
+			adapters: adapterHealth.snapshot(),
 			lastNotice: s.lastNotice || null,
 		};
 	},
@@ -659,5 +712,52 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 					lastNotice: s.lastNotice || null,
 				}),
 			);
+	return true;
+});
+
+// A§5: adapter root-health reports from the content scripts. Root absent
+// = hard failure; root present again = the re-probe that auto-clears;
+// timeout / verify-mismatch reports = soft failures.
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+	if (msg?.type !== "adapter-report") return;
+	(async () => {
+		await loadAdapterRegistry();
+		const adapter = findAdapterForUrl(sender?.tab?.url || "");
+		if (!adapter) return respond({ ok: false, error: "unknown adapter" });
+		await loadHealth();
+		if (msg.status === "root-missing") {
+			const r = adapterHealth.recordHardFailure(adapter.id);
+			await saveHealth();
+			if (r.changed) await noticeAdapterBroken(adapter, "root selectors absent");
+		} else if (msg.status === "root-present") {
+			const r = adapterHealth.recordSuccess(adapter.id);
+			await saveHealth();
+			if (r.cleared)
+				await notify(`Adapter recovered: ${adapter.id} - re-probe succeeded, adapter-broken cleared`);
+		} else if (msg.status === "timeout" || msg.status === "verify-mismatch") {
+			const r = adapterHealth.recordSoftFailure(adapter.id);
+			await saveHealth();
+			if (r.changed)
+				await noticeAdapterBroken(adapter, `soft failures reached the repeat threshold (${msg.status})`);
+			else
+				await notify(`Adapter soft failure (${msg.status}): ${adapter.id} - ${r.softFailures} strike(s), still active`);
+		}
+		respond({ ok: true });
+	})();
+	return true;
+});
+
+// A§5: operator override - force an adapter broken or clear, any time.
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+	if (msg?.type !== "adapter-force") return;
+	(async () => {
+		if (!msg.id || (msg.state !== "broken" && msg.state !== "ok"))
+			return respond({ ok: false, error: "id + state (broken|ok) required" });
+		await loadHealth();
+		const r = adapterHealth.force(msg.id, msg.state);
+		await saveHealth();
+		await notify(`Adapter ${msg.id} forced ${msg.state} by operator`);
+		respond({ ok: true, state: r });
+	})();
 	return true;
 });
