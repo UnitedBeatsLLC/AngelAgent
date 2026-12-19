@@ -3299,6 +3299,18 @@ function renderClaimPanel(out, res, restored) {
 		if (st && st.state === "provisioned") {
 			try {
 				const res = await api("/api/billing/claim", { method: "POST", body: JSON.stringify({ session }) });
+				// Sign-in continuity (Dec 19, 2026): the claim payload carries
+				// the tenant's sign-in token - store it as this browser's
+				// gateway token so the buyer is signed in here without
+				// hand-carrying a raw token out of the panel. The panel
+				// still displays it for saving / other devices.
+				if (res.signinToken) {
+					AA_STORE.setItem("angelagent-gateway-token", res.signinToken);
+					const tt = $("#topTrial");
+					if (tt) tt.classList.add("hidden");
+					const si = $("#topSignin");
+					if (si) { si.textContent = "Open workspace"; si.onclick = () => goView("console"); }
+				}
 				// Re-assert the signup view at render time: on a cold landing
 				// the app's boot selects the default (landing) view AFTER this
 				// flow's initial switch, so without this the completed claim
@@ -3352,7 +3364,7 @@ $("#signinBtn")?.addEventListener("click", () => {
 	const token = $("#signinToken").value.trim();
 	const out = $("#signinOut");
 	if (!token) {
-		out.textContent = "Paste your gateway token first — it was shown when your organization was created.";
+		out.textContent = "Paste your sign-in token first — it was shown when your organization was created.";
 		return;
 	}
 	AA_STORE.setItem("angelagent-gateway-token", token);
