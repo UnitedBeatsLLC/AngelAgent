@@ -111,8 +111,11 @@ any interop claim, plus the four gates below — each with negative tests on
 *both* implementations. **AngelAgent-side status (2026-12-01, after the
 three-model consensus): mechanisms for Gates 1–3 are implemented and
 negative-tested** (`backend/test/kernel.test.js`, "messaging gates" test);
-the policy decisions marked Robert's and the cross-implementation proofs
-remain open.
+the Gate 2 cross-implementation proof is DONE (tests/gate2-cross-impl.test.js
+G2-A..G2-C, 2026-12-19). The A2A bridge is OPEN TO NAMED TENANTS (owner
+item 6, RULED Dec 15): ANGELAGENT_A2A_TENANTS is a comma-separated allowlist
+(United Beats first - production should set ANGELAGENT_A2A_TENANTS=unitedbeats).
+Unset keeps the prior any-transportId behavior for interop proofs.
 
 - **Gate 1 — Registry admission.** Currently open (any id + keypair may
   register). The policy (who may register; who may claim `role: "coordinator"`

@@ -55,6 +55,25 @@ const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
+// Named-tenant A2A bridge gate (TODO L121h / owner item 6, RULED Dec 15:
+// "open to named tenants (United Beats first) after Gate 1 policy + item 1
+// live" — both conditions met). ANGELAGENT_A2A_TENANTS is a comma-separated
+// allowlist of tenant ids permitted to cross the HyperNexus bridge. When set,
+// ONLY those tenants' agents are bridged (named-tenant mode). When unset, the
+// bridge keeps its prior any-transportId behavior so interop proofs and local
+// tests are not narrowed; production should set
+// ANGELAGENT_A2A_TENANTS=unitedbeats (the first named tenant).
+const a2aTenants = new Set(
+	String(process.env.ANGELAGENT_A2A_TENANTS || "")
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean),
+);
+function a2aBridgeAllowed(tenantId) {
+	// Empty allowlist = unrestricted (compat). Non-empty = named tenants only.
+	if (a2aTenants.size === 0) return true;
+	return a2aTenants.has(tenantId || "default");
+}
 const workspace = new WorkspaceConfig();
 // Gate 1 + Gate 3 wiring (docs/A2A_INTEROP.md §5): registration/coordinator
 // claims require an admission token once ANGELAGENT_ADMISSION_TOKEN is set
@@ -1521,6 +1540,9 @@ const server = createServer(async (req, res) => {
 				for (const recipientId of message.recipients) {
 					const recipient = store.getAgent(recipientId);
 					if (!recipient?.transportId) continue;
+					// Named-tenant A2A gate (owner item 6): when the allowlist is
+					// configured, only named tenants cross the bridge.
+					if (!a2aBridgeAllowed(recipient.tenantId)) continue;
 					const posts = [
 						{
 							url: `${kernel.baseUrl}/api/sessions/bus/send`,
