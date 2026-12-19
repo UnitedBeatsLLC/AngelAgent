@@ -9,6 +9,9 @@ export const emptyDb = () => ({
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
   settings: {}, pushSubs: [], spaces: {},
+  // Fix 3 observation log (observations.js): verified surface.observation
+  // records, tenant-scoped, retention-capped per tenant.
+  observations: [],
   // Background result delivery (docs/MUSE_INTERNALS.md §1.1 push-based result
   // bus): durable inbox of results waiting to land in a session's context.
   // Survives restart — a pending row is still pending after reload.
@@ -255,6 +258,24 @@ export class Store {
     return m || null;
   }
   listSecureMessages() { return this.db.secureMessages; }
+  // Fix 3: insert an observation record unless its id is already logged
+  // (re-deliveries converge here). Enforces the per-tenant retention cap,
+  // pruning that tenant's oldest records first. Returns the record, or
+  // null when it was already present.
+  recordObservation(rec, cap = 10000) {
+    if (this.db.observations.some(o => o.id === rec.id)) return null;
+    this.db.observations.push(rec);
+    const mine = this.db.observations.filter(o => o.tenantId === rec.tenantId);
+    if (mine.length > cap) {
+      const drop = new Set(mine.slice(0, mine.length - cap).map(o => o.id));
+      this.db.observations = this.db.observations.filter(o => !drop.has(o.id));
+    }
+    this.save();
+    return rec;
+  }
+  listObservations(tenantId, limit = 200) {
+    return this.db.observations.filter(o => o.tenantId === tenantId).slice(-limit).reverse();
+  }
   // deleteSecureMessagesFor (v0.44.22): channelHistory reads secure messages
   // by channelId - deleting a channel without them orphans rows whose only
   // read path is already gone. The channel DELETE route sweeps them WITH the

@@ -2256,7 +2256,13 @@ const server = createServer(async (req, res) => {
 				},
 			);
 		}
-		if (p === "/api/memory/search" && req.method === "GET") {
+		if (p === "/api/observations" && req.method === "GET") {
+		const t = needTenant(req, res);
+		if (!t) return;
+		const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") || 200)));
+		return json(res, 200, { tenantId: t.id, observations: store.listObservations(t.id, limit) });
+	}
+	if (p === "/api/memory/search" && req.method === "GET") {
 			const t = needTenant(req, res);
 			if (!t) return;
 			const q = url.searchParams.get("q") || "";

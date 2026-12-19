@@ -18,6 +18,7 @@ import {
 	verify,
 	randomUUID,
 } from "node:crypto";
+import { writeObservation } from "./observations.js";
 
 export const COORDINATOR_CHANNEL_ID = "coordinator-main";
 // Envelope timestamp tolerance (spec §12.3 #6): clock skew across machines is
@@ -536,6 +537,18 @@ export class MessagingService {
 				const original = this.store
 					.listSecureMessages()
 					.find((m) => m.sender === sender && m.nonce === nonce);
+				// Fix 3: a re-delivery also re-attempts the observation
+				// record (deduped by message id), so a send whose record
+				// write failed still converges on retry.
+				if (original) {
+					try {
+						const parsed = JSON.parse(original.body);
+						if (parsed?.kind === "surface.observation")
+							writeObservation(this.store, original, parsed);
+					} catch (e) {
+						if (!(e instanceof SyntaxError)) throw e;
+					}
+				}
 				return { id: original?.id, duplicate: true, sender, nonce };
 			}
 			// A seen nonce under a DIFFERENT signature is the real attack (replay
@@ -587,6 +600,17 @@ export class MessagingService {
 			at: new Date(this.now()).toISOString(),
 		};
 		this.store.addSecureMessage(message);
+		// Fix 3 observation writer: a verified surface.observation is
+		// recorded in the tenant-scoped observation log as part of
+		// acceptance. A failed record write throws out of the send -
+		// visibly - rather than silently losing the observation.
+		try {
+			const parsed = JSON.parse(body);
+			if (parsed?.kind === "surface.observation")
+				writeObservation(this.store, message, parsed);
+		} catch (e) {
+			if (!(e instanceof SyntaxError)) throw e;
+		}
 		return message;
 	}
 
