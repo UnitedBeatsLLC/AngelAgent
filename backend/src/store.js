@@ -26,6 +26,10 @@ export const emptyDb = () => ({
   stakeholders: {},
   // Paid signup (billing.js): checkout pendings keyed by pending id.
   pendingCheckouts: {},
+  // Identity layer (identity.js): accounts keyed by normalized email,
+  // loginTokens keyed by the SHA-256 hash of the raw magic token (the
+  // raw token is never stored), authSessions keyed by session id.
+  accounts: {}, loginTokens: {}, authSessions: {},
 });
 
 export class Store {
@@ -272,6 +276,60 @@ export class Store {
     }
     this.save();
     return rec;
+  }
+  // ---- identity layer (identity.js) ----
+  getAccount(email) { return this.db.accounts[email] || null; }
+  // Owner-only v1: one account per tenant. Binding an email moves it;
+  // binding a tenant's new email retires that tenant's previous one.
+  bindAccount(email, tenantId) {
+    for (const [e, a] of Object.entries(this.db.accounts)) {
+      if (a.tenantId === tenantId && e !== email) delete this.db.accounts[e];
+    }
+    const prev = this.db.accounts[email];
+    const rec = { email, tenantId, createdAt: prev?.createdAt || new Date().toISOString(), lastLoginAt: prev?.lastLoginAt || null };
+    this.db.accounts[email] = rec; this.save(); return rec;
+  }
+  touchAccount(email) {
+    const a = this.db.accounts[email];
+    if (a) { a.lastLoginAt = new Date().toISOString(); this.save(); }
+  }
+  putLoginToken(rec) { this.db.loginTokens[rec.tokenHash] = rec; this.save(); return rec; }
+  getLoginToken(tokenHash) { return this.db.loginTokens[tokenHash] || null; }
+  consumeLoginToken(tokenHash) {
+    const r = this.db.loginTokens[tokenHash];
+    if (r && !r.usedAt) { r.usedAt = new Date().toISOString(); this.save(); }
+    return r || null;
+  }
+  countRecentLoginTokens(email, sinceMs) {
+    return Object.values(this.db.loginTokens).filter(t => t.email === email && t.createdAtMs > sinceMs).length;
+  }
+  createAuthSession(rec) { this.db.authSessions[rec.id] = rec; this.save(); return rec; }
+  getAuthSession(id) {
+    const s = this.db.authSessions[id];
+    if (!s || s.revoked || s.expiresAtMs <= Date.now()) return null;
+    return s;
+  }
+  // Sliding expiry: extend only when the remaining window has actually
+  // been consumed (keeps the write rate at ~one per day per session).
+  slideAuthSession(id, nowMs, ttlMs) {
+    const s = this.db.authSessions[id];
+    if (!s || s.revoked) return null;
+    if (s.expiresAtMs - nowMs < ttlMs * 0.9) {
+      s.expiresAtMs = nowMs + ttlMs;
+      s.lastSeenAt = new Date(nowMs).toISOString();
+      this.save();
+    }
+    return s;
+  }
+  revokeAuthSession(id) {
+    const s = this.db.authSessions[id];
+    if (s && !s.revoked) { s.revoked = true; this.save(); }
+    return s || null;
+  }
+  listAuthSessions(tenantId) {
+    return Object.values(this.db.authSessions)
+      .filter(x => x.tenantId === tenantId)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
   }
   listObservations(tenantId, limit = 200) {
     return this.db.observations.filter(o => o.tenantId === tenantId).slice(-limit).reverse();
