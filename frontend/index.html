@@ -860,6 +860,60 @@
             title="Inbox / channel history: signed messages from other agents"
            data-empty="No messages in the inbox — secure messages addressed to your agents appear here."></ul>
         </div>
+        <!-- data-ui="enhanced": the observation log is beyond parity - a
+             reference chat product has no equivalent of a tenant-scoped
+             record of every verified surface.observation envelope (Fix 3 /
+             owner item 2). The UI_PARITY_SYSTEM.md §4 rule says a
+             beyond-parity surface ships WITH its tag in the same commit.
+             Placed after secure messaging on purpose: this is the record of
+             what that messaging layer actually accepted. -->
+        <div class="panel" data-ui="enhanced">
+          <h2
+            title="Tenant-scoped record of every verified observation envelope the messaging layer accepted - newest first"
+          >
+            Observation log
+          </h2>
+          <p class="sub">
+            Every verified surface.observation message your agents exchanged
+            is recorded here, scoped to this tenant. Newest first. The log
+            is retention-capped per tenant and sampling can be tuned via
+            server config — it is full capture by default.
+          </p>
+          <div
+            id="obsStatus"
+            class="status"
+            title="Load state of the observation log for this tenant"
+          ></div>
+          <div class="row">
+            <button
+              id="obsRefresh"
+              type="button"
+              title="Reload the observation log for this tenant (newest first)"
+            >
+              Refresh
+            </button>
+            <label
+              title="How many of the newest observations to show (server caps at 1000)"
+            >
+              Show
+              <input
+                id="obsLimit"
+                type="number"
+                min="1"
+                max="1000"
+                value="200"
+                size="5"
+                title="How many of the newest observations to show (1-1000)"
+              />
+              newest
+            </label>
+          </div>
+          <ul
+            id="obsList"
+            title="Observation log entries: when, who, over which channel, and how it was delivered"
+            data-empty="No observations recorded yet — once agents exchange verified observation messages, they appear here."
+          ></ul>
+        </div>
       </section>
 
       <!-- ============ ADMIN: owner tooling (lowest frequency, still one click away) ============ -->

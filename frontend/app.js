@@ -1370,6 +1370,78 @@ async function loadMemory() {
 		statusFail("#facts", "Facts", e);
 	}
 }
+// ---- Memory & Agents: observation log (Fix 3 capture) ----------------------
+// Tenant-scoped record of every verified surface.observation envelope the
+// messaging layer accepted. Backend: GET /api/observations (needTenant ->
+// ?tenant=, limit clamped 1-1000, newest first). One UI by Default: this
+// lives ON the Memory & Agents surface, tagged data-ui="enhanced".
+async function renderObservations() {
+	const status = $("#obsStatus");
+	if (status) status.textContent = "Loading...";
+	try {
+		const rawLimit = Number($("#obsLimit")?.value || 200);
+		const limit = Math.min(1000, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 200));
+		const res = await api("/api/observations?limit=" + limit);
+		const rows = res.observations || [];
+		if (status) {
+			status.textContent = rows.length
+				? `${rows.length} observation${rows.length === 1 ? "" : "s"} (newest first, cap ${limit})`
+				: "No observations recorded yet.";
+			status.title = "Tenant-scoped observation log. Sampling is full capture by default (ANGELAGENT_OBSERVATION_SAMPLE); retention is capped per tenant.";
+		}
+		fill(
+			"#obsList",
+			rows.length
+				? rows.map((o) => {
+						const recips = Array.isArray(o.recipients) ? o.recipients : [];
+						const via = Array.isArray(o.deliveredVia) ? o.deliveredVia : [];
+						const obsText =
+							(o.body && o.body.observation && o.body.observation.text) ||
+							(o.body && typeof o.body === "object" ? JSON.stringify(o.body) : String(o.body || ""));
+						const preview = obsText.length > 220 ? obsText.slice(0, 220) + "…" : obsText;
+						return h(
+							"li",
+							{ title: `Observation ${o.id || ""} recorded ${o.at || "unknown time"}` },
+							h("strong", {}, ago(o.at)),
+							" ",
+							h("span", { class: "hint", title: "Absolute timestamp of the observation" }, String(o.at || "")),
+							" · ",
+							h("span", { title: "Message sender" }, String(o.sender || "—")),
+							" → ",
+							h("span", { title: "Recipients of the observed message" }, recips.length ? recips.join(", ") : "—"),
+							o.channelId
+								? h("span", { title: "Channel the message travelled on" }, " · #" + String(o.channelId))
+								: null,
+							o.topic
+								? h("span", { title: "Topic of the observed message" }, " · " + String(o.topic))
+								: null,
+							via.length
+								? h("span", { title: "Delivered-via transports recorded on the envelope" }, " · via " + via.join("+"))
+								: null,
+							o.origin
+								? h("span", { title: "Origin of the observation body (adapter or surface)" }, " · origin " + String(o.origin))
+								: null,
+							h("p", { class: "hint", title: "Observation body preview (truncated)" }, preview),
+							h("details", { title: "Full observation body" },
+								h("summary", {}, "body"),
+								h("pre", {}, obsText),
+							),
+						);
+					})
+				: [h("li", {}, "No observations recorded yet — once agents exchange verified observation messages, they appear here.")],
+		);
+	} catch (e) {
+		statusFail("#obsStatus", "Observation log", e);
+		inlineFail("#obsList", "Observation log", e);
+	}
+}
+if ($("#obsRefresh")) {
+	$("#obsRefresh").onclick = () => renderObservations();
+}
+if ($("#obsLimit")) {
+	$("#obsLimit").onchange = () => renderObservations();
+}
+
 $("#factForm").onsubmit = async (e) => {
 	e.preventDefault();
 	try {
@@ -3647,6 +3719,7 @@ document.querySelectorAll(".nav").forEach(
 			if (view === "memory") {
 				loadMemory();
 				loadMessages();
+				renderObservations();
 			}
 			if (view === "admin") {
 				loadSystem();

@@ -139,6 +139,7 @@ Each row: the capability, why it beats the reference, and its flag.
 | Topic-level information-flow rules (visible, agreed) | Privacy model the reference cannot express | **NO GATE — visibility contract** (see below) |
 | Hybrid vector+keyword memory with model-tag discipline | Better recall than the reference's store | **NO UI GATE** — implementation superiority behind the parity Memory element (matrix #8) |
 | MicroVM path (Cloud Hypervisor) | Real isolation, not container cosplay | **NO UI GATE** — the sandbox panel is a parity element (matrix #7); the driver superiority surfaces as the `sandboxCaps` capability text |
+| Tenant-scoped observation log (Fix 3 capture) | A readable, retention-capped record of every verified `surface.observation` envelope the messaging layer accepted — the reference has no equivalent surface | `data-ui="enhanced"` |
 
 **Corrected 2026-12-08 (v0.44.1) after review against PLAN.md P4.** The first
 draft of this table gated all five rows. Three of those gates were wrong:
