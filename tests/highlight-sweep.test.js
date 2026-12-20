@@ -25,8 +25,8 @@ test("S-2 --brand derives from --hue at the standing brass S/L", () => {
 	assert.doesNotMatch(css, /--brand: #/);
 });
 
-test("S-3 the sweep runs a full wheel over 480s, linear, infinite", () => {
-	assert.match(css, /animation: hue-sweep 480s linear infinite;/);
+test("S-3 the sweep runs a full wheel over 160s, linear, infinite", () => {
+	assert.match(css, /animation: hue-sweep 160s linear infinite;/);
 	assert.match(css, /from \{ --hue: 43deg; \}/);
 	assert.match(css, /to \{ --hue: 403deg; \}/);
 });
@@ -41,5 +41,5 @@ test("S-5 JS fallback drives --hue only where @property is unavailable", () => {
 	assert.match(app, /CSSPropertyRule/);
 	assert.match(app, /registerProperty/);
 	assert.match(app, /setProperty\("--hue"/);
-	assert.match(app, /480000/);
+	assert.match(app, /160000/);
 });
