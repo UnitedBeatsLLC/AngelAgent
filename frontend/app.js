@@ -41,7 +41,7 @@ const AA_STORE = (() => {
 
 
 // Highlight sweep fallback (styles.css drives the sweep via @property;
-// where that is unavailable, drive --hue from here at the same 160s
+// where that is unavailable, drive --hue from here at the same 2s
 // rate). Off under prefers-reduced-motion. Tenant brand colors are
 // unaffected either way: they override --brand itself, not --hue.
 try {
@@ -50,9 +50,9 @@ try {
 	if (!sweepReduced && !propertyDriven) {
 		const sweepT0 = Date.now();
 		const sweepTick = () =>
-			document.documentElement.style.setProperty("--hue", `${43 + (((Date.now() - sweepT0) / 160000) * 360) % 360}deg`);
+			document.documentElement.style.setProperty("--hue", `${43 + (((Date.now() - sweepT0) / 2000) * 360) % 360}deg`);
 		sweepTick();
-		setInterval(sweepTick, 1000);
+		setInterval(sweepTick, 50);
 	}
 } catch { /* static highlight still applies */ }
 

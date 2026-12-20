@@ -1,6 +1,6 @@
 // tests/highlight-sweep.test.js - the highlight hue sweep (Robert,
 // Dec 19, 2026): the house highlight drifts through the full hue wheel
-// over 8 minutes from ONE animated source (--hue), so every highlight
+// every 2 seconds from ONE animated source (--hue), so every highlight
 // (all of them read var(--brand)) stays in sync. Saturation/lightness
 // are the standing brass values; tenant brand colors are not swept;
 // prefers-reduced-motion disables the sweep.
@@ -25,8 +25,8 @@ test("S-2 --brand derives from --hue at the standing brass S/L", () => {
 	assert.doesNotMatch(css, /--brand: #/);
 });
 
-test("S-3 the sweep runs a full wheel over 160s, linear, infinite", () => {
-	assert.match(css, /animation: hue-sweep 160s linear infinite;/);
+test("S-3 the sweep runs a full wheel over 2s, linear, infinite", () => {
+	assert.match(css, /animation: hue-sweep 2s linear infinite;/);
 	assert.match(css, /from \{ --hue: 43deg; \}/);
 	assert.match(css, /to \{ --hue: 403deg; \}/);
 });
@@ -41,5 +41,5 @@ test("S-5 JS fallback drives --hue only where @property is unavailable", () => {
 	assert.match(app, /CSSPropertyRule/);
 	assert.match(app, /registerProperty/);
 	assert.match(app, /setProperty\("--hue"/);
-	assert.match(app, /160000/);
+	assert.match(app, /2000/);
 });
