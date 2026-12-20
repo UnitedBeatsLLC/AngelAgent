@@ -90,6 +90,7 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   | Key | Purpose | Set where |
   |---|---|---|
   | `ANGELAGENT_AUTH_TOKEN` | gateway bearer for every `/api` call | host env file |
+  | `ANGELAGENT_A2A_TENANTS` | comma-separated tenant ids allowed to cross the A2A bridge (`unitedbeats`; unset = any transportId) | host env file |
   | `ANGELAGENT_SANDBOX_DRIVER` | `workspace` on this KVM-less host | host env file |
   | `ANGELAGENT_PG*` | Postgres placement/fail-soft config | host env file |
   | `ANGELAGENT_EMBEDDER` | `model` flips the MiniLM path ON (default off) | host env file (cutover) |
