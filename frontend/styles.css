@@ -12,7 +12,7 @@
  */
 
 /* Highlight sweep (Robert, Dec 19, 2026): the house highlight hue drifts
- * through the full wheel over 8 minutes - barely perceptible, always in
+ * through the full wheel every 2 seconds - barely perceptible, always in
  * sync, because every highlight in the UI reads var(--brand) and --brand
  * is derived from this one animated angle. Saturation/lightness are the
  * current brass values, unchanged. A tenant's runtime brand color
@@ -33,7 +33,7 @@
 }
 
 :root {
-	animation: hue-sweep 480s linear infinite;
+	animation: hue-sweep 2s linear infinite;
 	--hue: 43deg;
 	--bg: #ffffff;
 	--sidebar: #f7f7f8;

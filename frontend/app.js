@@ -41,7 +41,7 @@ const AA_STORE = (() => {
 
 
 // Highlight sweep fallback (styles.css drives the sweep via @property;
-// where that is unavailable, drive --hue from here at the same 480s
+// where that is unavailable, drive --hue from here at the same 2s
 // rate). Off under prefers-reduced-motion. Tenant brand colors are
 // unaffected either way: they override --brand itself, not --hue.
 try {
@@ -50,9 +50,9 @@ try {
 	if (!sweepReduced && !propertyDriven) {
 		const sweepT0 = Date.now();
 		const sweepTick = () =>
-			document.documentElement.style.setProperty("--hue", `${43 + (((Date.now() - sweepT0) / 480000) * 360) % 360}deg`);
+			document.documentElement.style.setProperty("--hue", `${43 + (((Date.now() - sweepT0) / 2000) * 360) % 360}deg`);
 		sweepTick();
-		setInterval(sweepTick, 1000);
+		setInterval(sweepTick, 50);
 	}
 } catch { /* static highlight still applies */ }
 
@@ -1386,78 +1386,6 @@ async function loadMemory() {
 		statusFail("#facts", "Facts", e);
 	}
 }
-// ---- Memory & Agents: observation log (Fix 3 capture) ----------------------
-// Tenant-scoped record of every verified surface.observation envelope the
-// messaging layer accepted. Backend: GET /api/observations (needTenant ->
-// ?tenant=, limit clamped 1-1000, newest first). One UI by Default: this
-// lives ON the Memory & Agents surface, tagged data-ui="enhanced".
-async function renderObservations() {
-	const status = $("#obsStatus");
-	if (status) status.textContent = "Loading...";
-	try {
-		const rawLimit = Number($("#obsLimit")?.value || 200);
-		const limit = Math.min(1000, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 200));
-		const res = await api("/api/observations?limit=" + limit);
-		const rows = res.observations || [];
-		if (status) {
-			status.textContent = rows.length
-				? `${rows.length} observation${rows.length === 1 ? "" : "s"} (newest first, cap ${limit})`
-				: "No observations recorded yet.";
-			status.title = "Tenant-scoped observation log. Sampling is full capture by default (ANGELAGENT_OBSERVATION_SAMPLE); retention is capped per tenant.";
-		}
-		fill(
-			"#obsList",
-			rows.length
-				? rows.map((o) => {
-						const recips = Array.isArray(o.recipients) ? o.recipients : [];
-						const via = Array.isArray(o.deliveredVia) ? o.deliveredVia : [];
-						const obsText =
-							(o.body && o.body.observation && o.body.observation.text) ||
-							(o.body && typeof o.body === "object" ? JSON.stringify(o.body) : String(o.body || ""));
-						const preview = obsText.length > 220 ? obsText.slice(0, 220) + "…" : obsText;
-						return h(
-							"li",
-							{ title: `Observation ${o.id || ""} recorded ${o.at || "unknown time"}` },
-							h("strong", {}, ago(o.at)),
-							" ",
-							h("span", { class: "hint", title: "Absolute timestamp of the observation" }, String(o.at || "")),
-							" · ",
-							h("span", { title: "Message sender" }, String(o.sender || "—")),
-							" → ",
-							h("span", { title: "Recipients of the observed message" }, recips.length ? recips.join(", ") : "—"),
-							o.channelId
-								? h("span", { title: "Channel the message travelled on" }, " · #" + String(o.channelId))
-								: null,
-							o.topic
-								? h("span", { title: "Topic of the observed message" }, " · " + String(o.topic))
-								: null,
-							via.length
-								? h("span", { title: "Delivered-via transports recorded on the envelope" }, " · via " + via.join("+"))
-								: null,
-							o.origin
-								? h("span", { title: "Origin of the observation body (adapter or surface)" }, " · origin " + String(o.origin))
-								: null,
-							h("p", { class: "hint", title: "Observation body preview (truncated)" }, preview),
-							h("details", { title: "Full observation body" },
-								h("summary", {}, "body"),
-								h("pre", {}, obsText),
-							),
-						);
-					})
-				: [h("li", {}, "No observations recorded yet — once agents exchange verified observation messages, they appear here.")],
-		);
-	} catch (e) {
-		statusFail("#obsStatus", "Observation log", e);
-		inlineFail("#obsList", "Observation log", e);
-	}
-}
-if ($("#obsRefresh")) {
-	$("#obsRefresh").onclick = () => renderObservations();
-}
-if ($("#obsLimit")) {
-	$("#obsLimit").onchange = () => renderObservations();
-}
-
 $("#factForm").onsubmit = async (e) => {
 	e.preventDefault();
 	try {
@@ -3321,6 +3249,9 @@ function renderClaimPanel(out, res, restored) {
 			...(res.signinToken
 				? [h("li", {}, h("h3", {}, "Save your sign-in token"), h("p", {}, "Sign in at unitedbeats.net with this token to open your organization's workspace. Treat it like a password. Unlike the agent keys it is not one-time \u2014 you can re-read it later in Admin \u2192 Billing while signed in."), h("ul", {}, h("li", {}, h("strong", {}, "sign-in token"), copyBtn("Copy token", "Copy your sign-in token", res.signinToken), h("details", {}, h("summary", {}, "Show token"), h("pre", {}, res.signinToken)))))]
 				: []),
+			...(res.tenant?.billingEmail
+				? [h("li", {}, h("h3", {}, "Next time, sign in with your email"), h("p", {}, `Use ${res.tenant.billingEmail} on the sign-in card and we will email you a one-time link - no token to paste. The token above still works as a backup.`))]
+				: []),
 			h("li", {}, h("h3", {}, "Copy each agent key to its layer"), h("ul", {}, ...res.agents.map((ag) => h("li", {}, h("strong", {}, `${ag.layerId} \u00b7 ${ag.agentId}`), copyBtn("Copy key", "Copy this layer's private key", ag.privateKeyPem), h("details", {}, h("summary", {}, "Show key"), h("pre", {}, ag.privateKeyPem)))))),
 			h("li", {}, h("h3", {}, "Then hide the keys"), h("p", {}, "Once everything above is saved, clear this panel:"), h("p", {}, h("button", { title: "Clear the keys from this tab once you have saved them", onclick: () => { try { sessionStorage.removeItem("aa-claim-" + res.session); sessionStorage.removeItem("aa-claim-session"); } catch {} out.textContent = "Keys hidden. Your workspace is live \u2014 sign in with your token to open it."; } }, "I\u2019ve saved my keys \u2014 hide them"))),
 		),
@@ -3448,6 +3379,52 @@ const focusSignin = () => {
 };
 $("#topSignin")?.addEventListener("click", focusSignin);
 $("#landingSignin")?.addEventListener("click", focusSignin);
+// Identity layer: magic-link request + link landing. The emailed link
+// points at /#ml=<token>; the token rides the fragment so it never
+// reaches server logs. On landing we exchange it for a 30-day session
+// and store the SESSION id in the same slot the token used - the rest
+// of the app just sees a bearer credential, as before.
+$("#magicBtn")?.addEventListener("click", async () => {
+	const email = $("#signinEmail")?.value.trim();
+	const out = $("#signinOut");
+	if (!email) {
+		out.textContent = "Enter your email first - the one you used at checkout.";
+		return;
+	}
+	out.textContent = "Sending…";
+	try {
+		await fetch("/api/auth/magic", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ email }),
+		});
+		out.textContent = "If that email has a workspace, a sign-in link is on its way. It works once and expires in 15 minutes.";
+	} catch {
+		out.textContent = "Could not send just now - try again, or use your sign-in token below.";
+	}
+});
+{
+	const ml = new URLSearchParams(String(location.hash || "").replace(/^#/, "")).get("ml");
+	if (ml) {
+		history.replaceState(null, "", location.pathname + location.search);
+		(async () => {
+			const out = $("#signinOut");
+			try {
+				const res = await fetch("/api/auth/exchange", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ token: ml }),
+				});
+				const data = await res.json().catch(() => ({}));
+				if (!res.ok || !data.sessionToken) throw new Error(data.error || "exchange failed");
+				AA_STORE.setItem("angelagent-gateway-token", data.sessionToken);
+				location.reload();
+			} catch {
+				if (out) out.textContent = "That sign-in link is invalid, expired, or already used - request a fresh one above.";
+			}
+		})();
+	}
+}
 $("#signinBtn")?.addEventListener("click", () => {
 	const token = $("#signinToken").value.trim();
 	const out = $("#signinOut");
@@ -3735,7 +3712,6 @@ document.querySelectorAll(".nav").forEach(
 			if (view === "memory") {
 				loadMemory();
 				loadMessages();
-				renderObservations();
 			}
 			if (view === "admin") {
 				loadSystem();

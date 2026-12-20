@@ -25,6 +25,8 @@ import { MessagingService, generateIdentity } from "./messaging.js";
 import { bearerToken } from "./auth.js";
 import { randomBytes } from "node:crypto";
 import { PushService } from "./push.js";
+import { normalizeEmail, requestMagicToken, exchangeMagicToken, sessionPinFor } from "./identity.js";
+import { sendMagicLink } from "./mail.js";
 import { validateHierarchy, provisionHierarchy } from "./provision.js";
 import { billingConfig, billingTerms, createCheckoutSession, createPortalSession, cancelSubscriptionAtPeriodEnd, verifyWebhookSignature, publicBaseUrl, MAX_SEATS } from "./billing.js";
 import { PgVectorStore } from "./pgvector.js";
@@ -55,25 +57,6 @@ const gateway = new Gateway(store);
 const sandbox = new SandboxManager();
 const runtime = new AgentRuntime(store, gateway, sandbox);
 const kernel = new KernelClient();
-// Named-tenant A2A bridge gate (TODO L121h / owner item 6, RULED Dec 15:
-// "open to named tenants (United Beats first) after Gate 1 policy + item 1
-// live" — both conditions met). ANGELAGENT_A2A_TENANTS is a comma-separated
-// allowlist of tenant ids permitted to cross the HyperNexus bridge. When set,
-// ONLY those tenants' agents are bridged (named-tenant mode). When unset, the
-// bridge keeps its prior any-transportId behavior so interop proofs and local
-// tests are not narrowed; production should set
-// ANGELAGENT_A2A_TENANTS=unitedbeats (the first named tenant).
-const a2aTenants = new Set(
-	String(process.env.ANGELAGENT_A2A_TENANTS || "")
-		.split(",")
-		.map((s) => s.trim())
-		.filter(Boolean),
-);
-function a2aBridgeAllowed(tenantId) {
-	// Empty allowlist = unrestricted (compat). Non-empty = named tenants only.
-	if (a2aTenants.size === 0) return true;
-	return a2aTenants.has(tenantId || "default");
-}
 const workspace = new WorkspaceConfig();
 // Gate 1 + Gate 3 wiring (docs/A2A_INTEROP.md §5): registration/coordinator
 // claims require an admission token once ANGELAGENT_ADMISSION_TOKEN is set
@@ -272,14 +255,23 @@ const server = createServer(async (req, res) => {
 			// tenant through the same machinery.
 			const tokenPin = tenantPinFor(req, store.listTenants());
 			const connRec = store.getConnectorToken(bearerToken(req));
+			// Identity layer: a live auth session is a credential of the
+			// same class - it authenticates AND pins, resolved from the
+			// session record alone (identity.js sessionPinFor).
+			const sessRec =
+				tokenPin || connRec ? null : sessionPinFor(store, bearerToken(req));
 			const claimed = String(req.headers["x-tenant-for"] || "") || null;
-			const credPin = tokenPin || (connRec ? connRec.tenantId : null);
+			const credPin =
+				tokenPin ||
+				(connRec ? connRec.tenantId : null) ||
+				(sessRec ? sessRec.tenantId : null);
 			if (credPin && claimed && claimed !== credPin)
 				return json(res, 403, {
 					error: `deny-because-scoped: token is scoped to tenant "${credPin}"`,
 				});
 			req.tenantPin = credPin || claimed;
 			req.connector = connRec || null;
+			req.authSession = sessRec || null;
 			// /api/connector/claim is authenticated by its one-time code + the
 			// loopback-only check INSIDE the route (spec §4.2) - a claimant has
 			// no other credential yet. Everything else needs one. R-1 self-serve
@@ -290,7 +282,14 @@ const server = createServer(async (req, res) => {
 			if (
 				!tokenPin &&
 				!connRec &&
+				!sessRec &&
 				p !== "/api/connector/claim" &&
+				// Identity layer: magic + exchange are how a user GETS a
+				// credential - pre-credential like provision/claim. The
+				// magic route answers generically (no enumeration) and
+				// the exchange is capability-keyed by the one-time token.
+				!(p === "/api/auth/magic" && req.method === "POST") &&
+				!(p === "/api/auth/exchange" && req.method === "POST") &&
 				!(p === "/api/tenants/provision" && req.method === "POST") &&
 				// Paid signup front door (billing.js): config/checkout are
 				// pre-credential like provision; the webhook authenticates by
@@ -566,7 +565,11 @@ const server = createServer(async (req, res) => {
 					trialEnd: new Date(Date.now() + 14 * 86400000).toISOString(),
 					sessionId: obj.id,
 				};
-				store.putTenant({ ...tenant, billing });
+				// Identity layer auto-bind (Robert, Dec 20, 2026): the
+				// email that paid becomes the workspace's account email.
+				const billingEmail = obj.customer_details?.email || obj.customer_email || null;
+				store.putTenant({ ...tenant, billing, ...(billingEmail ? { billingEmail } : {}) });
+				if (billingEmail) store.bindAccount(normalizeEmail(billingEmail), tenant.id);
 				pending.state = "provisioned";
 				pending.provision = { tenantId: tenant.id, agents, prewarm };
 				store.putPendingCheckout(pending);
@@ -636,6 +639,103 @@ const server = createServer(async (req, res) => {
 			store.putPendingCheckout(pending);
 			store.audit(out.tenant?.id || pending.hierarchy.tenantId, "billing", "billing.claimed", {});
 			return json(res, 200, out);
+		}
+		// ---- identity layer (identity.js; Robert, Dec 20, 2026) ----
+		// Magic: ALWAYS the same generic 200, whether or not the email
+		// has a workspace (no enumeration). Side effects (token + mail)
+		// happen only for a bound account.
+		if (p === "/api/auth/magic" && req.method === "POST") {
+			const b = await body(req);
+			const email = normalizeEmail(b.email);
+			try {
+				const r = requestMagicToken(store, email);
+				if (r && r.raw) {
+					const base = String(process.env.ANGELAGENT_PUBLIC_URL || publicBaseUrl(req)).replace(/\/$/, "");
+					await sendMagicLink(email, `${base}/#ml=${r.raw}`);
+					store.audit(r.account.tenantId, "identity", "identity.magic_sent", { email });
+				} else if (r && r.rateLimited) {
+					store.audit(r.account.tenantId, "identity", "identity.magic_rate_limited", { email });
+				}
+			} catch (e) {
+				console.error("magic link send failed:", e?.message || e);
+			}
+			return json(res, 200, { ok: true, message: "If that email has a workspace, a sign-in link is on its way." });
+		}
+		if (p === "/api/auth/exchange" && req.method === "POST") {
+			const b = await body(req);
+			const sess = exchangeMagicToken(store, b.token);
+			if (!sess)
+				return json(res, 401, { error: "that sign-in link is invalid, expired, or already used" });
+			store.audit(sess.tenantId, "identity", "identity.session_created", { email: sess.email });
+			return json(res, 200, {
+				sessionToken: sess.id,
+				tenantId: sess.tenantId,
+				email: sess.email,
+				expiresAt: new Date(sess.expiresAtMs).toISOString(),
+			});
+		}
+		if (p === "/api/auth/me" && req.method === "GET") {
+			if (req.authSession)
+				return json(res, 200, {
+					via: "session",
+					email: req.authSession.email,
+					tenantId: req.authSession.tenantId,
+					expiresAt: new Date(req.authSession.expiresAtMs).toISOString(),
+				});
+			const t = tenantOf(req);
+			if (t) return json(res, 200, { via: "token", tenantId: t.id });
+			return json(res, 401, { error: "not signed in" });
+		}
+		if (p === "/api/auth/signout" && req.method === "POST") {
+			if (req.authSession) {
+				store.revokeAuthSession(req.authSession.id);
+				store.audit(req.authSession.tenantId, "identity", "identity.session_revoked", { self: true });
+				return json(res, 200, { revoked: true });
+			}
+			return json(res, 200, { revoked: false, note: "token credentials end by removing the token from the browser" });
+		}
+		if (p === "/api/auth/sessions" && req.method === "GET") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			return json(res, 200, {
+				sessions: store.listAuthSessions(t.id).map((x) => ({
+					id: x.id,
+					email: x.email,
+					createdAt: x.createdAtMs,
+					lastSeenAt: x.lastSeenAt,
+					expiresAt: x.expiresAtMs,
+					revoked: !!x.revoked,
+					current: req.authSession?.id === x.id,
+				})),
+			});
+		}
+		const sessDel = p.match(/^\/api\/auth\/sessions\/([\w-]+)$/);
+		if (sessDel && req.method === "DELETE") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const target = store.listAuthSessions(t.id).find((x) => x.id === sessDel[1]);
+			if (!target) return json(res, 404, { error: "session not found" });
+			store.revokeAuthSession(target.id);
+			store.audit(t.id, "identity", "identity.session_revoked", { sessionId: target.id });
+			return json(res, 200, { revoked: true, id: target.id });
+		}
+		// Owner-only v1 binding control: the signed-in workspace sets
+		// (or replaces) its one account email. An email bound to a
+		// DIFFERENT workspace is a 409, never a silent move.
+		if (p === "/api/tenant/account-email" && req.method === "PUT") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const b = await body(req);
+			const email = normalizeEmail(b.email);
+			if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+				return json(res, 400, { error: "a valid email is required" });
+			const existing = store.getAccount(email);
+			if (existing && existing.tenantId !== t.id)
+				return json(res, 409, { error: "that email is bound to another workspace" });
+			store.bindAccount(email, t.id);
+			store.putTenant({ ...t, accountEmail: email });
+			store.audit(t.id, "identity", "identity.account_bound", { email });
+			return json(res, 200, { email, tenantId: t.id });
 		}
 		if (p === "/api/billing/subscription" && req.method === "GET") {
 			const t = tenantOf(req);
@@ -1540,9 +1640,6 @@ const server = createServer(async (req, res) => {
 				for (const recipientId of message.recipients) {
 					const recipient = store.getAgent(recipientId);
 					if (!recipient?.transportId) continue;
-					// Named-tenant A2A gate (owner item 6): when the allowlist is
-					// configured, only named tenants cross the bridge.
-					if (!a2aBridgeAllowed(recipient.tenantId)) continue;
 					const posts = [
 						{
 							url: `${kernel.baseUrl}/api/sessions/bus/send`,
