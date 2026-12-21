@@ -43,3 +43,12 @@ test("S-5 JS fallback drives --hue only where @property is unavailable", () => {
 	assert.match(app, /setProperty\("--hue"/);
 	assert.match(app, /8000/);
 });
+test("S-6 platform-default brand colors do NOT pin --brand (the sweep stays visible)", () => {
+	assert.match(app, /PLATFORM_DEFAULT_BRANDS = \["#6d28d9", "#7c3aed"\]/);
+	assert.match(app, /removeProperty\("--brand"\)/);
+});
+
+test("S-7 a tenant-chosen brand color still pins --brand", () => {
+	assert.match(app, /!PLATFORM_DEFAULT_BRANDS\.includes\(tenantBrand\)/);
+	assert.match(app, /setProperty\("--brand", t\.brand\.primaryColor\)/);
+});

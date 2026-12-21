@@ -339,8 +339,21 @@ async function loadTenant() {
 	document.title = t.brand.displayName + " - AngelAgent";
 	$("#brandName").textContent = t.brand.displayName;
 	$("#logo").textContent = t.brand.logoText || "I";
-	$("#logo").style.background = t.brand.primaryColor;
-	document.documentElement.style.setProperty("--brand", t.brand.primaryColor);
+	// Brand pin: only a tenant-CHOSEN color pins --brand. The platform
+	// DEFAULTS (#6d28d9, and #7c3aed before it) are assigned to every
+	// tenant at creation, chosen by nobody - pinning them froze the
+	// house hue sweep in every tenant view (Robert, Dec 21, 2026:
+	// "accent color not shifting ub.net"). Defaults leave --brand to
+	// the stylesheet, where the sweep drives it.
+	const PLATFORM_DEFAULT_BRANDS = ["#6d28d9", "#7c3aed"];
+	const tenantBrand = (t.brand.primaryColor || "").toLowerCase();
+	if (tenantBrand && !PLATFORM_DEFAULT_BRANDS.includes(tenantBrand)) {
+		$("#logo").style.background = t.brand.primaryColor;
+		document.documentElement.style.setProperty("--brand", t.brand.primaryColor);
+	} else {
+		$("#logo").style.background = "";
+		document.documentElement.style.removeProperty("--brand");
+	}
 	// Tenant UI-parity pin: the branded default mode (docs/UI_PARITY_SYSTEM.md
 	// §2). ui_mode.js's tier order keeps the explicit ?ui= / toggle override.
 	if (t.uiMode && window.AAUi) window.AAUi.setTenantMode(t.uiMode);
