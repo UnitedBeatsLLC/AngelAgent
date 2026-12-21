@@ -9,7 +9,7 @@
 // blocking any deploy. Two suites run SEQUENTIALLY (their files each boot real
 // servers on ephemeral ports; sequential keeps the two suites off each other's
 // CPU while files within a suite stay node-test-runner parallel).
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -30,6 +30,16 @@ const parseCounts = (outRaw) => {
   return { out, tests: grab('tests'), pass: grab('pass'), fail: grab('fail') };
 };
 
+// Suite timeout (2026-12-21): a test child that finishes its tests but never
+// exits (an open handle - e.g. a ref'd setInterval started at module load)
+// used to park this gate FOREVER: Dec 18/19 2026 two verify runs froze ~45h
+// on adapter-test children pinned by the extension adapters' 30s health
+// timer. The source fix lives in the code under test (the timer is unref'd);
+// this timeout is only the safety net - fail LOUDLY instead of parking
+// silently. Healthy suites complete in ~2 min; 15 min is a ceiling, not a
+// target.
+const SUITE_TIMEOUT_MS = 15 * 60 * 1000;
+
 const runSuite = (label, cmd, args, cwd) => {
   // maxBuffer: the tests/ suite prints ~50KB of boot noise; the old 1MB default
   // silently truncates (and spawnSync then throws) on a verbose reporter run.
@@ -38,7 +48,25 @@ const runSuite = (label, cmd, args, cwd) => {
     encoding: 'utf8',
     shell: true,
     maxBuffer: 64 * 1024 * 1024,
+    timeout: SUITE_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
   });
+  if (r.error && r.error.code === 'ETIMEDOUT') {
+    // On Windows the direct child is a cmd shell wrapping the test runner;
+    // kill the whole tree so pinned test processes die with it instead of
+    // being orphaned.
+    if (process.platform === 'win32' && r.pid) {
+      try {
+        execSync(`taskkill /PID ${r.pid} /T /F`, { stdio: 'ignore' });
+      } catch {}
+    }
+    const partial = (r.stdout || '') + (r.stderr || '');
+    console.error(partial.slice(-2000));
+    console.error(
+      `VERIFY ${label}: SUITE TIMEOUT after ${SUITE_TIMEOUT_MS / 60000} min - a test process did not exit (open handle?). Treating as failure.`
+    );
+    process.exit(2);
+  }
   const outRaw = (r.stdout || '') + (r.stderr || '');
   const { out, tests, pass, fail } = parseCounts(outRaw);
   if (tests === null || pass === null || fail === null) {
