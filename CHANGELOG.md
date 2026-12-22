@@ -1,3 +1,15 @@
+## [Unreleased] - on main, not yet deployed to prod
+
+- feat(a2a): Named-tenant bridge allowlist (`6b14d27`) — `ANGELAGENT_A2A_TENANTS` gates bridge recipients; empty = prior compat; United Beats first named tenant. Pin tests/a2a-named-tenants.test.js A2T-1..3.
+- test(a2a): A2T-5 delivery-path behavioral pin (`5fb6280`) — drives real bridge via POST /api/messages with kernel stub; cross-tenant 403 + 0 posts, same-tenant non-allowlisted 201 + 0 posts, allowlisted 201 + bus posts.
+- fix(a2a): A2A gate block restored (`43a4282`) after parallel-lane identity merge (`9137ded`) silently dropped it; anchor-splice restore, A2T-4+A2T-5 caught the regression.
+- feat(observations): Observations panel shipped (`abac3ea`) + merge `4ce6206`.
+- feat(identity): Email / magic-link accounts (`9137ded`, parallel lane) — identity.js + mail.js + identity tests I-1..I-11.
+- fix(billing): Restore GET /api/billing/signin-token route lost in Dec 20 identity deploy + CSP script-src allows Cloudflare Insights (`0b3c99b`, parallel lane).
+- feat(frontend): Tooltip (`2e0f159`), hue-sweep 8s cycle (`a1bfa91`), brand-color freeze fix (`c0c8e62`).
+- chore(tools): verify.mjs per-suite timeout safety net (`d26226c`) — 15-min ceiling, loud exit 2, taskkill of suite tree.
+- chore(deploy): Env wiring + inventory row (`2360d21`).
+- chore(docs): TODO L84/L85 stale framing struck (`7d417b1`).
 ## [0.44.46] - 2026-12-11
 
 - feat(admin): Download composed prompt affordance — transparency door for /api/prompt (owner role, layered text + provenance); source-contract pin tests/prompt-download.test.js
