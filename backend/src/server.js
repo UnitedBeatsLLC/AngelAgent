@@ -126,7 +126,7 @@ const SECURITY_HEADERS = {
 // branding. Deliberately NOT in SECURITY_HEADERS: /spaces/:id serves user
 // HTML with its own `sandbox` CSP and the spread would silently override it.
 const SPA_CSP =
-	"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; " +
 	"img-src * data:; font-src * data:; connect-src 'self' https: wss:; " +
 	"frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const json = (res, code, obj) => {
@@ -755,6 +755,21 @@ const server = createServer(async (req, res) => {
 			store.putTenant({ ...t, accountEmail: email });
 			store.audit(t.id, "identity", "identity.account_bound", { email });
 			return json(res, 200, { email, tenantId: t.id });
+		}
+		if (p === "/api/billing/signin-token" && req.method === "GET") {
+			const t = tenantOf(req);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			// Backfill (Dec 18 2026): tenants provisioned before sign-in
+			// tokens were minted at provisioning get theirs lazily here.
+			// tenantOf pins a tenant-token caller to its OWN tenant, so a
+			// caller can only ever read or mint its own token; the operator
+			// (gateway token) reads the tenant it pinned or declared.
+			if (!t.apiToken) {
+				t.apiToken = randomBytes(24).toString("base64url");
+				store.putTenant(t);
+				store.audit(t.id, "billing", "billing.signin_token_minted", {});
+			}
+			return json(res, 200, { signinToken: t.apiToken });
 		}
 		if (p === "/api/billing/subscription" && req.method === "GET") {
 			const t = tenantOf(req);
