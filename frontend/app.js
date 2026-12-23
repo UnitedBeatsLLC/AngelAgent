@@ -459,7 +459,7 @@ async function selectSession(id) {
 		"#messages",
 		messages.map((m) => msgRow(m.role, m.content, m.ts)),
 	);
-	$("#messages").scrollTop = 1e9;
+	window.aaBottom ? aaBottom($("#messages")) : ($("#messages").scrollTop = 1e9);
 	const tl = $("#transcriptLink");
 	tl.href = `/api/sessions/${id}/transcript`;
 	tl.removeAttribute("aria-disabled");
@@ -685,7 +685,7 @@ async function streamChat(text) {
 	const asstRow = msgRow("assistant", "...");
 	const div = asstRow.msgNode;
 	box.append(userDiv, asstRow);
-	box.scrollTop = 1e9;
+	window.aaFollow ? aaFollow(box) : (box.scrollTop = 1e9);
 	let gotDelta = false;
 	try {
 		// Same auth + tenant as api(): this raw fetch used to send neither,
@@ -779,7 +779,7 @@ $("#composer").onsubmit = async (e) => {
 				`⚠ Couldn't start the chat: ${String(err?.message || err)}${err?.bannered ? " — the workspace is gated; paste the gateway token in Admin → Config → Gateway token." : ""}`,
 			),
 		);
-		$("#messages").scrollTop = 1e9; // the feedback row must be SEEN (Dec 9 QA split on whether Send responds)
+		window.aaFollow ? aaFollow($("#messages")) : ($("#messages").scrollTop = 1e9); // the feedback row must be SEEN (Dec 9 QA split on whether Send responds)
 		return;
 	}
 	$("#input").value = "";
@@ -824,7 +824,7 @@ $("#composer").onsubmit = async (e) => {
 					const evt = JSON.parse(line.slice(5));
 					if (evt.type === "delta") {
 						live.textContent += evt.text;
-						box.scrollTop = 1e9;
+						window.aaFollow ? aaFollow(box) : (box.scrollTop = 1e9);
 					}
 					if (evt.type === "tool")
 						live.textContent += `\n[tool ${evt.name}: ${evt.status}]`;
@@ -881,7 +881,7 @@ $("#composer").onsubmit = async (e) => {
 				`⚠ Send failed: ${String(err?.message || err)}${err?.bannered ? " — paste the gateway token in Admin → Config → Gateway token." : ""}`,
 			),
 		);
-		$("#messages").scrollTop = 1e9;
+		window.aaFollow ? aaFollow($("#messages")) : ($("#messages").scrollTop = 1e9);
 	});
 };
 document.querySelectorAll("#demoTools [data-tool]").forEach(

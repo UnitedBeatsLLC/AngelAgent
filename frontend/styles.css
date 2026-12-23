@@ -124,6 +124,7 @@ main {
 /* The chat view hugs the viewport so the composer can sit at the bottom. */
 #view-console {
 	min-height: 0;
+	position: relative;
 }
 
 /* ---------- sidebar: identity card ---------- */
@@ -423,6 +424,8 @@ details#demoTools button {
 #messages {
 	flex: 1;
 	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 	display: flex;
 	flex-direction: column;
 	gap: 18px;
@@ -812,6 +815,17 @@ ul:empty::after {
 /* ---------- approvals (the decision surface — high visibility) ---------- */
 
 #approvalsPanel {
+	/* Dec 23, 2026: overlay by construction — the panel floats over the top of
+	   the console view so appearing/disappearing NEVER shifts the message
+	   list’s layout or geometry. */
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	right: 8px;
+	z-index: 40;
+	max-height: 60%;
+	overflow-y: auto;
+	box-shadow: 0 18px 44px rgba(20, 16, 60, 0.22);
 	border: 1px solid var(--border-strong);
 	background: linear-gradient(180deg, var(--brand-soft), #fff 42%);
 }
@@ -1174,4 +1188,16 @@ button.copy-btn.copied { background: var(--ok); border-color: var(--ok); color: 
 	aside#sessionsPane nav .nav { padding: 9px 10px; }
 	aside#sessionsPane nav .nav-sub { display: none; }
 	aside#sessionsPane .sidebar-label { margin-top: 10px; }
+}
+
+/* scroll-feel picker (Dec 23, 2026) */
+.scroll-easing {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12.5px;
+	opacity: 0.85;
+}
+.scroll-easing select {
+	font: inherit;
 }

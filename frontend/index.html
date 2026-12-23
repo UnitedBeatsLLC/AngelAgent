@@ -449,6 +449,13 @@
           class="mode-row"
           title="Chat actions - all operate on the draft in the message box"
         >
+          <label class="scroll-easing">Scroll feel
+            <select id="scrollEasingSel" title="Message-list scroll physics">
+              <option value="spring">Spring</option>
+              <option value="expo">Expo</option>
+              <option value="jello">Jello</option>
+            </select>
+          </label>
           <label
             title="Agent mode: the model can call kernel MCP tools; effectful tools pause for your approval in the panel below"
             ><input type="checkbox" id="toolMode" /><span
@@ -1582,6 +1589,7 @@
       </section>
     </main>
     <script type="module" src="ui_mode.js"></script>
-    <script src="app.js"></script>
+    <script src="scroll_physics.js"></script>
+<script src="app.js"></script>
   </body>
 </html>
