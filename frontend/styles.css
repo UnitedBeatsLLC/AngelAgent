@@ -1493,3 +1493,72 @@ html[data-skin="prism-dark"] input[type="file"] + label {
 	background: var(--gloss), var(--glass);
 	color: var(--text);
 }
+
+/* --- Obsidian Prism pass 5: the classic form-control rule fills text
+   inputs, selects and textareas white (background:#fff) while their
+   color follows --text, which the prism registers set near-white --
+   typed text rendered white-on-white (reported by Robert, Dec 23).
+   Mirror the classic selector list under the prism scope with the
+   glass treatment so fields go dark and the near-white ink reads.
+   Classic is untouched. --- */
+html[data-skin="prism-bright"] input[type="text"],
+html[data-skin="prism-bright"] input[type="number"],
+html[data-skin="prism-bright"] input[type="email"],
+html[data-skin="prism-bright"] input[type="password"],
+html[data-skin="prism-bright"] input[type="search"],
+html[data-skin="prism-bright"] input[type="tel"],
+html[data-skin="prism-bright"] input[type="url"],
+html[data-skin="prism-bright"] input:not([type]),
+html[data-skin="prism-bright"] select,
+html[data-skin="prism-bright"] textarea,
+html[data-skin="prism-dark"] input[type="text"],
+html[data-skin="prism-dark"] input[type="number"],
+html[data-skin="prism-dark"] input[type="email"],
+html[data-skin="prism-dark"] input[type="password"],
+html[data-skin="prism-dark"] input[type="search"],
+html[data-skin="prism-dark"] input[type="tel"],
+html[data-skin="prism-dark"] input[type="url"],
+html[data-skin="prism-dark"] input:not([type]),
+html[data-skin="prism-dark"] select,
+html[data-skin="prism-dark"] textarea {
+	background: var(--gloss), var(--glass);
+	color: var(--text);
+	border: 1px solid rgb(255 255 255 / 0.22);
+}
+html[data-skin="prism-bright"] input::placeholder,
+html[data-skin="prism-bright"] textarea::placeholder,
+html[data-skin="prism-dark"] input::placeholder,
+html[data-skin="prism-dark"] textarea::placeholder {
+	color: var(--text-soft);
+	opacity: 1;
+}
+
+/* --- Obsidian Prism pass 6: pass 5 lost on specificity. The signup
+   form's own classic rule (#view-signup form input:not(...), (1,2,2),
+   and #view-signup #planStep select, (2,0,1)) paints its fields #fff
+   and outranks the generic prism form mirror. Mirror THESE selectors
+   under the prism scope, same established pattern as pass 4. --- */
+html[data-skin="prism-bright"] #view-signup form input:not([type="radio"]):not([type="checkbox"]),
+html[data-skin="prism-bright"] #view-signup form select,
+html[data-skin="prism-bright"] #view-signup #planStep select,
+html[data-skin="prism-dark"] #view-signup form input:not([type="radio"]):not([type="checkbox"]),
+html[data-skin="prism-dark"] #view-signup form select,
+html[data-skin="prism-dark"] #view-signup #planStep select {
+	background: var(--gloss), var(--glass);
+	color: var(--text);
+	border-color: rgb(255 255 255 / 0.22);
+}
+
+/* --- Obsidian Prism pass 7: .guarantee-lockup (the landing hero's
+   guarantee strip) mixes its background 90% toward white in classic
+   (color-mix(in srgb, var(--brass) 10%, white)) while its color
+   follows --text -- near-white under prism, so the guarantee line was
+   invisible on the landing hero. Give it the same dark-amber bespoke
+   treatment the prism passes gave .tip-banner, its brass-accented
+   sibling. Classic is untouched. --- */
+html[data-skin="prism-bright"] .guarantee-lockup,
+html[data-skin="prism-dark"] .guarantee-lockup {
+	background: linear-gradient(160deg, rgb(64 44 4 / 0.55), rgb(30 22 4 / 0.62));
+	color: #ffd9a0;
+	border-color: rgb(255 190 80 / 0.35);
+}
