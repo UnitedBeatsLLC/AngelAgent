@@ -1362,3 +1362,61 @@ html[data-skin="prism-dark"] #messages::-webkit-scrollbar-thumb {
 		transition: none;
 	}
 }
+
+/* --- Obsidian Prism pass 2: the classic theme's hard-coded #fff
+   surfaces (composer form, demo tools, side chat, admin nav, approval
+   rows, file labels, generic textareas) go dark glass too. --- */
+html[data-skin="prism-bright"] form#composer,
+html[data-skin="prism-dark"] form#composer,
+html[data-skin="prism-bright"] #sideChat,
+html[data-skin="prism-dark"] #sideChat,
+html[data-skin="prism-bright"] details#demoTools,
+html[data-skin="prism-dark"] details#demoTools,
+html[data-skin="prism-bright"] .msg-card,
+html[data-skin="prism-dark"] .msg-card,
+html[data-skin="prism-bright"] .icon-btn,
+html[data-skin="prism-dark"] .icon-btn,
+html[data-skin="prism-bright"] input[type="file"] + label,
+html[data-skin="prism-dark"] input[type="file"] + label,
+html[data-skin="prism-bright"] textarea,
+html[data-skin="prism-dark"] textarea,
+html[data-skin="prism-bright"] #approvals li,
+html[data-skin="prism-dark"] #approvals li,
+html[data-skin="prism-bright"] .admin-nav a,
+html[data-skin="prism-dark"] .admin-nav a,
+html[data-skin="prism-bright"] a.btn-link,
+html[data-skin="prism-dark"] a.btn-link,
+html[data-skin="prism-bright"] #view-signup #planStep select,
+html[data-skin="prism-dark"] #view-signup #planStep select {
+	background: rgb(255 255 255 / 0.06);
+	color: var(--text);
+	border-color: rgb(255 255 255 / 0.18);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+html[data-skin="prism-bright"] .admin-nav,
+html[data-skin="prism-dark"] .admin-nav {
+	background: transparent;
+}
+html[data-skin="prism-bright"] nav .nav.active,
+html[data-skin="prism-dark"] nav .nav.active,
+html[data-skin="prism-bright"] #sessions li.active,
+html[data-skin="prism-dark"] #sessions li.active {
+	background:
+		var(--glass) padding-box,
+		var(--rim) border-box;
+	border: 1px solid transparent;
+	color: var(--text);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.3),
+		0 6px 22px rgb(0 0 0 / 0.45);
+}
+html[data-skin="prism-bright"] .banner.warn,
+html[data-skin="prism-dark"] .banner.warn {
+	background: rgb(122 72 0 / 0.28);
+	color: #ffd9a0;
+	border-color: rgb(255 190 80 / 0.35);
+}
+html[data-skin="prism-bright"] textarea#input::placeholder,
+html[data-skin="prism-dark"] textarea#input::placeholder {
+	color: var(--faint);
+}
