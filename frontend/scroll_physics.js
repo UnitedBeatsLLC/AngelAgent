@@ -365,4 +365,43 @@
 		var c = controllerFor(el);
 		if (c) c.toBottom();
 	};
+
+	// ---- Obsidian Prism skin registers (visual companion layer) ----
+	var SKIN_KEY = "aa.skin";
+	var SKINS = ["prism-bright", "prism-dark", "classic"];
+	function skinName() {
+		try {
+			var v = localStorage.getItem(SKIN_KEY);
+			if (SKINS.indexOf(v) >= 0) return v;
+		} catch (e) {
+			/* fall through to the document default */
+		}
+		return document.documentElement.getAttribute("data-skin") || "prism-bright";
+	}
+	function applySkin(name, skipStore) {
+		if (SKINS.indexOf(name) < 0) return;
+		document.documentElement.setAttribute("data-skin", name);
+		if (!skipStore) {
+			try {
+				localStorage.setItem(SKIN_KEY, name);
+			} catch (e) {
+				/* private mode — session-only */
+			}
+		}
+		var s = document.getElementById("skinSel");
+		if (s && s.value !== name) s.value = name;
+	}
+	function wireSkinPicker() {
+		var s = document.getElementById("skinSel");
+		if (s) {
+			s.value = skinName();
+			s.addEventListener("change", function () {
+				applySkin(s.value);
+			});
+		}
+	}
+	applySkin(skinName(), true); // stored register wins over the static default
+	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireSkinPicker);
+	else wireSkinPicker();
+	window.AASkin = { set: applySkin, get: skinName };
 })();
