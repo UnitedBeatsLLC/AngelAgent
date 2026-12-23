@@ -14,10 +14,14 @@
 //   4. EASING VARIANTS: spring (default) / expo / jello, switchable in the
 //      console's mode row, persisted in localStorage "aa.scrollEasing".
 //
+// All listeners are DELEGATED at document level and the list element is
+// resolved fresh per event: app.js may replace the #messages node when it
+// re-renders, and this layer must keep working on the node that's live.
+//
 // app.js hooks: window.aaFollow(el) replaces unconditional
 // `el.scrollTop = 1e9` on streaming/send paths; window.aaBottom(el) is the
-// deliberate jump (session open). Both fall back gracefully if this file
-// failed to load (call sites keep the old assignment as fallback).
+// deliberate jump (session open). Call sites keep the old assignment as a
+// fallback if this file failed to load.
 (function () {
 	"use strict";
 
@@ -68,13 +72,12 @@
 		this.v = 0; // wheel/kick momentum, px per 16.7ms frame
 		this.raf = 0;
 		this.lastTs = 0;
-		this.glide = null; // {mode:'spring'|'tween', ...} programmatic move
+		this.glide = null; // programmatic move (follow)
 		this.over = 0; // rubber-band overshoot px (rendered as transform)
 		this.overV = 0;
-		this.armed = true; // follow armed (list is at / heading to bottom)
-		this.selfScroll = false; // we are the ones moving scrollTop right now
+		this.armed = this.atBottom(); // follow armed only if actually at bottom
+		this.selfScroll = false;
 		controllers.push(this);
-		this.bind();
 	}
 
 	Controller.prototype.maxTop = function () {
@@ -89,73 +92,6 @@
 		this.selfScroll = false;
 	};
 
-	Controller.prototype.bind = function () {
-		var self = this;
-		var el = this.el;
-
-		el.addEventListener(
-			"wheel",
-			function (e) {
-				if (e.ctrlKey) return; // pinch-zoom gesture — leave it alone
-				if (reduced) return; // native scrolling for reduced motion
-				e.preventDefault();
-				self.armed = false; // any user scroll input disarms follow
-				self.glide = null;
-				var d = e.deltaY;
-				if (e.deltaMode === 1) d *= 16; // lines → px
-				else if (e.deltaMode === 2) d *= el.clientHeight; // pages → px
-				self.v += d * 0.55;
-				if (self.v > 110) self.v = 110;
-				if (self.v < -110) self.v = -110;
-				self.start();
-			},
-			{ passive: false },
-		);
-
-		// Touch keeps native scrolling; it just disarms follow + cancels glide.
-		el.addEventListener(
-			"touchstart",
-			function () {
-				self.armed = false;
-				self.glide = null;
-				self.v = 0;
-			},
-			{ passive: true },
-		);
-		el.addEventListener("pointerdown", function () {
-			// scrollbar drag or text selection: hand control to the user
-			self.glide = null;
-			self.v = 0;
-		});
-
-		el.addEventListener(
-			"scroll",
-			function () {
-				if (self.selfScroll) return;
-				// movement we didn't drive (keyboard native, scrollbar, touch)
-				self.armed = self.atBottom();
-			},
-			{ passive: true },
-		);
-
-		document.addEventListener(
-			"keydown",
-			function (e) {
-				if (e.key !== "PageUp" && e.key !== "PageDown") return;
-				if (el.clientHeight === 0 || el.offsetParent === null) return; // console hidden
-				var t = e.target;
-				var inComposer = t && t.id === "input";
-				var inList = t === el || el.contains(t);
-				var onBody = t === document.body;
-				if (!inComposer && !inList && !onBody) return; // other fields keep native keys
-				e.preventDefault();
-				var dir = e.key === "PageDown" ? 1 : -1;
-				self.kick(dir);
-			},
-			true,
-		);
-	};
-
 	Controller.prototype.kick = function (dir) {
 		this.armed = false;
 		this.glide = null;
@@ -164,7 +100,6 @@
 			this.armed = this.atBottom();
 			return;
 		}
-		// a paragraph-ish impulse; repeats stack because velocity accumulates
 		var impulse = Math.max(140, this.el.clientHeight * 0.36) * 0.42;
 		this.v += dir * impulse;
 		if (this.v > 130) this.v = 130;
@@ -181,21 +116,15 @@
 		});
 	};
 
-	Controller.prototype.stop = function () {
-		if (this.raf) cancelAnimationFrame(this.raf);
-		this.raf = 0;
-	};
-
 	Controller.prototype.tick = function (ts) {
 		this.raf = 0;
 		if (!this.lastTs) this.lastTs = ts;
-		var dtN = Math.min(3, Math.max(0.2, (ts - this.lastTs) / 16.7)); // frame units
+		var dtN = Math.min(3, Math.max(0.2, (ts - this.lastTs) / 16.7));
 		this.lastTs = ts;
 		var el = this.el;
 		var max = this.maxTop();
 		var busy = false;
 
-		// --- programmatic glide (follow / bottom) ---
 		if (this.glide) {
 			var g = this.glide;
 			if (g.mode === "spring") {
@@ -213,7 +142,6 @@
 					busy = true;
 				}
 			} else {
-				// tween (expo / jello)
 				g.t += (ts - g.startTs) / g.dur;
 				var targetNow = g.target();
 				if (g.t >= 1) {
@@ -221,20 +149,18 @@
 					this.glide = null;
 					this.armed = this.atBottom();
 				} else {
-					var e = g.ease(g.t);
-					this.setTop(g.from + (targetNow - g.from) * e);
+					this.setTop(g.from + (targetNow - g.from) * g.ease(g.t));
 					busy = true;
 				}
 			}
 		}
 
-		// --- wheel / kick momentum ---
 		if (this.v !== 0) {
 			var next = el.scrollTop + this.v * dtN;
-			this.v *= Math.pow(0.94, dtN); // slippery decel
+			this.v *= Math.pow(0.94, dtN);
 			if (Math.abs(this.v) < 0.35) this.v = 0;
 			if (next < 0) {
-				this.overV += this.v * 0.9; // leftover velocity → rubber band
+				this.overV += this.v * 0.9;
 				this.setTop(0);
 				this.v = 0;
 			} else if (next > max) {
@@ -245,14 +171,12 @@
 				this.setTop(next);
 			}
 			if (this.v !== 0) busy = true;
-			this.armed = this.atBottom() && this.v >= 0 ? this.atBottom() : this.armed;
 			if (this.v === 0) this.armed = this.atBottom();
 		}
 
-		// --- rubber-band overshoot (spring back, a few oscillations) ---
 		if (this.over !== 0 || this.overV !== 0) {
-			this.overV += -this.over * 0.16 * dtN; // spring toward 0
-			this.overV *= Math.pow(0.70, dtN); // damping → settles, ~2-3 swings
+			this.overV += -this.over * 0.16 * dtN;
+			this.overV *= Math.pow(0.7, dtN);
 			this.over += this.overV * dtN;
 			if (this.over > 90) this.over = 90;
 			if (this.over < -90) this.over = -90;
@@ -261,7 +185,6 @@
 				this.overV = 0;
 				el.style.transform = "";
 			} else {
-				// at the bottom, pushing further down lifts content up (−over)
 				var atMax = el.scrollTop >= this.maxTop() - 1;
 				var sign = atMax ? -1 : 1;
 				el.style.transform = "translateY(" + (sign * this.over).toFixed(1) + "px)";
@@ -272,7 +195,6 @@
 		if (busy) this.start();
 	};
 
-	// Glide to the live bottom using the selected easing variant.
 	Controller.prototype.glideToBottom = function () {
 		var self = this;
 		this.v = 0;
@@ -305,10 +227,8 @@
 		this.start();
 	};
 
-	// Follow discipline: move ONLY if the user is already at the bottom
-	// (or a follow glide is already running). Otherwise stay put.
 	Controller.prototype.follow = function () {
-		if (this.armed || this.atBottom() || (this.glide && this.armed !== false)) {
+		if (this.armed || this.atBottom()) {
 			this.armed = true;
 			this.glideToBottom();
 		}
@@ -325,13 +245,89 @@
 	};
 
 	function controllerFor(el) {
+		if (!el) return null;
 		for (var i = 0; i < controllers.length; i++) if (controllers[i].el === el) return controllers[i];
 		return new Controller(el);
 	}
+	function listEl() {
+		return document.getElementById("messages");
+	}
+	function scrollerFromEvent(e) {
+		var t = e.target;
+		if (!t || !t.closest) return null;
+		var el = t.closest("#messages");
+		return el ? controllerFor(el) : null;
+	}
+
+	// ---- delegated listeners (survive #messages node replacement) ----
+	document.addEventListener(
+		"wheel",
+		function (e) {
+			if (e.ctrlKey || reduced) return;
+			var c = scrollerFromEvent(e);
+			if (!c) return;
+			e.preventDefault();
+			c.armed = false;
+			c.glide = null;
+			var d = e.deltaY;
+			if (e.deltaMode === 1) d *= 16;
+			else if (e.deltaMode === 2) d *= c.el.clientHeight;
+			c.v += d * 0.55;
+			if (c.v > 110) c.v = 110;
+			if (c.v < -110) c.v = -110;
+			c.start();
+		},
+		{ passive: false },
+	);
+	document.addEventListener(
+		"touchstart",
+		function (e) {
+			var c = scrollerFromEvent(e);
+			if (c) {
+				c.armed = false;
+				c.glide = null;
+				c.v = 0;
+			}
+		},
+		{ passive: true },
+	);
+	document.addEventListener("pointerdown", function (e) {
+		var c = scrollerFromEvent(e);
+		if (c) {
+			c.glide = null;
+			c.v = 0;
+		}
+	});
+	// scroll does not bubble; capture phase on document still sees it
+	document.addEventListener(
+		"scroll",
+		function (e) {
+			var t = e.target;
+			if (!t || t.id !== "messages") return;
+			var c = controllerFor(t);
+			if (c.selfScroll) return;
+			c.armed = c.atBottom();
+		},
+		true,
+	);
+	document.addEventListener(
+		"keydown",
+		function (e) {
+			if (e.key !== "PageUp" && e.key !== "PageDown") return;
+			var el = listEl();
+			if (!el || el.clientHeight === 0 || el.offsetParent === null) return;
+			var t = e.target;
+			var inComposer = t && t.id === "input";
+			var inList = t === el || el.contains(t);
+			var onBody = t === document.body;
+			if (!inComposer && !inList && !onBody) return;
+			e.preventDefault();
+			controllerFor(el).kick(e.key === "PageDown" ? 1 : -1);
+		},
+		true,
+	);
 
 	function init() {
-		var list = document.getElementById("messages");
-		if (list) controllerFor(list);
 		var sel = document.getElementById("scrollEasingSel");
 		if (sel) {
 			sel.value = easingName();
@@ -339,30 +335,34 @@
 				setEasing(sel.value);
 			});
 		}
+		var list = listEl();
+		if (list) controllerFor(list);
 	}
-
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 	else init();
 
 	window.AAScroll = {
 		follow: function (el) {
-			controllerFor(el || document.getElementById("messages")).follow();
+			var c = controllerFor(el || listEl());
+			if (c) c.follow();
 		},
 		toBottom: function (el) {
-			controllerFor(el || document.getElementById("messages")).toBottom();
+			var c = controllerFor(el || listEl());
+			if (c) c.toBottom();
 		},
 		kick: function (dir) {
-			var list = document.getElementById("messages");
-			if (list) controllerFor(list).kick(dir);
+			var c = controllerFor(listEl());
+			if (c) c.kick(dir);
 		},
 		setEasing: setEasing,
 		getEasing: easingName,
 	};
-	// app.js call-site helpers (guarded there with the old assignment as fallback)
 	window.aaFollow = function (el) {
-		if (el) controllerFor(el).follow();
+		var c = controllerFor(el);
+		if (c) c.follow();
 	};
 	window.aaBottom = function (el) {
-		if (el) controllerFor(el).toBottom();
+		var c = controllerFor(el);
+		if (c) c.toBottom();
 	};
 })();
