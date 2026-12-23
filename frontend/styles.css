@@ -1469,3 +1469,27 @@ html[data-skin="prism-dark"] button#newChat {
 		inset 0 1px 0 rgb(255 255 255 / 0.35),
 		0 4px 16px rgb(0 0 0 / 0.4);
 }
+
+/* --- Obsidian Prism pass 4: the classic theme fills generic buttons
+   white through a deliberately high-specificity selector
+   (button:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat) —
+   the v21 "primary buttons actually fill" war). Mirror it under the
+   prism scope so the gloss glass wins on specificity, not order. --- */
+html[data-skin="prism-bright"] button:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat),
+html[data-skin="prism-dark"] button:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat) {
+	background: var(--gloss), var(--glass);
+	border: 1px solid rgb(255 255 255 / 0.22);
+	color: var(--text);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.35),
+		0 4px 16px rgb(0 0 0 / 0.4);
+}
+html[data-skin="prism-bright"] button:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat):hover,
+html[data-skin="prism-dark"] button:not(.icon-btn):not(.nav):not(#newChat):not(#sideChat):hover {
+	filter: hue-rotate(38deg) saturate(145%) brightness(1.12);
+}
+html[data-skin="prism-bright"] input[type="file"] + label,
+html[data-skin="prism-dark"] input[type="file"] + label {
+	background: var(--gloss), var(--glass);
+	color: var(--text);
+}
