@@ -89,3 +89,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 - Grok Bot (xAI hosted agent product, in Cursor cloud computers) is **not** open source. Grok Build (terminal coding harness) is Apache-2.0 at `xai-org/grok-build` (2026-07-16, one-way sync, no external contributions) — usable as a routed harness, not as this platform's base.
 - Muse internals reference: `docs/SPEC.md` External references (Vellum post + first-hand VM exploration).
+
+## Future directions (named, not yet designed)
+
+- [ ] **Message-processing toolkit (dual-target, Robert direction 2026-12-26)** — Productize the novel message-manipulation toolkit being prototyped in Robert's Muse userscript as an AngelAgent feature set: pop / combine / swipe / fade message manipulation, grab-and-merge bubbles, drag-reorder, and natural-language batch commands over message history (e.g. "process last 400 messages — rewrite and deduplicate"; proof of concept executed by hand 2026-12-26). STATUS: named direction only — NO BUILD. The design sketch comes first, out of the userscript work; Robert rules on the design before any construction (big-change rule).
