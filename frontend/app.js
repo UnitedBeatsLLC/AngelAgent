@@ -3564,6 +3564,18 @@ $("#signupForm")?.addEventListener("submit", async (e) => {
 		$("#signupForm").classList.add("hidden");
 		out.textContent = "";
 		out.classList.add("hidden");
+		// Plan preselection from pricing pages (?plan=annual&seats=2):
+		// hypernexus.site's pricing card carries the visitor's choice in.
+		try {
+			const pq = new URLSearchParams(location.search);
+			const pPlan = pq.get("plan");
+			if (pPlan === "annual" || pPlan === "monthly") {
+				const radio = document.querySelector(`input[name='planChoice'][value='${pPlan}']`);
+				if (radio) radio.checked = true;
+			}
+			const pSeats = Number(pq.get("seats"));
+			if (Number.isInteger(pSeats) && pSeats >= 1 && pSeats <= 5) $("#planSeats").value = String(pSeats);
+		} catch {}
 		$("#planStep").classList.remove("hidden");
 		$("#planStep").scrollIntoView({ behavior: "smooth", block: "start" });
 		return;
