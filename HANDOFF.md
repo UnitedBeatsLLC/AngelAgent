@@ -1505,3 +1505,33 @@ MiMo compact; this MiMo lane is the live continuation. Autopilot loop
   `node tools/qa-audit/feedback-probe.mjs` against production and record
   the truth table (expect 0 silent). Then soak ledger + embed-cutover
   readiness check.
+
+## 2026-12-28 (fleet cycles 38-46) - prompt adoption v2 redelivery, builder loop, idle stretch
+
+**Resume-ready state (read this first if the session is cut).**
+
+### Governing prompt
+- `C:\Users\hyper\bobbi-system\fleet\angelagent\prompt-cycle.txt` = **v3 One UI by Default** (SHA-256 `33c2adec2c05d3bdb87b05061deee4af519aa06ceed6b3f7d92422ca3f9f2340`, 13,446 bytes). The Dec 18 v2 text (SHA `eadb1ac...`) redelivered this session and was recognized as SUPERSEDED - no regression. If v2/v1 adoption text arrives again, record and do not revert.
+- Fleet report: `C:\Users\hyper\bobbi-system\fleet\angelagent\report.md` (cycles through 40 written this session).
+
+### Git state (as of 2026-12-28)
+- `main` at local `0480ec5`, **ahead 3** of `origin/main`. Push BLOCKED - `gh auth` returns HTTP 401 Bad credentials (account `robertpelloni`). Robert must run `gh auth login -h github.com`.
+- Unpushed: `0480ec5` (CHANGELOG sync), `338f558` (plan-preselect test pin), `55e684f` (Robert's plan preselection + SW v44).
+- Untracked (leave in place): `.mimocode/`, `backend/src/server.js.bak-2026-12-22-signintoken`, `tools/verify.mjs.bak-2026-12-21-testfix`.
+- `identity-layer` worktree commits already landed on main (`0b3c99b`, `d26226c`) - nothing to merge.
+
+### Verified this session
+- signup-selfserve 7/7; plan-preselect 3/3 (new pin).
+- SW `angelagent-v44` string read-back confirmed.
+- A2A named-tenant gate still wired (Cycle 37 probe).
+
+### Open blockers (all on Robert or environment)
+1. **gh token invalid (401)** - push path dead.
+2. **A2A rulings pending** - (A) gate semantics (cheap recipient check vs defense-in-depth); (B) deploy scope (gate-only vs combined vs hold billing). Deploy NOT executed (council 2x OBJECT, escalated).
+3. **Edge CDP `:9222` down** (verified 2026-12-28) - Muse dual-agent QA leg dark.
+
+### Do not
+- Do not force-push, force-resolve, or deploy without Robert.
+- Do not revert prompt-cycle.txt to v2/v1.
+- Do not touch the live user tab `https://unitedbeats.net/?view=admin` if it reappears in CDP.
+- Do not manufacture work while blocked - idle is correct (cycles 41-46 were idle by design).
