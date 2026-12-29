@@ -456,7 +456,24 @@ export function fallbackProviderForTenant(tenant, env = process.env) {
 	const f = tenant?.provider?.fallback;
 	if (!f || typeof f !== "object") return null;
 	const provider = providerForTenant({ provider: f }, env);
-	return provider.kind === "mock" ? null : provider;
+	const usable = provider.kind === "mock" ? null : provider;
+	if (!usable) return null;
+	// Fallback hardening (2026-12-29): the Bifrost Cohere leg can stall
+	// cold - observed >30s repeatedly and >120s once on 2026-12-29 -
+	// while warm calls answer in ~0.2s. The default 30s provider timeout
+	// therefore dropped the fallback to the mock last resort. A fallback
+	// only fires when the primary is already down, so a longer wait and
+	// one retry (the retry lands on the warmed path) beat a mock answer.
+	if (typeof provider.timeoutMs === "number") provider.timeoutMs = 120_000;
+	const origComplete = provider.complete.bind(provider);
+	provider.complete = async (args) => {
+		try {
+			return await origComplete(args);
+		} catch (e) {
+			return await origComplete(args);
+		}
+	};
+	return provider;
 }
 
 // Gateway with ordered fallback + per-tenant metering records.
