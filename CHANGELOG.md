@@ -19,6 +19,9 @@
 - docs(roadmap): Message-processing toolkit named as a future direction - dual-target with the Muse userscript prototype, design-first, no build (`070fbc4`).
 - feat(gateway): tenant.provider.fallback chain (`daceff1`, parallel lane, MiMo primary / Cohere fallback ruling Dec 29) - configured fallback tried before mock last resort in stream+complete; strict callers get real fallback but never mock.
 - test(gateway): fallback chain pin (`33e36db`) - null when absent/mock, real kind returned, wired into both paths. 4/4 green.
+- feat(gateway): fallback hardening (`0a2688b`) - 120s timeout + one retry for configured fallbacks (Bifrost Cohere leg stalls cold past the 30s default).
+- feat(frontend): Plan picker default seats 3->1 (`688e3d2`, Robert ruling Dec 29 - first price seen is $50 not $150). SW v45.
+- fix(frontend): Magic-link sign-in 403 - session-tenant adoption (`f3a41b8`) - exchange saves tenantId; load-time /api/auth/me adoption heals stale/demo tenant context. SW v46.
 ## [0.44.46] - 2026-12-11
 
 - feat(admin): Download composed prompt affordance — transparency door for /api/prompt (owner role, layered text + provenance); source-contract pin tests/prompt-download.test.js
