@@ -10,6 +10,13 @@
 - chore(tools): verify.mjs per-suite timeout safety net (`d26226c`) — 15-min ceiling, loud exit 2, taskkill of suite tree.
 - chore(deploy): Env wiring + inventory row (`2360d21`).
 - chore(docs): TODO L84/L85 stale framing struck (`7d417b1`).
+- feat(console): Physics scrolling layer for the message list (`eaaa832`, Dec 23 directive) + document-level listener delegation (`0b232a3`).
+- feat(console): Obsidian Prism skin - black glass, rainbow rims, two registers (`ca7e3c8`) + passes 2-7 (`84e9709`, `0deebf5`, `677a722`, `1b10a74`, `1d5a1ae`, `62e7e49`) - hard-coded #fff surfaces dark-glassed, rim near-opaque, brand colors in hsl() (suite guards --brand against literal hex), form controls + guarantee lockup legibility. SW cache v36.
+- feat(frontend): Warranty notice (footer short form + full disclaimer section) (`a1bc53d`, Robert directive Dec 26) + footer reconcile to unitedbeats.org/legal/ (`52cf138`) + footer/section moved inside <main> so they stop swallowing desktop clicks (`81e78b1`). SW v40-43.
+- feat(frontend): Signup form clarity - hint under the admission-token field (`4a94703`). SW v42.
+- feat(signup): Plan preselection via ?plan=&seats= (pricing pages carry the choice in) (`55e684f`). SW v44.
+- test(signup): plan-preselect pin (`338f558`) - annual|monthly whitelist before querySelector interpolation, seats clamp 1-5, HTML controls present. 3/3 green.
+- docs(roadmap): Message-processing toolkit named as a future direction - dual-target with the Muse userscript prototype, design-first, no build (`070fbc4`).
 ## [0.44.46] - 2026-12-11
 
 - feat(admin): Download composed prompt affordance — transparency door for /api/prompt (owner role, layered text + provenance); source-contract pin tests/prompt-download.test.js
