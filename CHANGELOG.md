@@ -1,5 +1,6 @@
 ## [Unreleased] - on main, not yet deployed to prod
 
+- `0127df5` UI consolidation to muse.ai-style layout (Robert, Dec 29 ruling): slim collapsible sidebar, header overflow menu (workspace areas + pricing/sign-in/trial + family links), composer tools popover (scroll feel, skin, agent tools, subagent, council), approvals visually ordered above the composer via CSS flex order, compact chat head + tenant bar. ID-parity verified: 0 controls removed, 6 toggles added. SW v47.
 - feat(a2a): Named-tenant bridge allowlist (`6b14d27`) — `ANGELAGENT_A2A_TENANTS` gates bridge recipients; empty = prior compat; United Beats first named tenant. Pin tests/a2a-named-tenants.test.js A2T-1..3.
 - test(a2a): A2T-5 delivery-path behavioral pin (`5fb6280`) — drives real bridge via POST /api/messages with kernel stub; cross-tenant 403 + 0 posts, same-tenant non-allowlisted 201 + 0 posts, allowlisted 201 + bus posts.
 - fix(a2a): A2A gate block restored (`43a4282`) after parallel-lane identity merge (`9137ded`) silently dropped it; anchor-splice restore, A2T-4+A2T-5 caught the regression.
