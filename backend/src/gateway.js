@@ -449,6 +449,16 @@ export function providerForTenant(tenant, env = process.env) {
 	return new MockProvider();
 }
 
+// A tenant may declare a fallback provider (same shape as `provider`)
+// under provider.fallback. The Gateway tries it before the mock last
+// resort when the primary fails. Returns null when none is declared.
+export function fallbackProviderForTenant(tenant, env = process.env) {
+	const f = tenant?.provider?.fallback;
+	if (!f || typeof f !== "object") return null;
+	const provider = providerForTenant({ provider: f }, env);
+	return provider.kind === "mock" ? null : provider;
+}
+
 // Gateway with ordered fallback + per-tenant metering records.
 export class Gateway {
 	constructor(store) {
@@ -483,6 +493,18 @@ export class Gateway {
 				false,
 				String(err.message || err),
 			);
+			const configuredFallback = fallbackProviderForTenant(tenant);
+			if (configuredFallback) {
+				try {
+					const out = await configuredFallback.complete({ system, messages });
+					this.record(tenant.id, configuredFallback.kind, out.usage, true, "fallback");
+					yield { type: "delta", text: out.text };
+					yield { type: "done", usage: out.usage, fallback: true };
+					return;
+				} catch (fbErr) {
+					this.record(tenant.id, configuredFallback.kind, null, false, String(fbErr.message || fbErr));
+				}
+			}
 			if (primary.kind !== "mock") {
 				const fallback = new MockProvider();
 				const out = await fallback.complete({ system, messages });
@@ -508,6 +530,19 @@ export class Gateway {
 				false,
 				String(err.message || err),
 			);
+			// A configured fallback is a REAL provider (e.g. Cohere via
+			// Bifrost): unlike the mock, its answer is genuine output, so it
+			// is attempted even for strict callers.
+			const configuredFallback = fallbackProviderForTenant(tenant);
+			if (configuredFallback) {
+				try {
+					const out = await configuredFallback.complete({ system, messages, model });
+					this.record(tenant.id, configuredFallback.kind, out.usage, true, "fallback");
+					return { ...out, fallback: true };
+				} catch (fbErr) {
+					this.record(tenant.id, configuredFallback.kind, null, false, String(fbErr.message || fbErr));
+				}
+			}
 			// strict=true (council answers, 2026-12-08): a mock fallback answer is
 			// worse than a failure when the text gets RECONCILED as real output.
 			if (!strict && primary.kind !== "mock") {
