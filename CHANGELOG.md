@@ -17,6 +17,8 @@
 - feat(signup): Plan preselection via ?plan=&seats= (pricing pages carry the choice in) (`55e684f`). SW v44.
 - test(signup): plan-preselect pin (`338f558`) - annual|monthly whitelist before querySelector interpolation, seats clamp 1-5, HTML controls present. 3/3 green.
 - docs(roadmap): Message-processing toolkit named as a future direction - dual-target with the Muse userscript prototype, design-first, no build (`070fbc4`).
+- feat(gateway): tenant.provider.fallback chain (`daceff1`, parallel lane, MiMo primary / Cohere fallback ruling Dec 29) - configured fallback tried before mock last resort in stream+complete; strict callers get real fallback but never mock.
+- test(gateway): fallback chain pin (`33e36db`) - null when absent/mock, real kind returned, wired into both paths. 4/4 green.
 ## [0.44.46] - 2026-12-11
 
 - feat(admin): Download composed prompt affordance — transparency door for /api/prompt (owner role, layered text + provenance); source-contract pin tests/prompt-download.test.js
