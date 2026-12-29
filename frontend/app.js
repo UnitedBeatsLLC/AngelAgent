@@ -195,6 +195,29 @@ const TENANT =
 	AA_STORE.getItem("angelagent-tenant") ||
 	"demo";
 
+// Session-tenant adoption (Dec 29, 2026): a magic-link session token is
+// PINNED to its tenant server-side, but the context above can still
+// point at a saved choice or the demo default - every call then 403s
+// deny-because-scoped (hit live by the owner on his first sign-in).
+// When a session token is present, ask the server whose session it is
+// and adopt that tenant before the app settles.
+(async () => {
+	try {
+		const tok = AA_STORE.getItem("angelagent-gateway-token");
+		if (!tok) return;
+		const r = await fetch("/api/auth/me", {
+			headers: { authorization: `Bearer ${tok}` },
+		});
+		if (!r.ok) return;
+		const me = await r.json().catch(() => ({}));
+		if (me.tenantId && me.tenantId !== TENANT) {
+			AA_STORE.setItem("angelagent-tenant", me.tenantId);
+			const u = new URL(location.href);
+			u.searchParams.set("tenant", me.tenantId);
+			location.replace(u.toString());
+		}
+	} catch {}
+})();
 // ---- error surfacing (muse QA finding 2026-12-03: "silence is the app's only
 // error mode"). Every failed API call now leaves a VISIBLE trace - a global
 // banner that names the failure - even when a call site swallows the error.
@@ -3431,6 +3454,12 @@ $("#magicBtn")?.addEventListener("click", async () => {
 				const data = await res.json().catch(() => ({}));
 				if (!res.ok || !data.sessionToken) throw new Error(data.error || "exchange failed");
 				AA_STORE.setItem("angelagent-gateway-token", data.sessionToken);
+				// The session is pinned to the account's tenant server-side;
+				// adopt it locally too, or every call goes out stamped with
+				// the previous tenant context and 403s deny-because-scoped.
+				if (data.tenantId) {
+					try { AA_STORE.setItem("angelagent-tenant", data.tenantId); } catch {}
+				}
 				location.reload();
 			} catch {
 				if (out) out.textContent = "That sign-in link is invalid, expired, or already used - request a fresh one above.";
