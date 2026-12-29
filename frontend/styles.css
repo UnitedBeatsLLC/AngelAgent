@@ -1605,3 +1605,12 @@ body.sb-collapsed .sb-open-btn { display: inline-flex; }
   body.sb-collapsed #sessionsPane { display: flex; }
   .sb-open-btn { display: inline-flex; }
 }
+
+@media (max-width: 980px) {
+  /* Mobile height chain: body goes column and main goes height:auto,
+     which collapses the console view and lets #messages spill over
+     the sections below it (pre-existing; found by the Dec 29 mobile
+     click-verify). Give the console a definite height so the message
+     list scrolls inside it, like on desktop. */
+  #view-console { height: calc(100dvh - 140px); min-height: 480px; }
+}
