@@ -3847,3 +3847,56 @@ if ("serviceWorker" in navigator)
 	}
 	refreshApprovals();
 })();
+
+// ---- Consolidation wiring (Dec 29, 2026): header overflow menu,
+// composer tools popover, sidebar collapse. Pure relocation UI - every
+// control keeps its own handlers; these toggles only show/hide the
+// containers the controls now live in.
+{
+	const closePops = () => {
+		$("#overflowMenu")?.classList.add("hidden");
+		$("#toolsPop")?.classList.add("hidden");
+	};
+	$("#overflowBtn")?.addEventListener("click", (e) => {
+		e.stopPropagation();
+		const m = $("#overflowMenu");
+		const willOpen = m?.classList.contains("hidden");
+		closePops();
+		if (willOpen) m.classList.remove("hidden");
+		$("#overflowBtn").setAttribute("aria-expanded", String(!!willOpen));
+	});
+	$("#overflowMenu")?.addEventListener("click", (e) => {
+		if (e.target.closest("button, a")) $("#overflowMenu").classList.add("hidden");
+	});
+	$("#toolsBtn")?.addEventListener("click", (e) => {
+		e.stopPropagation();
+		const p = $("#toolsPop");
+		const willOpen = p?.classList.contains("hidden");
+		closePops();
+		if (willOpen) p.classList.remove("hidden");
+	});
+	document.addEventListener("click", (e) => {
+		if (!e.target.closest("#overflowMenu, #toolsPop, #overflowBtn, #toolsBtn")) closePops();
+	});
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Escape") closePops();
+	});
+	try {
+		if (AA_STORE.getItem("aa.sb") === "collapsed")
+			document.body.classList.add("sb-collapsed");
+	} catch {}
+	$("#sideCollapse")?.addEventListener("click", () => {
+		document.body.classList.add("sb-collapsed");
+		document.body.classList.remove("sb-open");
+		try { AA_STORE.setItem("aa.sb", "collapsed"); } catch {}
+	});
+	$("#sideOpen")?.addEventListener("click", () => {
+		document.body.classList.remove("sb-collapsed");
+		document.body.classList.add("sb-open");
+		try { AA_STORE.setItem("aa.sb", "open"); } catch {}
+	});
+	$("#sessionsPane")?.addEventListener("click", (e) => {
+		if (window.innerWidth <= 820 && e.target.closest("#sessions, .nav, button"))
+			document.body.classList.remove("sb-open");
+	});
+}

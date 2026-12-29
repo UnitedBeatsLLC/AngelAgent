@@ -1562,3 +1562,46 @@ html[data-skin="prism-dark"] .guarantee-lockup {
 	color: #ffd9a0;
 	border-color: rgb(255 190 80 / 0.35);
 }
+
+/* ==== Consolidation: muse.ai-style layout (Dec 29, 2026) ====
+/* Layout only: the Obsidian Prism theme is untouched. Everything that
+   competed with the chat moved into the header overflow menu or the
+   composer tools popover; nothing was removed. */
+#sessionsPane { width: 264px; }
+#sessionsPane > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+#sessionsPane .nav { padding: 7px 10px; }
+#sessionsPane .nav-sub { display: none; }
+.sb-collapse-btn { flex: none; margin-top: 2px; }
+.sb-open-btn { display: none; }
+body.sb-collapsed #sessionsPane { display: none; }
+body.sb-collapsed .sb-open-btn { display: inline-flex; }
+#topbar { padding: 6px 14px; }
+.overflow-wrap { position: relative; display: inline-block; }
+.overflow-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 236px; max-height: min(78vh, 640px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--bg); border: 1px solid var(--border-strong, #c9ccd4); border-radius: 14px; box-shadow: var(--shadow); z-index: 90; }
+.overflow-menu.hidden { display: none; }
+.overflow-menu .nav, .overflow-menu > button, .overflow-menu > a { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: inherit; text-decoration: none; box-sizing: border-box; }
+.overflow-menu .nav:hover, .overflow-menu > button:hover, .overflow-menu > a:hover { background: rgba(127, 127, 127, 0.14); }
+.overflow-menu .nav-sub { display: none; }
+.overflow-menu .nav-title { font-weight: 600; }
+.overflow-menu .menu-sep { display: block; height: 1px; background: var(--border, #e5e7eb); margin: 6px 2px; }
+.overflow-menu .side-links, .overflow-menu div:has(> a) { display: flex; flex-direction: column; gap: 2px; }
+#tenantBar { font-size: 0.8rem; padding: 4px 14px; opacity: 0.9; }
+.chat-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.chat-head h1 { font-size: 1.05rem; margin: 0; }
+#view-console > .chat-head { order: 1; }
+#view-console > #messages { order: 2; }
+#view-console > #approvalsPanel { order: 3; }
+#view-console > #composer { order: 4; }
+#view-console > #toolsPop { order: 5; }
+#view-console > #councilOut, #view-console > #subagentOut { order: 6; }
+#view-console > #demoTools { order: 7; }
+.tools-pop { border: 1px solid var(--border-strong, #c9ccd4); border-radius: 14px; padding: 10px 12px; background: var(--bg); box-shadow: var(--shadow); }
+.tools-pop.hidden { display: none; }
+.tools-pop .mode-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.tools-pop .composer-hint { margin: 0 0 8px; }
+@media (max-width: 820px) {
+  #sessionsPane { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; z-index: 70; transform: translateX(-106%); transition: transform 0.22s ease; box-shadow: var(--shadow); }
+  body.sb-open #sessionsPane { transform: none; }
+  body.sb-collapsed #sessionsPane { display: flex; }
+  .sb-open-btn { display: inline-flex; }
+}

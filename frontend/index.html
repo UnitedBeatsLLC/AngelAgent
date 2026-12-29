@@ -41,7 +41,79 @@
             ><span class="tagline">AngelAgent · United Core</span><span class="tagline-zh">联合节拍科技公司</span></span>
           >
         </div>
-        <nav aria-label="Workspace areas">
+        
+      
+        <button id="sideCollapse" type="button" class="icon-btn sb-collapse-btn" title="Hide sidebar">&#xAB;</button>
+      </header>
+      <div class="sidebar-divider"></div>
+      <div class="sidebar-label">Conversations</div>
+      <div class="sidebar-actions">
+        <button id="newChat" title="Start a fresh chat session with your agent">
+          + New chat
+        </button>
+        <button
+          id="sideChat"
+          title="Branch a private side chat off the current session (useful for parallel threads)"
+        >
+          + Side chat
+        </button>
+      </div>
+      <input id="sessionSearch" type="text" placeholder="Search conversations"
+        title="Filter the conversation list by title" />
+      <ul
+        id="sessions"
+        data-empty="No conversations yet — press ‘Start new chat’ above and say hello. Your sessions are listed here with the agent's name and how long ago they were active."
+        title="Your chat sessions - click to open. Side chats are marked (side)"
+      ></ul>
+      <details
+        id="sessionTools"
+        title="Per-session internals: checkpointed tool turns, spawned subagents, and the raw JSONL transcript"
+      >
+        <summary>Session internals</summary>
+        <button
+          id="ckptBtn"
+          type="button"
+          title="Show checkpointed tool-loop turns for the open session (each checkpoint can pause for approval and resume)"
+        >
+          Checkpoints
+        </button>
+        <button
+          id="subListBtn"
+          type="button"
+          title="List subagents spawned from this session"
+        >
+          Subagents
+        </button>
+        <a
+          id="transcriptLink"
+          target="_blank"
+          aria-disabled="true"
+          title="Open this session's full JSONL transcript (every turn and tool call) — select a session first"
+          >Transcript</a
+        >
+        <pre id="sessionInternals" class="out"></pre>
+      </details>
+      <div class="sidebar-foot founders">
+        <strong>Built by both founders, supported by both founders.</strong>
+        <a href="https://unitedbeats.org/authors/robert-pelloni/">Robert Pelloni</a> &amp; <a href="https://unitedbeats.org/authors/lumbros-kourlos/">Lum Kourlos</a> · United Beats LLC,
+        Macomb County, MI · <a href="https://unitedbeats.org">unitedbeats.org</a>
+      </div>
+      
+      <div class="sidebar-foot">
+        Every conversation and action in this workspace is tenant-scoped and
+        recorded in the audit trail (Admin → Audit log).
+      </div>
+    </aside>
+
+    <main>
+      <header id="topbar">
+        <button id="sideOpen" type="button" class="icon-btn sb-open-btn" title="Show sidebar">&#x2630;</button>
+        <span class="topbar-brand" title="AngelAgent — the agentic stack, branded by United Core">AngelAgent <span class="topbar-sub">by United Core</span></span>
+        <span class="topbar-actions">
+          <span class="overflow-wrap">
+            <button id="overflowBtn" type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="false" title="More: workspace areas, pricing, sign in, links">&#x22EF;</button>
+            <span id="overflowMenu" class="overflow-menu hidden" role="menu">
+<nav aria-label="Workspace areas">
           <button
             data-view="landing"
             class="nav"
@@ -129,61 +201,12 @@
             >
           </button>
         </nav>
-      </header>
-      <div class="sidebar-divider"></div>
-      <div class="sidebar-label">Conversations</div>
-      <div class="sidebar-actions">
-        <button id="newChat" title="Start a fresh chat session with your agent">
-          + New chat
-        </button>
-        <button
-          id="sideChat"
-          title="Branch a private side chat off the current session (useful for parallel threads)"
-        >
-          + Side chat
-        </button>
-      </div>
-      <input id="sessionSearch" type="text" placeholder="Search conversations"
-        title="Filter the conversation list by title" />
-      <ul
-        id="sessions"
-        data-empty="No conversations yet — press ‘Start new chat’ above and say hello. Your sessions are listed here with the agent's name and how long ago they were active."
-        title="Your chat sessions - click to open. Side chats are marked (side)"
-      ></ul>
-      <details
-        id="sessionTools"
-        title="Per-session internals: checkpointed tool turns, spawned subagents, and the raw JSONL transcript"
-      >
-        <summary>Session internals</summary>
-        <button
-          id="ckptBtn"
-          type="button"
-          title="Show checkpointed tool-loop turns for the open session (each checkpoint can pause for approval and resume)"
-        >
-          Checkpoints
-        </button>
-        <button
-          id="subListBtn"
-          type="button"
-          title="List subagents spawned from this session"
-        >
-          Subagents
-        </button>
-        <a
-          id="transcriptLink"
-          target="_blank"
-          aria-disabled="true"
-          title="Open this session's full JSONL transcript (every turn and tool call) — select a session first"
-          >Transcript</a
-        >
-        <pre id="sessionInternals" class="out"></pre>
-      </details>
-      <div class="sidebar-foot founders">
-        <strong>Built by both founders, supported by both founders.</strong>
-        <a href="https://unitedbeats.org/authors/robert-pelloni/">Robert Pelloni</a> &amp; <a href="https://unitedbeats.org/authors/lumbros-kourlos/">Lum Kourlos</a> · United Beats LLC,
-        Macomb County, MI · <a href="https://unitedbeats.org">unitedbeats.org</a>
-      </div>
-      <div class="sidebar-foot family">
+              <span class="menu-sep" aria-hidden="true"></span>
+              <button id="topPricing" type="button" title="See the pricing: $1 trial, then per-seat plans">Pricing</button>
+              <button id="topSignin" type="button" title="Sign in with your gateway token">Sign in</button>
+              <a id="topTrial" href="/?view=signup" class="primary btn-link" title="Start your $1 trial — 14 days, up to 5 seats, cancel anytime">Start $1 trial</a>
+              <span class="menu-sep" aria-hidden="true"></span>
+              <div class="sidebar-foot family">
         <strong>The family:</strong>
         <a href="https://unitedbeats.org">United Beats Technology Company</a> ·
         <a href="https://hypernexus.site">HyperNexus</a> ·
@@ -191,19 +214,8 @@
         <a href="https://fwber.online">FWBer</a> ·
         <a href="https://robertpelloni.com">Robert Pelloni</a>
       </div>
-      <div class="sidebar-foot">
-        Every conversation and action in this workspace is tenant-scoped and
-        recorded in the audit trail (Admin → Audit log).
-      </div>
-    </aside>
-
-    <main>
-      <header id="topbar">
-        <span class="topbar-brand" title="AngelAgent — the agentic stack, branded by United Core">AngelAgent <span class="topbar-sub">by United Core</span></span>
-        <span class="topbar-actions">
-          <button id="topPricing" type="button" title="See the pricing: $1 trial, then per-seat plans">Pricing</button>
-          <button id="topSignin" type="button" title="Sign in with your gateway token">Sign in</button>
-          <a id="topTrial" href="/?view=signup" class="primary btn-link" title="Start your $1 trial — 14 days, up to 5 seats, cancel anytime">Start $1 trial</a>
+            </span>
+          </span>
         </span>
       </header>
       <div id="globalBanner" class="banner hidden" role="alert"></div>
@@ -441,12 +453,14 @@
           >
             ↑
           </button>
+          <button type="button" class="icon-btn" id="toolsBtn" title="Chat tools and display options">&#x22EF;</button>
         </form>
-        <p class="composer-hint">
+        <div id="toolsPop" class="tools-pop hidden">
+<p class="composer-hint">
           Answers stream in live. Turn on Agent tools below to let the agent act
           on your behalf — every effectful step still asks first.
         </p>
-        <div
+<div
           class="mode-row"
           title="Chat actions - all operate on the draft in the message box"
         >
@@ -494,6 +508,9 @@
           <span id="councilOut" class="status" data-ui="enhanced"></span>
           <span id="subagentOut" class="status"></span>
         </div>
+        </div>
+        
+        
         <div
           id="approvalsPanel"
           class="panel"
