@@ -208,7 +208,9 @@ export class AgentRuntime {
 
 	// Streaming variant of chat(): yields delta events as the provider produces
 	// them, persists the assembled assistant message at the end (SPEC B1).
-	async *chatStream({ tenant, session, userText }) {
+	async *chatStream({ tenant, session, userText, attachments }) {
+		if (attachments && attachments.length)
+			userText = await foldAttachments(tenant.id, userText, attachments);
 		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
@@ -679,7 +681,9 @@ export class AgentRuntime {
 	}
 
 	// Streaming variant: yields delta / tool / approval_required / done events.
-	async *chatWithToolsStream({ tenant, session, userText }) {
+	async *chatWithToolsStream({ tenant, session, userText, attachments }) {
+		if (attachments && attachments.length)
+			userText = await foldAttachments(tenant.id, userText, attachments);
 		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
