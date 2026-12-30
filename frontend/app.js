@@ -724,7 +724,7 @@ async function streamChat(text) {
 						? { authorization: `Bearer ${streamToken}` }
 						: {}),
 				},
-				body: JSON.stringify({ text }),
+				body: JSON.stringify({ text, attachments: takeAttachments() }),
 			},
 		);
 		if (!r.ok || !r.body) throw new Error("stream " + r.status);
@@ -762,7 +762,7 @@ async function streamChat(text) {
 		userDiv.remove();
 		const out = await api(`/api/sessions/${currentSession}/chat`, {
 			method: "POST",
-			body: JSON.stringify({ text }),
+			body: JSON.stringify({ text, attachments: takeAttachments() }),
 		});
 		if (out.fallback) console.warn("provider fallback used");
 	}
@@ -828,7 +828,7 @@ $("#composer").onsubmit = async (e) => {
 							? { authorization: `Bearer ${toolStreamToken}` }
 							: {}),
 					},
-					body: JSON.stringify({ text }),
+					body: JSON.stringify({ text, attachments: takeAttachments() }),
 				},
 			);
 			if (!r.ok || !r.body) throw new Error("tool stream unavailable");
@@ -869,7 +869,7 @@ $("#composer").onsubmit = async (e) => {
 			try {
 				const out = await api(`/api/sessions/${currentSession}/chat/tools`, {
 					method: "POST",
-					body: JSON.stringify({ text }),
+					body: JSON.stringify({ text, attachments: takeAttachments() }),
 				});
 				if (out.status === "approval_required")
 					showBanner(
@@ -3700,7 +3700,17 @@ async function startChat(parentId = null) {
 		);
 	}
 }
-$("#composerPlus").onclick = () => startChat();
+$("#composerPlus").onclick = (e) => {
+	e.stopPropagation();
+	const p = $("#toolsPop");
+	const willOpen = p?.classList.contains("hidden");
+	closePops();
+	if (willOpen) p.classList.remove("hidden");
+};
+$("#plusNewSessionBtn").onclick = () => {
+	closePops();
+	startChat();
+};
 $("#newChat").onclick = () => startChat();
 $("#sideChat").onclick = () => {
 	if (!currentSession) {
@@ -3876,7 +3886,7 @@ if ("serviceWorker" in navigator)
 		if (willOpen) p.classList.remove("hidden");
 	});
 	document.addEventListener("click", (e) => {
-		if (!e.target.closest("#overflowMenu, #toolsPop, #overflowBtn, #toolsBtn")) closePops();
+		if (!e.target.closest("#overflowMenu, #toolsPop, #overflowBtn, #toolsBtn, #composerPlus")) closePops();
 	});
 	document.addEventListener("keydown", (e) => {
 		if (e.key === "Escape") closePops();
@@ -3900,3 +3910,86 @@ if ("serviceWorker" in navigator)
 			document.body.classList.remove("sb-open");
 	});
 }
+
+// ---- Attachments (Dec 29, 2026): composer "+" menu -> upload -> chips ->
+// the ids ride the chat body; the backend folds text files into the prompt
+// and stores images/binaries with the message (see backend/src/files.js).
+let pendingAttachments = [];
+function renderAttachRow() {
+	const row = $("#attachRow");
+	if (!row) return;
+	row.innerHTML = "";
+	row.hidden = pendingAttachments.length === 0;
+	for (const att of pendingAttachments) {
+		const chip = document.createElement("span");
+		chip.className = "attach-chip";
+		if (att.thumb) {
+			const img = document.createElement("img");
+			img.src = att.thumb;
+			img.alt = "";
+			chip.appendChild(img);
+		}
+		const label = document.createElement("span");
+		label.textContent = att.name;
+		chip.appendChild(label);
+		const x = document.createElement("button");
+		x.type = "button";
+		x.textContent = "\u00d7";
+		x.title = "Remove attachment";
+		x.onclick = () => {
+			pendingAttachments = pendingAttachments.filter((q) => q.id !== att.id);
+			renderAttachRow();
+		};
+		chip.appendChild(x);
+		row.appendChild(chip);
+	}
+}
+function takeAttachments() {
+	const ids = pendingAttachments.map((q) => q.id);
+	pendingAttachments = [];
+	renderAttachRow();
+	return ids;
+}
+async function uploadAttachment(file) {
+	if (file.size > 512 * 1024) {
+		showBanner(`"${file.name}" is too large - attachments are capped at 512 KB.`, "warn");
+		return;
+	}
+	const dataUrl = await new Promise((resolve, reject) => {
+		const r = new FileReader();
+		r.onload = () => resolve(r.result);
+		r.onerror = reject;
+		r.readAsDataURL(file);
+	});
+	const dataBase64 = String(dataUrl).split(",")[1] || "";
+	try {
+		const meta = await api(`/api/files?tenant=${encodeURIComponent(TENANT)}`, {
+			method: "POST",
+			body: JSON.stringify({ name: file.name, mime: file.type || "application/octet-stream", dataBase64 }),
+		});
+		pendingAttachments.push({
+			id: meta.id,
+			name: meta.name,
+			thumb: /^image\//.test(meta.mime) ? URL.createObjectURL(file) : null,
+		});
+		renderAttachRow();
+	} catch (e) {
+		showBanner(`Attach failed for "${file.name}": ${e.message}`, "warn");
+	}
+}
+$("#attachFileBtn")?.addEventListener("click", () => {
+	const inp = $("#attachInput");
+	inp.accept = "";
+	inp.click();
+});
+$("#attachImageBtn")?.addEventListener("click", () => {
+	const inp = $("#attachInput");
+	inp.accept = "image/*";
+	inp.click();
+});
+$("#attachInput")?.addEventListener("change", async (e) => {
+	closePops();
+	for (const f of e.target.files || []) await uploadAttachment(f);
+	e.target.value = "";
+	$("#input")?.focus();
+});

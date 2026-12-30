@@ -432,12 +432,14 @@
           id="messages"
           title="Conversation with your agent. Streaming answers appear live; council answers and syntheses are appended here"
         ></div>
+        <input type="file" id="attachInput" multiple hidden />
+        <div id="attachRow" class="attach-row" hidden></div>
         <form id="composer">
           <button
             type="button"
             class="icon-btn"
             id="composerPlus"
-            title="Start a fresh conversation in a brand-new session"
+            title="Add - attachments, tools, new conversation"
           >
             +
           </button>
@@ -456,6 +458,11 @@
           <button type="button" class="icon-btn" id="toolsBtn" title="Chat tools and display options">&#x22EF;</button>
         </form>
         <div id="toolsPop" class="tools-pop hidden">
+        <div class="pop-actions">
+          <button id="attachFileBtn" class="pop-action" type="button">&#128206; Attach file&hellip;</button>
+          <button id="attachImageBtn" class="pop-action" type="button">&#128444;&#65038; Attach image&hellip;</button>
+          <button id="plusNewSessionBtn" class="pop-action" type="button">&#65291; New conversation</button>
+        </div>
 <p class="composer-hint">
           Answers stream in live. Turn on Agent tools below to let the agent act
           on your behalf — every effectful step still asks first.

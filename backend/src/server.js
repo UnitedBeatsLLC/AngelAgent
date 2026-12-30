@@ -23,6 +23,7 @@ import {
 } from "./auth.js";
 import { MessagingService, generateIdentity } from "./messaging.js";
 import { bearerToken } from "./auth.js";
+import { saveUploadedFile, readFileMeta, readFileBytes } from "./files.js";
 import { randomBytes } from "node:crypto";
 import { PushService } from "./push.js";
 import { normalizeEmail, requestMagicToken, exchangeMagicToken, sessionPinFor } from "./identity.js";
@@ -1968,6 +1969,32 @@ const server = createServer(async (req, res) => {
 				}),
 			);
 		}
+		if (p === "/api/files" && req.method === "POST") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const b = await body(req);
+			try {
+				const meta = await saveUploadedFile(t.id, b || {});
+				return json(res, 201, meta);
+			} catch (e) {
+				return json(res, e.status || 400, { error: e.message });
+			}
+		}
+		const fileMatch = p.match(/^\/api\/files\/([\w-]+)$/);
+		if (fileMatch && req.method === "GET") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const meta = await readFileMeta(fileMatch[1]);
+			if (!meta || meta.tenantId !== t.id)
+				return json(res, 404, { error: "file not found" });
+			const bytes = await readFileBytes(fileMatch[1]);
+			res.writeHead(200, {
+				"content-type": meta.mime || "application/octet-stream",
+				"content-length": bytes.length,
+				"content-disposition": `inline; filename="${meta.name.replace(/"/g, "")}"`,
+			});
+			return res.end(bytes);
+		}
 		const sessMatch = p.match(/^\/api\/sessions\/([\w-]+)$/);
 		if (sessMatch && req.method === "GET") {
 			const s = store.getSession(sessMatch[1]);
@@ -2004,7 +2031,7 @@ const server = createServer(async (req, res) => {
 				for await (const evt of runtime.chatStream({
 					tenant: t,
 					session: s,
-					userText: b.text,
+					userText: b.text, attachments: b.attachments || [],
 				}))
 					send(evt);
 			} catch (err) {
@@ -2027,7 +2054,7 @@ const server = createServer(async (req, res) => {
 				await runtime.chatWithTools({
 					tenant: t,
 					session: s,
-					userText: b.text,
+					userText: b.text, attachments: b.attachments || [],
 				}),
 			);
 		}
@@ -2052,7 +2079,7 @@ const server = createServer(async (req, res) => {
 				for await (const evt of runtime.chatWithToolsStream({
 					tenant: t,
 					session: s,
-					userText: b.text,
+					userText: b.text, attachments: b.attachments || [],
 				}))
 					send(evt);
 			} catch (err) {
@@ -2262,7 +2289,7 @@ const server = createServer(async (req, res) => {
 			return json(
 				res,
 				200,
-				await runtime.chat({ tenant: t, session: s, userText: b.text }),
+				await runtime.chat({ tenant: t, session: s, userText: b.text, attachments: b.attachments || [] }),
 			);
 		}
 		const toolMatch = p.match(/^\/api\/sessions\/([\w-]+)\/tools$/);

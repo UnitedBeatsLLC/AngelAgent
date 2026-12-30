@@ -1614,3 +1614,12 @@ body.sb-collapsed .sb-open-btn { display: inline-flex; }
      list scrolls inside it, like on desktop. */
   #view-console { height: calc(100dvh - 140px); min-height: 480px; }
 }
+
+/* Composer "+" menu + attachments (Dec 29, 2026) */
+.pop-actions { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.pop-action { text-align: left; background: rgba(255,255,255,.06); color: var(--ink, #e8ecf4); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13.5px; }
+.pop-action:hover { border-color: var(--accent, #7dd3fc); }
+.attach-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 2px 0; }
+.attach-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 12.5px; }
+.attach-chip img { width: 20px; height: 20px; object-fit: cover; border-radius: 50%; }
+.attach-chip button { background: none; border: none; color: var(--muted, #9aa3b2); cursor: pointer; font-size: 14px; line-height: 1; padding: 2px 4px; }

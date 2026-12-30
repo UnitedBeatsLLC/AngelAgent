@@ -1,6 +1,7 @@
 // Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
+import { foldAttachments } from "./files.js";
 import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS } from "./tools.js";
 import { KernelClient } from "./kernel.js";
 import { clientForConnector } from "./mcp-client.js";
@@ -171,7 +172,9 @@ export class AgentRuntime {
 		return pending.length;
 	}
 
-	async chat({ tenant, session, userText }) {
+	async chat({ tenant, session, userText, attachments }) {
+		if (attachments && attachments.length)
+			userText = await foldAttachments(tenant.id, userText, attachments);
 		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
@@ -636,7 +639,9 @@ export class AgentRuntime {
 		return this.kernel;
 	}
 
-	async chatWithTools({ tenant, session, userText }) {
+	async chatWithTools({ tenant, session, userText, attachments }) {
+		if (attachments && attachments.length)
+			userText = await foldAttachments(tenant.id, userText, attachments);
 		this.flushDeliveries(session.id);
 		this.store.addMessage(session.id, { role: "user", content: userText });
 		const history = modelMessages(
