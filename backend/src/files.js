@@ -51,7 +51,14 @@ export async function saveUploadedFile(tenantId, { name, mime, dataBase64 }) {
 	return meta;
 }
 
+// Ids are server-generated 18-char hex, but the fold path takes them from the
+// request body: validate before any join() so a crafted id can never traverse
+// out of the files dir (the GET route already constrains [\w-]+; this closes
+// the module boundary against every caller).
+const SAFE_ID = /^[\w-]{1,64}$/;
+
 export async function readFileMeta(id) {
+	if (!SAFE_ID.test(String(id))) return null;
 	try {
 		return JSON.parse(await readFile(join(filesDir(), id + ".json"), "utf8"));
 	} catch {
@@ -60,6 +67,8 @@ export async function readFileMeta(id) {
 }
 
 export async function readFileBytes(id) {
+	if (!SAFE_ID.test(String(id)))
+		throw Object.assign(new Error("bad file id"), { status: 400 });
 	return readFile(join(filesDir(), id));
 }
 

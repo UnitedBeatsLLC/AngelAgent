@@ -8,8 +8,13 @@ before(() => {
 	process.env.ANGELAGENT_FILES_DIR = mkdtempSync(join(tmpdir(), "aa-files-"));
 });
 
-const { saveUploadedFile, readFileMeta, foldAttachments, MAX_FILE_BYTES } =
-	await import("../backend/src/files.js");
+const {
+	saveUploadedFile,
+	readFileMeta,
+	readFileBytes,
+	foldAttachments,
+	MAX_FILE_BYTES,
+} = await import("../backend/src/files.js");
 
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
 
@@ -55,4 +60,17 @@ test("fold notes images honestly without inlining", async () => {
 	const out = await foldAttachments("tenant-a", "look", [meta.id]);
 	assert.match(out, /\[Attached image: pic\.png/);
 	assert.match(out, /not passed to the model/);
+});
+
+test("path-traversal ids are rejected at the module boundary", async () => {
+	assert.equal(await readFileMeta("../../package"), null);
+	assert.equal(await readFileMeta("..\\..\\secrets"), null);
+	assert.equal(await readFileMeta("a/b"), null);
+	await assert.rejects(
+		() => readFileBytes("../../../etc/passwd"),
+		(e) => e.status === 400,
+	);
+	// A traversal id in the body attachments list folds nothing and throws nothing.
+	const out = await foldAttachments("tenant-a", "probe", ["../../package.json"]);
+	assert.equal(out, "probe");
 });

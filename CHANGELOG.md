@@ -1,5 +1,13 @@
 ## [Unreleased] - on main, not yet deployed to prod
 
+- feat(composer): Attachments (Robert directive Dec 29, `f02a111`) - `+` tools popover with Attach file/image + New conversation rows; POST/GET `/api/files` per-tenant storage (512KB cap, sidecar metadata, fail-closed tenant scope via needTenant); chat/tools/stream handlers pass attachments (text folded into the prompt at 24k cap, images/binaries stored with an honest not-fed-to-model note); composer chips with remove. SW v50.
+- fix(composer): `closePops` block-scope ReferenceError - dispatch through `#toolsBtn` click instead of cross-scope call (new-conversation row + attach change handler too) (`39afd33`).
+- chore: SW v51 picks up the composer + scope fix in cached clients (`084cf54`).
+- fix(agent): attachments folded in the streaming entry points too (`chatStream`, `chatWithToolsStream`) - the UI default send is the stream path (`de0c90e`).
+- docs: README rewrite to current verified status/scope - live ALPHA product, canon pricing ($1 trial, $50/seat/mo, $500/seat/yr, 1-seat default), AGPL-3.0, honest limits ($0 external revenue to date); frontend README de-ShiftBeated (`dc98a1c`).
+- test(files): attachment-id format guard at the module boundary - `readFileMeta`/`readFileBytes` now reject non-`[\w-]` ids so a body-supplied attachment id can never traverse out of the files dir (GET route already constrained; this closes the fold path). Traversal pin added (5/5 green; suite now 332).
+
+
 - `0127df5` UI consolidation to muse.ai-style layout (Robert, Dec 29 ruling): slim collapsible sidebar, header overflow menu (workspace areas + pricing/sign-in/trial + family links), composer tools popover (scroll feel, skin, agent tools, subagent, council), approvals visually ordered above the composer via CSS flex order, compact chat head + tenant bar. ID-parity verified: 0 controls removed, 6 toggles added. SW v47.
 - `72beac2` Mobile height fix (found by consolidation click-verify): definite #view-console height under 980px so the message list scrolls internally instead of spilling over the sections below (pre-existing height-chain collapse). SW v48.
 - `dff76f4` Warranty disclaimer condensed to a single small one-line notice (Robert, Dec 29) - full substance preserved, footer #warranty + unitedbeats.org/legal links unchanged. SW v49.
