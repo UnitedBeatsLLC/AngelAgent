@@ -1,7 +1,17 @@
 # AngelAgent — Web Frontend (PWA)
 
-The AngelAgent app frontend lives **here, inside AngelAgent** — not in ShiftBeat. AngelAgent is the product (whitelabel agentic platform); ShiftBeat (the parent repo) is the service business that installs and operates it for clients, and HyperNexus (`../HyperNexus/`) is the governance engine underneath.
+The AngelAgent app frontend lives **here, inside AngelAgent**. The app is
+live at [unitedbeats.net](https://unitedbeats.net): an agentic workspace —
+streaming chat console with sessions and side chats, file/image
+attachments, an approvals queue, automations, memory & agents, and
+per-tenant branding loaded from `/api/tenant`. **AngelAgent** is the
+technology/repo name; **United Core** is the business name for the service
+built on it.
 
-**Built (v0.1.0):** static PWA (installable, service worker, manifest) — chat + side chats, task board, approvals queue, per-tenant branding (name/logo/color) loaded from `/api/tenant`. Employee front door only: the owner's console is aicrm (`docs/BRANDED_APP_DISCUSSION.md` layer 2). Phone form factor is this same PWA (PWA-first per the discussion doc; native wrappers only under a client's own store account, Apple 4.3).
+Built: a dependency-free static PWA (installable, service worker,
+manifest) in vanilla JS/HTML/CSS. Obsidian Prism is the default skin
+(prism-dark and classic alternatives ship alongside); scroll physics live
+in `frontend/scroll_physics.js`. Phone form factor is this same PWA.
 
-Run it via the backend (`../backend/`): `npm --prefix ../backend start`, then open http://localhost:4173.
+Run it via the backend (`../backend/`): `npm --prefix ../backend start`,
+then open http://localhost:4173.
