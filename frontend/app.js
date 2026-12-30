@@ -3702,13 +3702,11 @@ async function startChat(parentId = null) {
 }
 $("#composerPlus").onclick = (e) => {
 	e.stopPropagation();
-	const p = $("#toolsPop");
-	const willOpen = p?.classList.contains("hidden");
-	closePops();
-	if (willOpen) p.classList.remove("hidden");
+	$("#toolsBtn")?.click();
 };
 $("#plusNewSessionBtn").onclick = () => {
-	closePops();
+	const p = $("#toolsPop");
+	if (p && !p.classList.contains("hidden")) $("#toolsBtn")?.click();
 	startChat();
 };
 $("#newChat").onclick = () => startChat();
@@ -3988,7 +3986,8 @@ $("#attachImageBtn")?.addEventListener("click", () => {
 	inp.click();
 });
 $("#attachInput")?.addEventListener("change", async (e) => {
-	closePops();
+	const p = $("#toolsPop");
+	if (p && !p.classList.contains("hidden")) $("#toolsBtn")?.click();
 	for (const f of e.target.files || []) await uploadAttachment(f);
 	e.target.value = "";
 	$("#input")?.focus();
