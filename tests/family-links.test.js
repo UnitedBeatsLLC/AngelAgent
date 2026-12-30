@@ -25,7 +25,7 @@ test("F-3 the sidebar footer carries the five family links in canonical order", 
 		"https://unitedbeats.org",
 		"https://hypernexus.site",
 		"https://bobsgame.com",
-		"https://fwber.online",
+		"https://fwber.com",
 		"https://robertpelloni.com",
 	];
 	const block = html.slice(html.indexOf('class="sidebar-foot family"'));
