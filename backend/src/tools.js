@@ -49,6 +49,48 @@ export const CONNECTOR_TOOL_DEFS = [
   },
 ];
 
+// Tenant-local memory tools (TOOL_REGISTRY memory.*): executed by the
+// agent runtime against the tenant fact store, never through the kernel
+// (the kernel lists memory.* names it cannot execute - 503 "unsupported
+// tool fallback", found live 2026-12-31). Schemas mirror the registry
+// descriptions so the model can call them properly.
+export const MEMORY_TOOL_DEFS = [
+  {
+    name: 'memory.read',
+    description: 'Search tenant L2 facts (long-term memory) for the caller role. Returns matching key/value facts.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'What to look up' },
+        limit: { type: 'number', description: 'Max facts to return (default 10)' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'memory.write',
+    description: 'Write a tenant L2 fact (long-term memory). Same key overwrites, keeping version history.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        key: { type: 'string' },
+        value: { type: 'string' },
+      },
+      required: ['key', 'value'],
+    },
+  },
+  {
+    name: 'memory.explain',
+    description: 'Explain an L2 fact by id: its source lineage and what it replaced.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+      },
+      required: ['id'],
+    },
+  },
+];
 // Kernel MCP tools (SPEC B1 part 2): read-only tools run directly; anything
 // effectful or unknown fails closed into an approval intent.
 const SAFE_KERNEL_TOOLS = new Set([
@@ -74,6 +116,11 @@ export function classifyKernelTool(name, input = {}) {
       return { requiresApproval: true, approvalKind: 'purchase' };
     return { requiresApproval: true, approvalKind: 'send' };
   }
+  // Tenant-local memory tools: dispatched by the runtime against the
+  // tenant's own fact store (see MEMORY_TOOL_DEFS). The registry marks
+  // them approvalClass null - no gate.
+  if (name === 'memory.read' || name === 'memory.write' || name === 'memory.explain')
+    return { requiresApproval: false, approvalKind: null };
   if (SAFE_KERNEL_TOOLS.has(name)) return { requiresApproval: false, approvalKind: null };
   if (/(delete|remove|purge|kill|destroy)/i.test(name)) return { requiresApproval: true, approvalKind: 'delete' };
   if (/(purchase|pay|checkout|billing|invoice|card)/i.test(name)) return { requiresApproval: true, approvalKind: 'purchase' };

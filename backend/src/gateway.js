@@ -355,6 +355,14 @@ export function parseOpenAIToolCalls(message) {
 // agent tool loop is provider-agnostic.
 export class GatewayTurnClient {
 	constructor({ provider, toolHost, gateway = null, tenantId = "" }) {
+		// Tool turns carry the full tool inventory and legitimately run
+		// longer than plain chat turns: the 30s chat timeout aborted
+		// approval resumes mid-loop (live failure 2026-12-31: decide ->
+		// 500 "operation was aborted due to timeout" after a ~30s turn).
+		// Turn clients get a 120s floor. providerForTenant mints a fresh
+		// provider per call, so this never widens plain-chat timeouts.
+		if (provider && typeof provider.timeoutMs === "number")
+			provider.timeoutMs = Math.max(provider.timeoutMs, 120_000);
 		this.provider = provider;
 		this.toolHost = toolHost; // KernelClient for listTools/callTool
 		this.gateway = gateway;
@@ -370,7 +378,16 @@ export class GatewayTurnClient {
 	async completeTurn({ system, messages, tools = null }) {
 		// Metering happens once at the tool-loop level (agent.js runToolLoop);
 		// recording here too would double-count every turn.
-		return this.provider.completeTurn({ system, messages, tools });
+		try {
+			return await this.provider.completeTurn({ system, messages, tools });
+		} catch (err) {
+			// One retry on a timeout/abort: the retry lands on the warmed
+			// provider path (same doctrine as the 2026-12-29 fallback
+			// hardening). Any other error is the provider's real answer.
+			const msg = String(err?.message || err);
+			if (err?.name !== "AbortError" && !/abort|timeout/i.test(msg)) throw err;
+			return await this.provider.completeTurn({ system, messages, tools });
+		}
 	}
 	async *streamTurn({ system, messages, tools = null }) {
 		yield* this.provider.streamTurn({ system, messages, tools });

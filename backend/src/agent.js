@@ -2,7 +2,7 @@
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
 import { foldAttachments } from "./files.js";
-import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS } from "./tools.js";
+import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS, MEMORY_TOOL_DEFS } from "./tools.js";
 import { KernelClient } from "./kernel.js";
 import { clientForConnector } from "./mcp-client.js";
 import { GatewayTurnClient, providerForTenant } from "./gateway.js";
@@ -898,6 +898,41 @@ export class AgentRuntime {
 		} catch (err) {
 			return `Error: ${String(err?.message || err)}`;
 		}
+		// Tenant-local memory tools execute against the fact store (the
+		// kernel cannot run them - it 503s "unsupported tool fallback").
+		// Fail-soft like the connector paths above: an error string the
+		// model can react to, never a throw that kills the loop.
+		try {
+		if (call.name === "memory.read") {
+			const facts = await this.store.searchFacts(
+				tenant.id,
+				String(call.input?.query || ""),
+				"*",
+				Math.min(Number(call.input?.limit) || 10, 25),
+			);
+			return JSON.stringify(
+				facts.map((f) => ({ key: f.key, value: f.value, source: f.source ?? null })),
+			);
+		}
+		if (call.name === "memory.write") {
+			const key = String(call.input?.key || "").trim();
+			if (!key) return "Error: memory.write requires a key";
+			const fact = await this.store.putFact({
+				tenantId: tenant.id,
+				role: "*",
+				key,
+				value: String(call.input?.value ?? ""),
+				source: { kind: "tool", ref: "memory.write" },
+			});
+			return JSON.stringify({ ok: true, id: fact.id, key: fact.key });
+		}
+		if (call.name === "memory.explain") {
+			const chain = this.store.explainFact(String(call.input?.id || ""));
+			return JSON.stringify(chain ?? { error: "fact not found" });
+		}
+		} catch (err) {
+			return `Error: ${String(err?.message || err)}`;
+		}
 		const kernel = this.kernelFor(tenant);
 		return await kernel
 			.callTool(call.name, call.input)
@@ -912,7 +947,7 @@ export class AgentRuntime {
 			: prompt.text;
 		// Agent-facing connector tools ride alongside kernel tools; the loop
 		// dispatches them locally through mcp-client (see dispatchToolCall).
-		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS];
+		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS, ...MEMORY_TOOL_DEFS];
 		let messages = checkpoint.messages;
 		let iteration = checkpoint.iteration || 0;
 		while (iteration < MAX_TOOL_ITERATIONS) {
