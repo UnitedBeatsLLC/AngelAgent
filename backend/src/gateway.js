@@ -526,6 +526,21 @@ export function fallbackProviderForTenant(tenant, env = process.env) {
 	return provider;
 }
 
+// Vision turns are slower: an image payload plus a full system prompt
+// pushed MiMo past the 30s chat timeout (live failure 2026-12-31: the
+// vision proof fell back to a mock answer). When a turn carries image
+// blocks, floor the provider timeout at 120s for that call. Providers
+// are minted per call, so the bump never leaks into other turns.
+export function applyTurnTimeout(provider, messages) {
+	const hasImage = (messages || []).some(
+		(m) =>
+			Array.isArray(m.content) &&
+			m.content.some((b) => b?.type === "image"),
+	);
+	if (hasImage && provider && typeof provider.timeoutMs === "number")
+		provider.timeoutMs = Math.max(provider.timeoutMs, 120_000);
+	return provider;
+}
 // Gateway with ordered fallback + per-tenant metering records.
 export class Gateway {
 	constructor(store) {
@@ -536,7 +551,7 @@ export class Gateway {
 	// Streaming completion: yields delta/done events. Providers without a
 	// stream implementation degrade to one delta carrying the full text.
 	async *streamComplete(tenant, { system, messages }) {
-		const primary = providerForTenant(tenant);
+		const primary = applyTurnTimeout(providerForTenant(tenant), messages);
 		try {
 			if (typeof primary.streamComplete === "function") {
 				let usage = { inputTokens: 0, outputTokens: 0 };
@@ -584,7 +599,7 @@ export class Gateway {
 		}
 	}
 	async complete(tenant, { system, messages, model = null, strict = false }) {
-		const primary = providerForTenant(tenant);
+		const primary = applyTurnTimeout(providerForTenant(tenant), messages);
 		try {
 			const out = await primary.complete({ system, messages, model });
 			this.record(tenant.id, primary.kind, out.usage, true);

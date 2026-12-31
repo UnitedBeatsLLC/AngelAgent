@@ -98,3 +98,16 @@ test("a chat turn with an image attachment stores + sends image blocks", async (
 	assert.ok(modeledUser.content.some((b) => b.type === "image"));
 	assert.ok(modeledUser.content[0].text.includes("what is in this image?"));
 });
+
+test("applyTurnTimeout floors vision turns at 120s, leaves text turns alone", async () => {
+	const { applyTurnTimeout } = await import("../backend/src/gateway.js");
+	const p1 = { timeoutMs: 30_000 };
+	applyTurnTimeout(p1, [{ role: "user", content: [{ type: "image", source: { data: "x" } }] }]);
+	assert.equal(p1.timeoutMs, 120_000);
+	const p2 = { timeoutMs: 30_000 };
+	applyTurnTimeout(p2, [{ role: "user", content: "just text" }]);
+	assert.equal(p2.timeoutMs, 30_000);
+	const p3 = { timeoutMs: 180_000 };
+	applyTurnTimeout(p3, [{ role: "user", content: [{ type: "image", source: { data: "x" } }] }]);
+	assert.equal(p3.timeoutMs, 180_000, "never lowers a longer timeout");
+});
