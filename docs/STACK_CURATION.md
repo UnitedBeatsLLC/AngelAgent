@@ -5,7 +5,7 @@
 ## Headline picks (as reported)
 
 - **Runtime:** don't buy a runtime framework — the TormentNexus Go kernel *is* the runtime layer. (Consistent with this repo: `HyperNexus/` submodule is the engine; the Node backend here is the P0/P1 platform scaffold, not the final runtime.)
-- **Model routing:** LiteLLM for routing; **Bifrost** (Go-native, MCP support) as the embed candidate. (Consistent with `backend/src/gateway.js`: adapter-shaped, BYOK vs platform keys as config.)
+- **Model routing:** ProxyGW for routing; **Bifrost** (Go-native, MCP support) as the embed candidate. (Consistent with `backend/src/gateway.js`: adapter-shaped, BYOK vs platform keys as config.)
 - **Memory:** Mem0 / Graphiti / LanceDB candidates. (Consistent with `backend/src/store.js` L1/L2 contract; production store is a P-phase swap behind that interface.)
 
 ## Rule

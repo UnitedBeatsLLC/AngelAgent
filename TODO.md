@@ -96,12 +96,12 @@
 - [x] P2 UI polish (from the audit): FIXED 2026-12-06 (v0.43.3) — every status node now resolves to truth on the gated path via the shared `statusFail()` helper (“X: gated — paste the gateway token in Config → Gateway token”, with tooltips); loadMemory had NO catch (facts 401 killed it before both status nodes), admin's catch forgot #aggregates, loadSandbox's forgot #sandboxList. Verified live with an in-page 401 mock: 6/6 nodes honest, stuck-loading = 0. Remaining cosmetic: a hidden view's initial “Loading…” placeholder before first open (clears on open within ~1s).
 - [ ] Reconstructed-test rule enforced from v0.43.0: a test file counts only after a GREEN RUN (v0.42.x claimed "written" files that had never executed — four invented-API drift classes surfaced on first run: harness-vs-TestContext `t.after`, mint 200-vs-201 + missing `?tenant=`, unregistered recipient 404, vacuous empty-log pass)
 
-- [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, LiteLLM/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
+- [x] Robert: stack locked 2026-11-25 (TormentNexus kernel + Node API, full VM, ProxyGW/Bifrost + Postgres/pgvector — docs/SPEC.md); hosting/first tenant still open
 - [x] B1 (part 1): HyperNexus submodule initialized; kernel provider + SSE chat/stream + /api/kernel, live-verified vs kernel :7778 (13/13 tests)
 - [x] B1 (part 2): kernel MCP tool-calling loop through approval intents with checkpointed turns + resume on decision (live-verified: bash -> approval -> echo ping)
 - [x] B1 (part 3): streaming tool loop, compaction, objective workers (v0.6.0, live-verified)
-- [x] B2 (step): SQLite store option + LiteLLM provider kind (v0.6.0)
-- [x] Subagent transcripts, vector memory search, sandbox workspace dev driver, LiteLLM sidecar live (v0.7.0)
+- [x] B2 (step): SQLite store option + ProxyGW provider kind (v0.6.0)
+- [x] Subagent transcripts, vector memory search, sandbox workspace dev driver, ProxyGW sidecar live (v0.7.0)
 - [x] B4 config-file workspace surface + fail-closed manifest + connector registry hardening; B5 scheduler hardening (v0.8.0)
 - [x] Eager background compaction, per-topic flow-rules surface, gateway auth token gate (v0.9.0)
 - [x] Secure agent messaging: registry/discovery, signed envelopes, coordinator + group channels, hierarchy observation, kernel-bus bridge (v0.10.0, docs/MESSAGING.md)
@@ -144,7 +144,7 @@
   - [x] Staff/people profile files with a cut-down injected index (two-tier relationship memory) — DONE 2026-12-13 (fleet cycle 5): `memory/people/INDEX.md` seeded + injected as a workspace layer (the cut-down index); full profiles at `memory/people/<slug>.md` read on demand via the workspace file API, never injected. Contract "read the person's file before answering about them" + the no-surprises bar lives in the INDEX.md seed, `PLATFORM_CORE_PROMPT`, and `docs/SYSTEM_PROMPT.md` §People and relationships. `WORKSPACE_LAYER_ORDER` + `promptFiles()` carry `memory/people/INDEX.md`; `PROMPT_VERSION` → 2.0.2. Pins: `tests/people-index.test.js` 5/5 (cut-down boundary: index in, profiles out). VERIFY 185/185 + 117/117.
   - [x] "Download composed prompt" affordance in the System panel (transparency contract) — DONE v0.44.46: `#promptDownloadBtn` + `#promptDownloadOut` in the Backend stack panel, handler fetches `/api/prompt?role=owner`, downloads `composed-prompt-<version>.txt`, reports layer count/names (zero-ambiguity: empty/err/success all hit the status span). Source-contract pin `tests/prompt-download.test.js` 2/2. Deployed 2026-12-10.
 - [x] P0: tenant config model + model-gateway interface (built since v0.2.0: `tenant.js`, `gateway.js` — see docs/ai/planning/SUBAGENT_PLAN.md §0)
-- [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + litellm
+- [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + proxygw
 - [x] P1: session/side-chat core, scheduled tasks, heartbeat (v0.2.0 / v0.8.0)
 - [x] P1: tool gateway with approval gates + audit log (v0.5.0; audit across the API)
 - [x] P2: sandbox VM spike — done in full: real Cloud Hypervisor microVMs (v0.21.0–v0.26.0)

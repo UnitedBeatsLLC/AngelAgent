@@ -8,11 +8,11 @@ Runtime logs land in `../logs/` (gitignored). Orchestration entry points are
 
 | Script | What it does |
 | --- | --- |
-| `start-all.ps1` | Start any/all components: `-Backend` (default) `-LiteLLM` `-Postgres` `-VmStack` or `-All`. Waits for `/api/health` before reporting the backend live. |
+| `start-all.ps1` | Start any/all components: `-Backend` (default) `-ProxyGW` `-Postgres` `-VmStack` or `-All`. Waits for `/api/health` before reporting the backend live. |
 | `stop-all.ps1` | Stop any/all components (mirror switches, `-All`). Stops by port ownership with a process-name guardrail; Postgres gets a clean `pg_ctl` shutdown first. |
 | `tray/AngelAgentTray.ps1` | System-tray icon (WinForms NotifyIcon, zero deps). Open Dashboard, per-service start/restart/stop, run test suite, **Quit ALL servers & exit**, or exit leaving servers running. Live status in the menu; actions logged to `logs/tray-actions.log`. |
 | `start-postgres.ps1` | Dev Postgres 18 cluster (`$env:TEMP\angelagent-pgdata`, trust auth, 127.0.0.1:55433). |
-| `litellm/start-litellm.ps1` | LiteLLM sidecar (:4000 → kernel :7778) with `config.yaml` model routing. |
+| `proxygw/start-proxygw.ps1` | ProxyGW sidecar (:4000 → kernel :7778) with `config.yaml` model routing. |
 | `start-cloud-hypervisor.ps1` | Bring up the WSL VM stack (Cloud Hypervisor + ch-relay :8088 + vsock-relay :8089 + multi-VM supervisor :8090) via systemd user services, and verify `vmm.ping` from Windows. Keep a `wsl sleep infinity` keeper (or an open WSL terminal) during Windows-driven VM work — WSL tears the distro down when no client is attached. |
 
 ## WSL-side services (installed by `guest/install-ch-services.sh`)

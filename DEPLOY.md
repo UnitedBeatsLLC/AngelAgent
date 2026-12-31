@@ -14,13 +14,13 @@ Open <http://localhost:4173> — the PWA is the demo tenant (mock provider by de
 ## Run the whole stack (recommended)
 
 ```powershell
-.\deploy\start-all.ps1 -All     # backend + LiteLLM + Postgres + WSL VM stack (all BelowNormal)
+.\deploy\start-all.ps1 -All     # backend + ProxyGW + Postgres + WSL VM stack (all BelowNormal)
 .\deploy\stop-all.ps1 -All      # stop them again
 .\deploy\tray\AngelAgentTray.ps1  # system-tray icon: status + per-service start/stop + quit-all
 ```
 
 `start-all.ps1` also takes granular switches (`-Backend` is the default):
-`-LiteLLM`, `-Postgres`, `-VmStack`. Per-service scripts remain in `deploy/`
+`-ProxyGW`, `-Postgres`, `-VmStack`. Per-service scripts remain in `deploy/`
 (see `deploy/README.md` for the full map). Logs: `logs/` (backend, tray actions, tests).
 
 ## Providers (any LLM)
@@ -32,12 +32,12 @@ Per-tenant `provider.kind`:
 | `mock` | Offline demo replies | none |
 | `openai-compatible` | Any OpenAI-style endpoint (hosted or local Ollama/LM Studio) | `provider.baseUrl/apiKey/model` or `ANGELAGENT_PROVIDER_*` env |
 | `kernel` | TormentNexus kernel (HyperNexus Go sidecar on :7778) | kernel running; `ANGELAGENT_KERNEL_URL`, `ANGELAGENT_KERNEL_MODEL` |
-| `litellm` | LiteLLM proxy front (routing/fallback/metering) | `deploy/litellm/start-litellm.ps1`, then `LITELLM_API_KEY` |
+| `proxygw` | ProxyGW proxy front (routing/fallback/metering) | `deploy/proxygw/start-proxygw.ps1`, then `PROXYGW_API_KEY` |
 
 ## Optional components
 
 - HyperNexus kernel: the `HyperNexus/` submodule's Go sidecar serves :7778 (`/health`, `/v1/messages`). AngelAgent degrades to mock when it is down.
-- LiteLLM sidecar: `.\deploy\litellm\start-litellm.ps1` (below-normal priority), models in `deploy/litellm/config.yaml`.
+- ProxyGW sidecar: `.\deploy\proxygw\start-proxygw.ps1` (below-normal priority), models in `deploy/proxygw/config.yaml`.
 - SQLite store: `$env:ANGELAGENT_STORE='sqlite'` (default: JSON file store; `ANGELAGENT_DB` overrides the path).
 - Scheduler loop: `$env:ANGELAGENT_SCHEDULER_MS='60000'` (off by default).
 - Sandbox drivers (`$env:ANGELAGENT_SANDBOX_DRIVER`): `workspace` (dev-only directory cell — NOT the locked full-VM isolation), `cloud-hypervisor` (real microVMs; this host runs them via WSL2/KVM — see below), or unset (contract only).
@@ -59,10 +59,10 @@ What it does: tar-over-ssh source sync -> pm2 app `angelagent` (prod env,
 gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
 -> Nginx vhost (SSE/stream-friendly proxy, existing SAN cert) -> smoke check.
 
-- **Inference**: provider.kind `litellm` -> FreeLLM proxy (`aimm-freellm.service`
+- **Inference**: provider.kind `proxygw` -> FreeLLM proxy (`aimm-freellm.service`
   on 127.0.0.1:4000) which fronts BOTH channels: ChatGPT (OpenAI models,
   `gpt-5.x`) and OpenRouter (`openrouter/*`). Switch channels per tenant with
-  `PUT /api/tenant/provider {"provider":{"kind":"litellm","model":"gpt-5.4"}}`.
+  `PUT /api/tenant/provider {"provider":{"kind":"proxygw","model":"gpt-5.4"}}`.
   The tool loop works with any of these (gateway tool-calls + kernel MCP
   execution + approval gates).
 - **Sandbox**: this host has no KVM, so `ANGELAGENT_SANDBOX_DRIVER=workspace`
@@ -96,7 +96,7 @@ gateway auth token minted on first deploy at `/root/.angelagent-gateway-token`)
   | `ANGELAGENT_EMBEDDER` | `model` flips the MiniLM path ON (default off) | host env file (cutover) |
   | `ANGELAGENT_EMBEDDER_BIN/_ARGS/_TIMEOUT_MS` | runner spawn contract (`node …/runner.mjs`, 8000ms) | host env file (cutover) |
   | `ANGELAGENT_MEMORY_BLEND` | search weights `"vector/keyword"` (e.g. `"0.7/0.3"`; default `0.5/0.5`) | host env file (cutover) |
-  | `FREELLM`/LiteLLM keys | inference channels | systemd unit `aimm-freellm.service` (never in the repo) |
+  | `FREELLM`/ProxyGW keys | inference channels | systemd unit `aimm-freellm.service` (never in the repo) |
   | gateway token | deployment auth | `/root/.angelagent-gateway-token` (600, minted on first deploy) |
 - **Post-deploy verification**: on the host, `node deploy/idempotency-probe.mjs`
   proves the v0.43.18 envelope-retry contract live (expect `CLEAN (4/4)`:

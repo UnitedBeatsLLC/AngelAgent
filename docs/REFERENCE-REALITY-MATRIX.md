@@ -22,8 +22,8 @@
 
 | Component | State | Evidence / named gap |
 |---|---|---|
-| LiteLLM sidecar routing/fallback/metering | **BUILT** | deployed + verified live (`deploy/litellm/`) |
-| Bifrost embedded-Go alternative | **GAP** | evaluated on paper only (deliberate: LiteLLM works) |
+| ProxyGW sidecar routing/fallback/metering | **BUILT** | deployed + verified live (`deploy/proxygw/`) |
+| Bifrost embedded-Go alternative | **GAP** | evaluated on paper only (deliberate: ProxyGW works) |
 | Per-VM Postgres + pgvector as primary memory | **GAP** | interface swap exists; deployment-blocked (needs the VM host); production uses SQLite central store |
 | Hybrid vector search (384-dim + keyword, no-mix model tags) | **BUILT** | embedder cutover staged dark; seam proven live on the deployed tree |
 | Local ONNX sidecars (safety/injection classifiers, reranker) | **PARTIAL** | MiniLM runner built + baselined (0.69 vs 0.20 hash); ONNX runtime honestly disabled; classifiers on the roadmap |

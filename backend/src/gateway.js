@@ -383,7 +383,7 @@ export function parseOpenAIToolCalls(message) {
 }
 
 // Turn client for NON-kernel providers: generation through the tenant's
-// provider (litellm/openai-compatible/local), tool inventory + execution
+// provider (openai-compatible/local), tool inventory + execution
 // through the kernel's MCP surface. Same interface as KernelClient so the
 // agent tool loop is provider-agnostic.
 export class GatewayTurnClient {
@@ -467,17 +467,6 @@ export function providerForTenant(tenant, env = process.env) {
 			baseUrl: p.baseUrl || env.ANGELAGENT_KERNEL_URL,
 			model: p.model || env.ANGELAGENT_KERNEL_MODEL,
 		});
-	}
-	if (p.kind === "litellm") {
-		// LiteLLM proxy (SPEC B2): OpenAI-compatible front for every provider,
-		// with its own routing/fallback/metering. Default local proxy :4000.
-		const provider = new OpenAICompatibleProvider({
-			baseUrl: p.baseUrl || env.LITELLM_BASE_URL || "http://127.0.0.1:4000/v1",
-			apiKey: p.apiKey || env.LITELLM_API_KEY || "",
-			model: p.model || env.LITELLM_MODEL,
-		});
-		provider.kind = "litellm";
-		return provider;
 	}
 	if (p.kind === "openai-compatible") {
 		return new OpenAICompatibleProvider({

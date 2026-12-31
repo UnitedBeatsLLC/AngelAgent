@@ -65,7 +65,7 @@
 
 ## Operational preferences
 
-- **Everything heavy runs BelowNormal priority** (backend, LiteLLM, Postgres,
+- **Everything heavy runs BelowNormal priority** (backend, ProxyGW, Postgres,
   WSL VM processes via Windows start scripts). The dev laptop must stay responsive.
 - **Runtime artifacts to `logs/`** (gitignored). Data stores under
   `backend/data/` (gitignored). Docs and memory files are committed.

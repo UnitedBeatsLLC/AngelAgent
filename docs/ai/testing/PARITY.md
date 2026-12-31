@@ -31,7 +31,7 @@
 | Approval gates (send/purchase/delete) | done | `POST /api/sessions/{id}/tools`, `GET /api/approvals`, `POST /api/approvals/{id}/decide` | Fail-closed classification (`classifyKernelTool`) |
 | Push interrupts for approvals | done | `GET /api/push/vapid`, `POST /api/push/subscribe\|test\|unsubscribe` (Web Push RFC 8291/8292) | — |
 | Widgets / rich cards | partial | Approvals render kind+summary rows in the Console | No general card/widget surface beyond approvals |
-| Multi-model routing + council | done | provider kinds `mock\|openai-compatible\|kernel\|litellm\|local` (`gateway.js`), `POST /api/council` | Local/ollama adapter merged from the parallel lane (v0.28.0) |
+| Multi-model routing + council | done | provider kinds `mock\|openai-compatible\|kernel\|proxygw\|local` (`gateway.js`), `POST /api/council` | Local/ollama adapter merged from the parallel lane (v0.28.0) |
 | Agent-served "spaces" (mini web apps) | done | `GET/POST /api/spaces`, `DELETE /api/spaces/{id}`, served at `/spaces/{id}` (sandbox CSP) | Moves to per-user VM ingress on the full-VM architecture |
 | Secure agent-to-agent messaging | done | `/api/agents(/register|/heartbeat)`,`/api/channels(/join|/{id}/messages)`,`POST /api/messages`,`/api/messages/inbox` (Ed25519-signed) | Protocol adoption by HyperNexus lanes pending (A4) |
 | Whitelabel admin (brand/persona/roles CRUD) | partial | `POST /api/tenants` (brand at create), `POST /api/tenants/provision` (roles via hierarchy) | No `GET/PUT /api/tenant/brand\|persona\|roles` CRUD yet — **A2** |

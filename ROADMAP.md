@@ -42,7 +42,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 ## Legacy Now (v0.3.x) — Spec-locked backend
 
 - [x] Scope locked: this repo = backend agentic stack; web/PWA/apps/aicrm are API clients (docs/SPEC.md)
-- [x] Stack locked: TormentNexus kernel + Node tenant API; full VM per user; LiteLLM/Bifrost + Postgres/pgvector
+- [x] Stack locked: TormentNexus kernel + Node tenant API; full VM per user; ProxyGW/Bifrost + Postgres/pgvector
 - [x] Reference architecture recorded (Muse VM first-hand exploration, docs/SPEC.md)
 
 ## Next — B1 Runtime wiring
@@ -50,7 +50,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 - [x] `HyperNexus/` submodule initialized @83a5582; kernel provider (`provider.kind: 'kernel'`, :7778 `/v1/messages`) + streaming chat (SSE) + `/api/kernel` health — live-verified 2026-11-25, 13/13 tests
 - [x] Real tool-calling loop with approval intents + checkpointed turns (v0.5.0: `chat/tools`, `classifyKernelTool` fail-closed, resume on approval decision; live bash->approval->`echo ping` proof)
 - [x] Streaming inside the tool loop, compaction, objective workers (v0.6.0)
-- [x] Subagent transcripts; sandbox workspace execution driver; LiteLLM sidecar live (v0.7.0)
+- [x] Subagent transcripts; sandbox workspace execution driver; ProxyGW sidecar live (v0.7.0)
 - [ ] Eager (background, pre-emptive) compaction timing; per-VM Postgres/pgvector on the VM host; Cloud Hypervisor driver
 - Harnesses via HyperNexus (39 verified): muse-code, claude-code, codex, and **grok** (Grok Build is Apache-2.0 open source since 2026-07-16 — the harness, not Grok Bot; see below)
 
@@ -60,7 +60,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 
 ## B2 Inference + memory
 
-- LiteLLM routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel); `local`/`ollama` provider adapter (parallel lane, v0.28.0 merged)
+- ProxyGW routing/fallback/metering (Bifrost Go-embed evaluated alongside kernel); `local`/`ollama` provider adapter (parallel lane, v0.28.0 merged)
 - [x] Per-user in-VM Postgres (pgvector + tsvector hybrid, local embeddings/reranker) — v0.28.0: pg-rootfs boots, L2 vector memory runs inside the user's VM (`postgres-in-vm` transport); central Postgres only for tenant/audit/meter aggregates. Remaining: per-tenant guestPort routing + pgvector `vector(384)` in the guest
 
 ## B3 Full-VM manager

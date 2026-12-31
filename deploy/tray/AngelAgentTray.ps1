@@ -5,7 +5,7 @@
 # Menu:
 #   Open Dashboard          - http://localhost:4173 in the default browser
 #   Backend  (status)       - Start / Restart / Stop  (deploy/start-all.ps1 -Backend)
-#   LiteLLM  (status)       - Start / Stop            (deploy/start-all.ps1 -LiteLLM)
+#   ProxyGW  (status)       - Start / Stop            (deploy/start-all.ps1 -ProxyGW)
 #   Postgres (status)       - Start / Stop            (deploy/start-all.ps1 -Postgres)
 #   WSL VM stack            - Start / Stop            (deploy/start-all.ps1 -VmStack)
 #   Run test suite          - npm --prefix backend test (new hidden window)
@@ -50,7 +50,7 @@ $tray.Visible = $true
 # --- helpers ----------------------------------------------------------------
 function Invoke-Stack([string]$Script, [string]$Args) {
   # Run deploy scripts detached so the tray message loop never blocks on a
-  # slow component (LiteLLM health-waits up to 60s inside its start script).
+  # slow component (ProxyGW health-waits up to 60s inside its start script).
   $cmd = "& '$Script' $Args 2>&1 | Add-Content -Path '$actionLog'"
   Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', $cmd -WindowStyle Hidden
   Log "invoke: $Script $Args"
@@ -73,11 +73,11 @@ $backendStop = (New-Object System.Windows.Forms.ToolStripMenuItem('Stop backend'
 $backendStop.Add_Click({ Invoke-Stack "$root\deploy\stop-all.ps1" '-Backend' })
 $backendItem.DropDownItems.AddRange(@($backendStart, $backendRestart, $backendStop))
 
-$llItem = $menu.Items.Add('LiteLLM: checking...')
-$llStart = (New-Object System.Windows.Forms.ToolStripMenuItem('Start LiteLLM (:4000)'))
-$llStart.Add_Click({ Invoke-Stack "$root\deploy\start-all.ps1" '-LiteLLM' })
-$llStop = (New-Object System.Windows.Forms.ToolStripMenuItem('Stop LiteLLM'))
-$llStop.Add_Click({ Invoke-Stack "$root\deploy\stop-all.ps1" '-LiteLLM' })
+$llItem = $menu.Items.Add('ProxyGW: checking...')
+$llStart = (New-Object System.Windows.Forms.ToolStripMenuItem('Start ProxyGW (:4000)'))
+$llStart.Add_Click({ Invoke-Stack "$root\deploy\start-all.ps1" '-ProxyGW' })
+$llStop = (New-Object System.Windows.Forms.ToolStripMenuItem('Stop ProxyGW'))
+$llStop.Add_Click({ Invoke-Stack "$root\deploy\stop-all.ps1" '-ProxyGW' })
 $llItem.DropDownItems.AddRange(@($llStart, $llStop))
 
 $pgItem = $menu.Items.Add('Postgres: checking...')
@@ -129,9 +129,9 @@ $tray.Add_DoubleClick({ Start-Process 'http://localhost:4173' })
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 10000
 $timer.Add_Tick({
-  $up = @{ Backend = (Test-Port 4173); LiteLLM = (Test-Port 4000); Postgres = (Test-Port 55433) }
+  $up = @{ Backend = (Test-Port 4173); ProxyGW = (Test-Port 4000); Postgres = (Test-Port 55433) }
   $backendItem.Text = "Backend: $(if ($up.Backend) {'running (:4173)'} else {'stopped'})"
-  $llItem.Text = "LiteLLM: $(if ($up.LiteLLM) {'running (:4000)'} else {'stopped'})"
+  $llItem.Text = "ProxyGW: $(if ($up.ProxyGW) {'running (:4000)'} else {'stopped'})"
   $pgItem.Text = "Postgres: $(if ($up.Postgres) {'running (:55433)'} else {'stopped'})"
   $tray.Text = "AngelAgent - backend $(if ($up.Backend) {'up'} else {'down'})"
 })

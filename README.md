@@ -38,7 +38,7 @@ and a multi-model council — sold as **ALPHA** software, live at
 
 Per-tenant provider configuration. Current production routing (all tenants):
 **MiMo `mimo-v2.6-pro` primary** (direct, OpenAI-compatible), **Cohere
-`command-a` fallback** via the Bifrost gateway. LiteLLM was retired on
+`command-a` fallback** via the Bifrost gateway. ProxyGW was retired on
 2026-12-29 and is not part of the stack. The Meta/dev.meta.ai route was also
 retired on 2026-12-29 (it never left billing-setup state).
 

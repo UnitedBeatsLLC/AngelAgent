@@ -120,7 +120,7 @@ const provider = await api(`/api/tenant/provider?tenant=${T}`, {
 	method: "PUT",
 	body: JSON.stringify({
 		provider: {
-			kind: "litellm",
+			kind: "proxygw",
 			model: process.env.TENANT0_MODEL || "openrouter/fusion",
 		},
 	}),

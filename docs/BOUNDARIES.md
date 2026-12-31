@@ -15,7 +15,7 @@
 | Per-user VM lifecycle (create/exec/snapshot/rollback/pause) | **AngelAgent `sandbox.js`/`hypervisor.js`/`guest-agent.js`** (Cloud Hypervisor client) | agent runtime | Snapshot rollback is the recoverability primitive |
 | Vector/keyword memory store | **AngelAgent `pgvector.js` / `sqlite-store.js`** | memory search, prompts | Hybrid ranking; tenant-scoped |
 | Cross-session bus, session lifecycle, MCP catalog | **HyperNexus Go kernel (:7778)** | lanes, bridge | Bus transport is NOT the trust layer — unsigned bus traffic is an unauthenticated hint |
-| Runtime base (Go kernel + Node tenant API), routing | **TormentNexus kernel + LiteLLM/Bifrost** (locked 2026-11-25) | everything | AngelAgent must not duplicate provider/routing plumbing (Gemini's drift warning) |
+| Runtime base (Go kernel + Node tenant API), routing | **TormentNexus kernel + ProxyGW/Bifrost** (locked 2026-11-25) | everything | AngelAgent must not duplicate provider/routing plumbing (Gemini's drift warning) |
 | Sandboxes for the platform (full VM per user) | Locked 2026-11-25 decision | | |
 | Memory/state backend | **Postgres/pgvector** (locked 2026-11-25) | | |
 

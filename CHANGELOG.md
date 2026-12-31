@@ -1028,7 +1028,7 @@ git commit whose message carries the exact version number.
 - **Consolidated dashboard**: one page, four value-ordered areas (Console > Automate > Memory & Agents > Admin) replacing seven fragmented views; every control tooltipped.
 - **Sandbox & VMs panel** (Automate): full lifecycle UI — create, in-guest exec, snapshot, rollback, pause, resume, destroy — for both the workspace dev cell and real Cloud Hypervisor microVMs.
 - **Audit log viewer**, **session checkpoints + subagent list**, **agent heartbeat**, **channel create/join**, **connector delete**, **push unsubscribe**, **memory-backend status** panels (all previously API-only).
-- **System tray** (`deploy/tray/AngelAgentTray.ps1`): stack status + start/restart/stop for backend, LiteLLM, Postgres, WSL VM stack; run tests; "Quit ALL servers & exit".
+- **System tray** (`deploy/tray/AngelAgentTray.ps1`): stack status + start/restart/stop for backend, ProxyGW, Postgres, WSL VM stack; run tests; "Quit ALL servers & exit".
 - **Orchestrators** `deploy/start-all.ps1` / `deploy/stop-all.ps1` (BelowNormal priority everywhere); `deploy/README.md` script map.
 
 ### Changed
@@ -1249,13 +1249,13 @@ See `VERSION.md` — it holds the complete entry for every release back to 0.1.0
 ### Added
 
 - **Hetzner production deploy** (`deploy/deploy-hetzner.sh`): tar-over-ssh sync → pm2 `angelagent` → Nginx SSE-friendly vhost for unitedbeats.net (existing SAN cert), secrets minted/read on-host only. Documented in DEPLOY.md.
-- **Provider-agnostic tool loop**: `OpenAICompatibleProvider.completeTurn/streamTurn` (OpenAI function-calling) + Anthropic↔OpenAI history/tool conversion + `GatewayTurnClient` (generation via tenant provider, tools via kernel MCP). The tool loop now works on litellm/openai-compatible/local providers, not just the kernel — proven live on both ChatGPT (gpt-5.4) and OpenRouter (openrouter/fusion) channels with approval-gated real tool execution.
+- **Provider-agnostic tool loop**: `OpenAICompatibleProvider.completeTurn/streamTurn` (OpenAI function-calling) + Anthropic↔OpenAI history/tool conversion + `GatewayTurnClient` (generation via tenant provider, tools via kernel MCP). The tool loop now works on proxygw/openai-compatible/local providers, not just the kernel — proven live on both ChatGPT (gpt-5.4) and OpenRouter (openrouter/fusion) channels with approval-gated real tool execution.
 - `PUT /api/tenant/provider` section route (provider was creation-only before) + test.
 
 ### Fixed
 
 - Listen gate broke under process managers (pm2's fork wrapper is argv[1]); now test-entry based — server binds under any launcher.
-- Tool-loop metering double-recorded (kernel+litellm labels) and message meta hardcoded `provider:"kernel"`; now single record keyed by the actual client kind.
+- Tool-loop metering double-recorded (kernel+proxygw labels) and message meta hardcoded `provider:"kernel"`; now single record keyed by the actual client kind.
 
 ### Tested (live, <https://unitedbeats.net>)
 

@@ -5,17 +5,17 @@
 # Usage:
 #   .\deploy\stop-all.ps1                # backend only (default)
 #   .\deploy\stop-all.ps1 -All           # everything including the WSL VM stack
-#   .\deploy\stop-all.ps1 -LiteLLM -Postgres
+#   .\deploy\stop-all.ps1 -ProxyGW -Postgres
 param(
   [switch]$All,
   [switch]$Backend,
-  [switch]$LiteLLM,
+  [switch]$ProxyGW,
   [switch]$Postgres,
   [switch]$VmStack
 )
 $ErrorActionPreference = 'Continue'
-if ($All) { $Backend = $LiteLLM = $Postgres = $VmStack = $true }
-if (-not ($Backend -or $LiteLLM -or $Postgres -or $VmStack)) { $Backend = $true }
+if ($All) { $Backend = $ProxyGW = $Postgres = $VmStack = $true }
+if (-not ($Backend -or $ProxyGW -or $Postgres -or $VmStack)) { $Backend = $true }
 
 function Stop-PortOwner([int]$Port, [string]$Name) {
   $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
@@ -36,7 +36,7 @@ function Stop-PortOwner([int]$Port, [string]$Name) {
 }
 
 if ($Backend)  { Stop-PortOwner 4173 'backend' }
-if ($LiteLLM)  { Stop-PortOwner 4000 'litellm' }
+if ($ProxyGW)  { Stop-PortOwner 4000 'proxygw' }
 if ($Postgres) {
   # Prefer a clean pg_ctl shutdown of the dev cluster; fall back to the port owner.
   $pgbin = 'C:\Program Files\PostgreSQL\18\bin'

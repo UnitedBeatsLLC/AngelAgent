@@ -15,7 +15,7 @@ set -euo pipefail
 #   3. Nginx vhost for $DOMAIN -> the backend, SSE/stream-friendly
 #   4. smoke check
 #
-# Inference wiring: provider.kind 'litellm' -> FreeLLM proxy (aimm-freellm.service,
+# Inference wiring: provider.kind 'proxygw' -> FreeLLM proxy (aimm-freellm.service,
 # 127.0.0.1:4000) which fronts BOTH the ChatGPT (OpenAI) and OpenRouter keys.
 # Flip the unit's keys or the tenant provider model to change channels.
 
@@ -60,8 +60,8 @@ ANGELAGENT_DB=$DEST/backend/data/angelagent.db
 ANGELAGENT_AUTH_TOKEN=\$GATEWAY_TOKEN
 ANGELAGENT_SCHEDULER_MS=60000
 ANGELAGENT_A2A_TENANTS=unitedbeats
-LITELLM_BASE_URL=http://127.0.0.1:4000/v1
-LITELLM_API_KEY=\$FREELLM_KEY
+PROXYGW_BASE_URL=http://127.0.0.1:4000/v1
+PROXYGW_API_KEY=\$FREELLM_KEY
 ANGELAGENT_SANDBOX_DRIVER=workspace
 NODE_ENV=production
 PORT=$PORT
@@ -87,8 +87,8 @@ module.exports = {
       ANGELAGENT_SANDBOX_DRIVER: 'workspace',
       ANGELAGENT_AUTH_TOKEN: process.env.ANGELAGENT_AUTH_TOKEN,
       ANGELAGENT_A2A_TENANTS: process.env.ANGELAGENT_A2A_TENANTS || '',
-      LITELLM_BASE_URL: 'http://127.0.0.1:4000/v1',
-      LITELLM_API_KEY: process.env.LITELLM_API_KEY,
+      PROXYGW_BASE_URL: 'http://127.0.0.1:4000/v1',
+      PROXYGW_API_KEY: process.env.PROXYGW_API_KEY,
     },
   }],
 };

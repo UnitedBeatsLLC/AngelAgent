@@ -280,7 +280,7 @@ test("A2 whitelabel admin: brand/persona/roles CRUD validates fail-closed", asyn
 	const putProvider = await call("/api/tenant/provider", {
 		method: "PUT",
 		body: JSON.stringify({
-			provider: { kind: "litellm", model: "gpt-5.4" },
+			provider: { kind: "openai-compatible", model: "gpt-5.4" },
 		}),
 	});
 	assert.equal(putProvider.status, 200);

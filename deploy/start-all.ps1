@@ -5,12 +5,12 @@
 #
 # Usage:
 #   .\deploy\start-all.ps1                 # backend only (default hot path)
-#   .\deploy\start-all.ps1 -All            # backend + LiteLLM + Postgres + WSL VM stack
+#   .\deploy\start-all.ps1 -All            # backend + ProxyGW + Postgres + WSL VM stack
 #   .\deploy\start-all.ps1 -Backend -Postgres
 param(
   [switch]$All,
   [switch]$Backend,
-  [switch]$LiteLLM,
+  [switch]$ProxyGW,
   [switch]$Postgres,
   [switch]$VmStack
 )
@@ -18,8 +18,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $logDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-if ($All) { $Backend = $LiteLLM = $Postgres = $VmStack = $true }
-if (-not ($Backend -or $LiteLLM -or $Postgres -or $VmStack)) { $Backend = $true }
+if ($All) { $Backend = $ProxyGW = $Postgres = $VmStack = $true }
+if (-not ($Backend -or $ProxyGW -or $Postgres -or $VmStack)) { $Backend = $true }
 
 function Test-Port([int]$Port) {
   return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
@@ -61,9 +61,9 @@ if ($Backend) {
   }
 }
 
-if ($LiteLLM) {
-  if (Test-Port 4000) { Write-Host '[litellm] already listening on :4000' }
-  else { & "$PSScriptRoot\litellm\start-litellm.ps1" }
+if ($ProxyGW) {
+  if (Test-Port 4000) { Write-Host '[proxygw] already listening on :4000' }
+  else { & "$PSScriptRoot\proxygw\start-proxygw.ps1" }
 }
 
 if ($Postgres) {

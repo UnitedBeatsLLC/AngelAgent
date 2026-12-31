@@ -26,8 +26,8 @@ async function boot() {
 	// so the tests exercise only what the TENANT carries.
 	delete process.env.ANGELAGENT_KERNEL_URL;
 	delete process.env.ANGELAGENT_KERNEL_MODEL;
-	delete process.env.LITELLM_BASE_URL;
-	delete process.env.LITELLM_MODEL;
+	delete process.env.PROXYGW_BASE_URL;
+	delete process.env.PROXYGW_MODEL;
 	const { server, store } = await import(
 		`../backend/src/server.js?boot=${crypto.randomBytes(6).toString("hex")}`
 	);
@@ -116,7 +116,7 @@ test("A: catalog discovery (slash ids survive) + per-model answers via the provi
 		body: JSON.stringify({
 			id: "lit-1",
 			brand: { displayName: "Lit" },
-			provider: { kind: "litellm", baseUrl: url + "/v1", apiKey: "k", model: "fallback-model" },
+			provider: { kind: "openai-compatible", baseUrl: url + "/v1", apiKey: "k", model: "fallback-model" },
 		}),
 	});
 	assert.ok([200, 201].includes(prov.status), `provision (got ${prov.status})`);
@@ -148,7 +148,7 @@ test("B: all-failed council THROWS 502 (no silently empty synthesis)", async (t)
 		members: [],
 		flowRules: [],
 		pinnedFlows: [],
-		provider: { kind: "litellm", baseUrl: "http://127.0.0.1:1/v1", model: "m" },
+		provider: { kind: "openai-compatible", baseUrl: "http://127.0.0.1:1/v1", model: "m" },
 	});
 	const out = await request("/api/council", {
 		method: "POST",

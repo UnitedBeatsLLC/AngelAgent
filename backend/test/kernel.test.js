@@ -516,13 +516,13 @@ test("sqlite store round-trips tenants, sessions, and facts", async () => {
 	b.close();
 });
 
-test("litellm provider kind maps to the OpenAI-compatible adapter", async () => {
+test("openai-compatible provider kind maps to the OpenAI-compatible adapter", async () => {
 	const { providerForTenant } = await import("../src/gateway.js");
 	const p = providerForTenant(
-		{ provider: { kind: "litellm", model: "any-model" } },
+		{ provider: { kind: "openai-compatible", baseUrl: "http://127.0.0.1:4000/v1", model: "any-model" } },
 		{},
 	);
-	assert.equal(p.kind, "litellm");
+	assert.equal(p.kind, "openai-compatible");
 	assert.match(p.baseUrl, /127\.0\.0\.1:4000/);
 });
 
@@ -740,16 +740,6 @@ test("guest exec retries only the boot-window not-ready signal", async () => {
 		() => execGuestWithBootRetry("echo up", dead, { attempts: 2, graceMs: 5 }),
 		/ECONNREFUSED/,
 	);
-});
-
-test("litellm deploy config routes angelagent-kernel to the kernel", async () => {
-	const { readFileSync } = await import("node:fs");
-	const yaml = readFileSync(
-		new URL("../../deploy/litellm/config.yaml", import.meta.url),
-		"utf8",
-	);
-	assert.match(yaml, /model_name: angelagent-kernel/);
-	assert.match(yaml, /127\.0\.0\.1:7778/);
 });
 
 process.env.ANGELAGENT_CONFIG_ROOT = join(
@@ -2236,10 +2226,10 @@ test("gateway tool loop: OpenAI conversion + provider-agnostic turn client", asy
 	});
 	assert.equal(parsed[0].input.k, 2);
 	// Turn client: tools delegate to the tool host (kernel MCP), generation to
-	// the provider (litellm/openai-compatible), usage metered per turn.
+	// the provider (openai-compatible), usage metered per turn.
 	const calls = [];
 	const provider = {
-		kind: "litellm",
+		kind: "openai-compatible",
 		async completeTurn() {
 			return {
 				text: "done",
@@ -2479,11 +2469,11 @@ test("provision preserves operator-set provider across re-provisions", async () 
 	// operator sets real inference
 	store.putTenant({
 		...store.getTenant("prov-keep"),
-		provider: { kind: "litellm", model: "openrouter/fusion" },
+		provider: { kind: "openai-compatible", model: "openrouter/fusion" },
 	});
 	// re-provisioning (the tenant-zero flow) must NOT reset it to mock
 	provisionHierarchy(store, null, h);
-	assert.equal(store.getTenant("prov-keep").provider.kind, "litellm");
+	assert.equal(store.getTenant("prov-keep").provider.kind, "openai-compatible");
 	assert.equal(
 		store.getTenant("prov-keep").provider.model,
 		"openrouter/fusion",

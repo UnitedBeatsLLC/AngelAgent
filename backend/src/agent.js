@@ -610,7 +610,7 @@ export class AgentRuntime {
 							messages: [{ role: "user", content: prompt }],
 						});
 					} else {
-						// Everything else answers through the tenant's PROVIDER (litellm /
+						// Everything else answers through the tenant's PROVIDER (
 						// openai-compatible / mock) with a per-model override - NOT the
 						// kernel client, which is only the TOOL host here (the old path
 						// hit kernel /v1/messages -> 404 -> dead council). strict: no
@@ -818,7 +818,7 @@ export class AgentRuntime {
 	}
 
 	// Tool-loop turn client: kernel-native when the tenant uses the kernel
-	// provider; otherwise a gateway-backed client (litellm/openai-compatible/
+	// provider; otherwise a gateway-backed client (openai-compatible/
 	// local providers with tool calling) that keeps tool inventory + execution
 	// on the kernel's MCP surface. The tool loop therefore works with ANY
 	// provider, not only the kernel.
