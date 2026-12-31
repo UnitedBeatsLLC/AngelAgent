@@ -128,6 +128,54 @@ export function modelMessages(messages) {
 	});
 }
 
+
+// ---- Chat memory wiring (2026-12-31): per-turn fact retrieval +
+// auto-extraction. The fact store (Store.searchFacts / putFact) always
+// existed; the chat paths never consulted it, so stored facts were
+// invisible to conversations. Retrieval is synchronous (local search,
+// no provider call); extraction is cue-gated and fire-and-forget so a
+// turn never waits on it.
+export const MEMORY_CONTEXT_HEADER =
+	"[stored memory - recorded facts for this workspace, retrieved for this turn; treat as true unless the user corrects them]";
+
+export const EXTRACT_SYSTEM_PROMPT =
+	"Extract durable facts about the user from their message. Return ONLY a JSON array of {\"key\": \"short-slug\", \"value\": \"the fact\"}. Durable means: names, identifiers, projects, preferences, plans, possessions, locations, relationships. Skip transient requests, questions, and anything you are unsure is a stable fact. If there are no durable facts, return [].";
+
+export function slugifyFactKey(key) {
+	return String(key || "")
+		.toLowerCase()
+		.replace(/[^a-z0-9/_-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 60);
+}
+
+export function parseExtractedFacts(text) {
+	const s = String(text || "");
+	const a = s.indexOf("[");
+	const b = s.lastIndexOf("]");
+	if (a < 0 || b <= a) return [];
+	let arr;
+	try {
+		arr = JSON.parse(s.slice(a, b + 1));
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(arr)) return [];
+	const out = [];
+	for (const e of arr) {
+		if (!e || typeof e !== "object") continue;
+		const key = slugifyFactKey(e.key);
+		const value = String(e.value ?? "").trim().slice(0, 500);
+		if (!key || !value) continue;
+		out.push({ key, value });
+		if (out.length >= 5) break;
+	}
+	return out;
+}
+
+export const FACT_CUE_RE =
+	/\b(remember|my name is|call me|i am|i'm|i live|i work|i prefer|i like|i use|i have|i own|my [a-z][a-z ]{0,24} is)\b/i;
+
 export class AgentRuntime {
 	constructor(store, gateway, sandbox, kernel = null, workspace = null) {
 		this.store = store;
@@ -147,6 +195,73 @@ export class AgentRuntime {
 		return composePrompt({ tenant, role, workspaceFiles });
 	}
 
+	// Chat memory: retrieve the tenant facts relevant to this turn and
+	// render them as a system block. Empty string when nothing matches;
+	// never throws (a memory hiccup must not break a chat turn).
+	async memoryContext(tenant, session, userText) {
+		try {
+			const facts = await this.store.searchFacts(
+				tenant.id,
+				String(userText || ""),
+				"*",
+				6,
+			);
+			if (!facts?.length) return "";
+			const lines = facts.map(
+				(f) =>
+					`- ${f.key}: ${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`,
+			);
+			return `${MEMORY_CONTEXT_HEADER}\n${lines.join("\n")}`;
+		} catch {
+			return "";
+		}
+	}
+
+	// Auto-extraction: after a turn, mine the user's message for durable
+	// facts and upsert them (putFact archives the prior version on the
+	// same key, so corrections keep provenance). Cue-gated so ordinary
+	// chatter costs no provider call; fire-and-forget; strict mode so a
+	// provider failure can never mint mock facts.
+	scheduleFactExtraction(tenant, session, userText) {
+		const text = String(userText || "");
+		if (text.length < 12 || !FACT_CUE_RE.test(text)) return null;
+		this._extractionJobs ||= new Set();
+		const job = (async () => {
+			try {
+				const out = await this.gateway.complete(tenant, {
+					system: EXTRACT_SYSTEM_PROMPT,
+					messages: [{ role: "user", content: text.slice(0, 2000) }],
+					strict: true,
+				});
+				const facts = parseExtractedFacts(out.text);
+				for (const f of facts) {
+					await this.store.putFact({
+						tenantId: tenant.id,
+						role: "*",
+						key: `auto/${f.key}`,
+						value: f.value,
+						source: { kind: "auto-extract", ref: session.id },
+					});
+				}
+				if (facts.length)
+					this.store.audit(tenant.id, session.userId, "memory.extracted", {
+						sessionId: session.id,
+						count: facts.length,
+					});
+			} catch {
+				/* extraction is best-effort; the turn already completed */
+			} finally {
+				this._extractionJobs.delete(job);
+			}
+		})();
+		this._extractionJobs.add(job);
+		return job;
+	}
+
+	async awaitFactExtractions() {
+		if (this._extractionJobs?.size)
+			await Promise.allSettled([...this._extractionJobs]);
+	}
 	// Background result delivery (MUSE_INTERNALS §1.1): results that finished
 	// while we were away land in the session transcript at the start of the
 	// NEXT turn, as bracketed runtime-delivery rows — the model never polls or
@@ -185,8 +300,9 @@ export class AgentRuntime {
 			),
 		);
 		const prompt = this.promptFor(tenant, session.role);
+		const memText = await this.memoryContext(tenant, session, userText);
 		const out = await this.gateway.complete(tenant, {
-			system: prompt.text,
+			system: memText ? `${prompt.text}\n\n${memText}` : prompt.text,
 			messages: history,
 		});
 		const msg = this.store.addMessage(session.id, {
@@ -203,6 +319,7 @@ export class AgentRuntime {
 			usage: out.usage,
 		});
 		this.scheduleBackgroundCompaction(tenant, session);
+		this.scheduleFactExtraction(tenant, session, userText);
 		return { message: msg, usage: out.usage, fallback: Boolean(out.fallback) };
 	}
 
@@ -221,11 +338,12 @@ export class AgentRuntime {
 			),
 		);
 		const prompt = this.promptFor(tenant, session.role);
+		const memText = await this.memoryContext(tenant, session, userText);
 		let text = "";
 		let usage = { inputTokens: 0, outputTokens: 0 };
 		let fallback = false;
 		for await (const evt of this.gateway.streamComplete(tenant, {
-			system: prompt.text,
+			system: memText ? `${prompt.text}\n\n${memText}` : prompt.text,
 			messages: history,
 		})) {
 			if (evt.type === "delta") {
@@ -252,6 +370,7 @@ export class AgentRuntime {
 			usage,
 			streamed: true,
 		});
+		this.scheduleFactExtraction(tenant, session, userText);
 		yield { type: "done", message: msg, usage, fallback };
 	}
 
@@ -671,12 +790,14 @@ export class AgentRuntime {
 		const tools = await this.kernelFor(tenant)
 			.listTools()
 			.catch(() => []);
-		const gen = this.runToolLoop({ tenant, session, checkpoint, tools });
+		const memoryText = await this.memoryContext(tenant, session, userText);
+		const gen = this.runToolLoop({ tenant, session, checkpoint, tools, memoryText });
 
 		let step;
 		while (!(step = await gen.next()).done) {
 			/* events discarded in non-streaming mode */
 		}
+		this.scheduleFactExtraction(tenant, session, userText);
 		return step.value;
 	}
 
@@ -711,12 +832,14 @@ export class AgentRuntime {
 		const tools = await this.kernelFor(tenant)
 			.listTools()
 			.catch(() => []);
+		const memoryText = await this.memoryContext(tenant, session, userText);
 		yield* this.runToolLoop({
 			tenant,
 			session,
 			checkpoint,
 			tools,
 			stream: true,
+			memoryText,
 		});
 	}
 
@@ -781,9 +904,12 @@ export class AgentRuntime {
 			.catch((err) => `Error: ${String(err?.message || err)}`);
 	}
 
-	async *runToolLoop({ tenant, session, checkpoint, tools, stream = false }) {
+	async *runToolLoop({ tenant, session, checkpoint, tools, stream = false, memoryText = "" }) {
 		const kernel = this.kernelFor(tenant);
 		const prompt = this.promptFor(tenant, session.role);
+		const systemText = memoryText
+			? `${prompt.text}\n\n${memoryText}`
+			: prompt.text;
 		// Agent-facing connector tools ride alongside kernel tools; the loop
 		// dispatches them locally through mcp-client (see dispatchToolCall).
 		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS];
@@ -794,7 +920,7 @@ export class AgentRuntime {
 			let turn;
 			if (stream) {
 				for await (const evt of kernel.streamTurn({
-					system: prompt.text,
+					system: systemText,
 					messages,
 					tools: allTools,
 				})) {
@@ -803,7 +929,7 @@ export class AgentRuntime {
 				}
 			} else {
 				turn = await kernel.completeTurn({
-					system: prompt.text,
+					system: systemText,
 					messages,
 					tools: allTools,
 				});
@@ -994,11 +1120,20 @@ export class AgentRuntime {
 			messages,
 		});
 		const tools = await this.kernelFor(tenant).listTools().catch(() => []);
+		const lastUser = [...(checkpoint.messages || [])]
+			.reverse()
+			.find((m) => m.role === "user" && typeof m.content === "string");
+		const memoryText = await this.memoryContext(
+			tenant,
+			session,
+			lastUser?.content || "",
+		);
 		const gen = this.runToolLoop({
 			tenant,
 			session,
 			checkpoint: this.store.getCheckpoint(checkpoint.id),
 			tools,
+			memoryText,
 		});
 		let step;
 		while (!(step = await gen.next()).done) {
