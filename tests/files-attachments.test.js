@@ -59,7 +59,10 @@ test("fold notes images honestly without inlining", async () => {
 	});
 	const out = await foldAttachments("tenant-a", "look", [meta.id]);
 	assert.match(out, /\[Attached image: pic\.png/);
-	assert.match(out, /not passed to the model/);
+	// 2026-12-31: images ARE passed to the model now, via the rich fold
+	// (foldAttachmentsRich in the chat paths). This text-only fold must
+	// still note the image WITHOUT inlining its base64 payload.
+	assert.ok(!out.includes(b64("not-a-real-png")), "text fold must not inline image bytes");
 });
 
 test("path-traversal ids are rejected at the module boundary", async () => {

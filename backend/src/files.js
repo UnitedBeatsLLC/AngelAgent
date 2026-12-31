@@ -95,10 +95,44 @@ export async function foldAttachments(tenantId, userText, attachments) {
 					: content;
 			out += `\n\n[Attached file: ${meta.name}]\n\`\`\`\n${capped}\n\`\`\``;
 		} else if (/^image\//.test(meta.mime)) {
-			out += `\n\n[Attached image: ${meta.name} (${meta.mime}, ${meta.size} bytes) - stored with this message; its visual content is not passed to the model in this version.]`;
+			out += `\n\n[Attached image: ${meta.name} (${meta.mime}, ${meta.size} bytes)]`;
 		} else {
 			out += `\n\n[Attached file: ${meta.name} (${meta.mime}, ${meta.size} bytes) - stored with this message; binary content is not passed to the model.]`;
 		}
 	}
 	return used ? out : String(userText);
+}
+
+// Rich fold (2026-12-31, vision pass-through): like foldAttachments, but
+// image attachments come back as base64 parts so the chat paths can put
+// them in front of a vision-capable model instead of only noting them.
+// Text files still fold into the text; binaries keep the honest note.
+export async function foldAttachmentsRich(tenantId, userText, attachments) {
+	const images = [];
+	let out = String(userText);
+	let used = 0;
+	for (const id of (attachments || []).slice(0, 6)) {
+		const meta = await readFileMeta(String(id));
+		if (!meta || meta.tenantId !== tenantId) continue;
+		used++;
+		if (isTextFile(meta)) {
+			const content = (await readFileBytes(meta.id)).toString("utf8");
+			const capped =
+				content.length > 24_000
+					? content.slice(0, 24_000) + "\n[truncated at 24000 chars]"
+					: content;
+			out += `\n\n[Attached file: ${meta.name}]\n\`\`\`\n${capped}\n\`\`\``;
+		} else if (/^image\//.test(meta.mime)) {
+			const bytes = await readFileBytes(meta.id);
+			images.push({
+				mediaType: meta.mime,
+				dataBase64: bytes.toString("base64"),
+				name: meta.name,
+			});
+			out += `\n\n[Attached image: ${meta.name}]`;
+		} else {
+			out += `\n\n[Attached file: ${meta.name} (${meta.mime}, ${meta.size} bytes) - stored with this message; binary content is not passed to the model.]`;
+		}
+	}
+	return { text: used ? out : String(userText), images };
 }

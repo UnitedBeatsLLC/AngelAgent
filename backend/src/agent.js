@@ -1,7 +1,7 @@
 // Agent runtime (ARCHITECTURE.md #2): sessions, side chats, heartbeat tick,
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
-import { foldAttachments } from "./files.js";
+import { foldAttachments, foldAttachmentsRich } from "./files.js";
 import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS, MEMORY_TOOL_DEFS } from "./tools.js";
 import { KernelClient } from "./kernel.js";
 import { clientForConnector } from "./mcp-client.js";
@@ -122,6 +122,17 @@ export function withTimeTag(content, ts = new Date()) {
 export function modelMessages(messages) {
 	return (messages || []).map((m) => {
 		if (m.role === "user" && m.ts && !DELIVERY_RE.test(String(m.content ?? ""))) {
+			if (Array.isArray(m.content)) {
+				let tagged = false;
+				const content = m.content.map((b) => {
+					if (!tagged && b?.type === "text") {
+						tagged = true;
+						return { ...b, text: withTimeTag(b.text, m.ts) };
+					}
+					return b;
+				});
+				return { role: "user", content };
+			}
 			return { role: "user", content: withTimeTag(m.content, m.ts) };
 		}
 		return { role: m.role, content: m.content };
@@ -198,6 +209,35 @@ export class AgentRuntime {
 	// Chat memory: retrieve the tenant facts relevant to this turn and
 	// render them as a system block. Empty string when nothing matches;
 	// never throws (a memory hiccup must not break a chat turn).
+	// Attachment folding for one turn (2026-12-31 vision pass-through):
+	// returns the plain text (for memory extraction / audit) and the
+	// stored message content - a block array with Anthropic-shaped image
+	// blocks when images are attached, else the plain string.
+	async foldTurnContent(tenant, userText, attachments) {
+		const plain = String(userText ?? "");
+		if (!attachments?.length) return { text: plain, content: plain };
+		const { text, images } = await foldAttachmentsRich(
+			tenant.id,
+			plain,
+			attachments,
+		);
+		if (!images.length) return { text, content: text };
+		return {
+			text,
+			content: [
+				{ type: "text", text },
+				...images.map((im) => ({
+					type: "image",
+					source: {
+						type: "base64",
+						media_type: im.mediaType,
+						data: im.dataBase64,
+					},
+				})),
+			],
+		};
+	}
+
 	async memoryContext(tenant, session, userText) {
 		try {
 			const facts = await this.store.searchFacts(
@@ -288,10 +328,10 @@ export class AgentRuntime {
 	}
 
 	async chat({ tenant, session, userText, attachments }) {
-		if (attachments && attachments.length)
-			userText = await foldAttachments(tenant.id, userText, attachments);
+		const folded = await this.foldTurnContent(tenant, userText, attachments);
+		userText = folded.text;
 		this.flushDeliveries(session.id);
-		this.store.addMessage(session.id, { role: "user", content: userText });
+		this.store.addMessage(session.id, { role: "user", content: folded.content });
 		const history = modelMessages(
 			trimHistory(
 				this.store
@@ -326,10 +366,10 @@ export class AgentRuntime {
 	// Streaming variant of chat(): yields delta events as the provider produces
 	// them, persists the assembled assistant message at the end (SPEC B1).
 	async *chatStream({ tenant, session, userText, attachments }) {
-		if (attachments && attachments.length)
-			userText = await foldAttachments(tenant.id, userText, attachments);
+		const folded = await this.foldTurnContent(tenant, userText, attachments);
+		userText = folded.text;
 		this.flushDeliveries(session.id);
-		this.store.addMessage(session.id, { role: "user", content: userText });
+		this.store.addMessage(session.id, { role: "user", content: folded.content });
 		const history = modelMessages(
 			trimHistory(
 				this.store
@@ -761,10 +801,10 @@ export class AgentRuntime {
 	}
 
 	async chatWithTools({ tenant, session, userText, attachments }) {
-		if (attachments && attachments.length)
-			userText = await foldAttachments(tenant.id, userText, attachments);
+		const folded = await this.foldTurnContent(tenant, userText, attachments);
+		userText = folded.text;
 		this.flushDeliveries(session.id);
-		this.store.addMessage(session.id, { role: "user", content: userText });
+		this.store.addMessage(session.id, { role: "user", content: folded.content });
 		const history = modelMessages(
 			await this.compactedHistory(
 				tenant,
@@ -803,10 +843,10 @@ export class AgentRuntime {
 
 	// Streaming variant: yields delta / tool / approval_required / done events.
 	async *chatWithToolsStream({ tenant, session, userText, attachments }) {
-		if (attachments && attachments.length)
-			userText = await foldAttachments(tenant.id, userText, attachments);
+		const folded = await this.foldTurnContent(tenant, userText, attachments);
+		userText = folded.text;
 		this.flushDeliveries(session.id);
-		this.store.addMessage(session.id, { role: "user", content: userText });
+		this.store.addMessage(session.id, { role: "user", content: folded.content });
 		const history = modelMessages(
 			await this.compactedHistory(
 				tenant,

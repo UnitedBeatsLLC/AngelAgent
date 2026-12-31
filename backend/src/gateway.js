@@ -57,7 +57,7 @@ export class OpenAICompatibleProvider {
 				model: model || this.model,
 				messages: [
 					...(system ? [{ role: "system", content: system }] : []),
-					...messages,
+					...messages.map((m) => ({ role: m.role, content: wireContent(m.content) })),
 				],
 			}),
 		});
@@ -222,7 +222,7 @@ export class OpenAICompatibleProvider {
 				stream: true,
 				messages: [
 					...(system ? [{ role: "system", content: system }] : []),
-					...messages,
+					...messages.map((m) => ({ role: m.role, content: wireContent(m.content) })),
 				],
 			}),
 		});
@@ -273,6 +273,29 @@ export class OpenAICompatibleProvider {
 	}
 }
 
+// One message content for the OpenAI wire: strings pass through; block
+// arrays convert text blocks and IMAGE blocks (Anthropic shape ->
+// image_url data URIs) so vision attachments reach multimodal models
+// (2026-12-31 vision pass-through). Other block types are dropped here;
+// tool-shaped histories go through toOpenAIMessages instead.
+export function wireContent(content) {
+	if (typeof content === "string" || content == null) return content ?? "";
+	if (!Array.isArray(content)) return String(content);
+	const parts = [];
+	for (const b of content) {
+		if (b?.type === "text" && b.text) parts.push({ type: "text", text: b.text });
+		else if (b?.type === "image" && b.source?.data)
+			parts.push({
+				type: "image_url",
+				image_url: {
+					url: `data:${b.source.media_type || "image/png"};base64,${b.source.data}`,
+				},
+			});
+	}
+	if (!parts.length) return "";
+	if (parts.length === 1 && parts[0].type === "text") return parts[0].text;
+	return parts;
+}
 // ---- internal (Anthropic-shaped) <-> OpenAI wire conversion ----
 
 function safeJson(s) {
@@ -323,6 +346,14 @@ export function toOpenAIMessages(messages) {
 			.filter((b) => b.type === "text" && b.text)
 			.map((b) => b.text)
 			.join("");
+		const imageParts = blocks
+			.filter((b) => b.type === "image" && b.source?.data)
+			.map((b) => ({
+				type: "image_url",
+				image_url: {
+					url: `data:${b.source.media_type || "image/png"};base64,${b.source.data}`,
+				},
+			}));
 		const calls = blocks
 			.filter((b) => b.type === "tool_use")
 			.map((b) => ({
@@ -330,10 +361,12 @@ export function toOpenAIMessages(messages) {
 				type: "function",
 				function: { name: b.name, arguments: JSON.stringify(b.input || {}) },
 			}));
-		if (text || calls.length) {
+		if (text || calls.length || imageParts.length) {
 			out.push({
 				role: m.role,
-				content: text || null,
+				content: imageParts.length
+					? [...(text ? [{ type: "text", text }] : []), ...imageParts]
+					: text || null,
 				...(calls.length ? { tool_calls: calls } : {}),
 			});
 		}
