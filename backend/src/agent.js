@@ -2,7 +2,7 @@
 // tool gating through approvals. One session model across web/phone clients.
 import { composePrompt } from "./prompts.js";
 import { foldAttachments, foldAttachmentsRich } from "./files.js";
-import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS, MEMORY_TOOL_DEFS } from "./tools.js";
+import { toolAllowed, classifyKernelTool, CONNECTOR_TOOL_DEFS, MEMORY_TOOL_DEFS, ARTIFACT_TOOL_DEFS } from "./tools.js";
 import { KernelClient } from "./kernel.js";
 import { clientForConnector } from "./mcp-client.js";
 import { GatewayTurnClient, providerForTenant } from "./gateway.js";
@@ -970,6 +970,44 @@ export class AgentRuntime {
 			const chain = this.store.explainFact(String(call.input?.id || ""));
 			return JSON.stringify(chain ?? { error: "fact not found" });
 		}
+		// Tenant-local artifact tools (parity S2 canvas): create/read
+		// against the tenant artifact store, fail-soft like memory above.
+		if (call.name === "artifact.create") {
+			const title = String(call.input?.title || "").trim();
+			if (!title) return "Error: artifact.create requires a title";
+			const a = this.store.createArtifact({
+				tenantId: tenant.id,
+				sessionId: call.input?.sessionId
+					? String(call.input.sessionId)
+					: null,
+				title,
+				kind: String(call.input?.kind || "markdown"),
+				content: String(call.input?.content ?? ""),
+			});
+			this.store.audit(tenant.id, "agent", "artifact.created", {
+				artifactId: a.id,
+				title: a.title,
+				kind: a.kind,
+			});
+			return JSON.stringify({
+				ok: true,
+				id: a.id,
+				title: a.title,
+				kind: a.kind,
+			});
+		}
+		if (call.name === "artifact.read") {
+			const a = this.store.getArtifact(String(call.input?.id || ""));
+			if (!a || a.tenantId !== tenant.id)
+				return "Error: artifact not found";
+			return JSON.stringify({
+				id: a.id,
+				title: a.title,
+				kind: a.kind,
+				content: a.content,
+				updatedAt: a.updatedAt,
+			});
+		}
 		} catch (err) {
 			return `Error: ${String(err?.message || err)}`;
 		}
@@ -987,7 +1025,7 @@ export class AgentRuntime {
 			: prompt.text;
 		// Agent-facing connector tools ride alongside kernel tools; the loop
 		// dispatches them locally through mcp-client (see dispatchToolCall).
-		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS, ...MEMORY_TOOL_DEFS];
+		const allTools = [...(tools || []), ...CONNECTOR_TOOL_DEFS, ...MEMORY_TOOL_DEFS, ...ARTIFACT_TOOL_DEFS];
 		let messages = checkpoint.messages;
 		let iteration = checkpoint.iteration || 0;
 		while (iteration < MAX_TOOL_ITERATIONS) {

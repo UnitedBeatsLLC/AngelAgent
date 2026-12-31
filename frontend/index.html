@@ -204,6 +204,7 @@
               <span class="menu-sep" aria-hidden="true"></span>
               <button id="topPricing" type="button" title="See the pricing: $1 trial, then per-seat plans">Pricing</button>
               <button id="topSignin" type="button" title="Sign in with your gateway token">Sign in</button>
+              <button id="topArtifacts" type="button" title="Open the artifacts panel: documents, code, and pages your agent created in this workspace">Artifacts</button>
               <a id="topTrial" href="/?view=signup" class="primary btn-link" title="Start your $1 trial — 14 days, up to 5 seats, cancel anytime">Start $1 trial</a>
               <span class="menu-sep" aria-hidden="true"></span>
               <div class="sidebar-foot family">
@@ -427,6 +428,7 @@
           <div id="chatStatus" class="chat-status">
             Online · loading workspace details…
           </div>
+          <button id="artifactsBtn" type="button" class="artifacts-open-btn" title="Open the artifacts panel: documents, code, and pages your agent created for this conversation">Artifacts</button>
         </div>
         <div
           id="messages"
@@ -1621,6 +1623,25 @@
       </section>
       <footer id="aa-warranty-footer" style="border-top:1px solid var(--line,rgba(128,128,128,.35));padding:18px 20px 10px;text-align:center;font-size:13px;color:var(--muted,#888)"><p style="margin:0">All software here is provided 'as is', without warranty of any kind. <a href="#warranty">Warranty disclaimer</a> &middot; <a href="https://unitedbeats.org/legal/">Full text at unitedbeats.org/legal</a></p></footer>
 <section id="warranty" style="max-width:1100px;margin:0 auto;padding:2px 20px 14px;font-size:10.5px;line-height:1.5;color:var(--muted,#888);text-align:center"><p style="margin:0">Warranty disclaimer: THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT; IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></section>
+      <!-- ============ ARTIFACTS: canvas panel (parity S2) ============ -->
+      <div id="artifactsPanel" class="artifacts-panel hidden" role="dialog" aria-label="Artifacts panel">
+        <div class="artifacts-head">
+          <strong>Artifacts</strong>
+          <span id="artifactsScope" class="artifacts-scope"></span>
+          <button id="artifactsClose" type="button" class="icon-btn" title="Close the artifacts panel">&times;</button>
+        </div>
+        <div class="artifacts-body">
+          <div id="artifactsList" class="artifacts-list"></div>
+          <div class="artifact-view">
+            <div class="artifact-view-head">
+              <span id="artifactViewTitle" class="artifact-view-title"></span>
+              <span id="artifactViewKind" class="artifact-kind"></span>
+              <button id="artifactDelete" type="button" class="artifact-delete hidden" title="Delete this artifact from the workspace">Delete</button>
+            </div>
+            <div id="artifactContent" class="artifact-content"></div>
+          </div>
+        </div>
+      </div>
 </main>
     <script type="module" src="ui_mode.js"></script>
     <script src="scroll_physics.js"></script>

@@ -9,6 +9,9 @@ export const emptyDb = () => ({
   approvals: {}, facts: {}, audit: [], checkpoints: {}, connectors: {},
   agents: {}, channels: {}, secureMessages: [], nonces: {},
   settings: {}, pushSubs: [], spaces: {},
+  // Artifacts (parity S2 canvas): tenant-owned content documents the
+  // agent or user publishes into the workspace panel. Keyed by id.
+  artifacts: {},
   // Fix 3 observation log (observations.js): verified surface.observation
   // records, tenant-scoped, retention-capped per tenant.
   observations: [],
@@ -220,6 +223,44 @@ export class Store {
   getSpace(id) { return this.db.spaces[id] || null; }
   listSpaces(tenantId) { return Object.values(this.db.spaces).filter(s => s.tenantId === tenantId); }
   deleteSpace(id) { if (!this.db.spaces[id]) return false; delete this.db.spaces[id]; this.save(); return true; }
+
+  // ---- artifacts (parity S2 canvas) ----
+  // Tenant-scoped fail-closed like facts/tasks: getArtifact is id-only
+  // (id-addressed routes verify ownership before returning, the tasks
+  // PATCH/DELETE doctrine); list/update/delete take the tenant and
+  // refuse foreign rows outright.
+  createArtifact({ tenantId, sessionId = null, title, kind = 'markdown', content = '' }) {
+    const kinds = ['markdown', 'code', 'html', 'text'];
+    const a = {
+      id: this.id(), tenantId, sessionId,
+      title: String(title || 'Untitled'),
+      kind: kinds.includes(kind) ? kind : 'markdown',
+      content: String(content ?? ''),
+      createdAt: this.now(), updatedAt: this.now(),
+    };
+    (this.db.artifacts ||= {})[a.id] = a; this.save(); return a;
+  }
+  getArtifact(id) { return (this.db.artifacts || {})[id] || null; }
+  listArtifacts(tenantId, sessionId = null) {
+    return Object.values(this.db.artifacts || {})
+      .filter(a => a.tenantId === tenantId && (!sessionId || a.sessionId === sessionId))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  updateArtifact(id, tenantId, patch) {
+    const a = (this.db.artifacts || {})[id];
+    if (!a || a.tenantId !== tenantId) return null;
+    const kinds = ['markdown', 'code', 'html', 'text'];
+    const { id: _id, tenantId: _t, createdAt: _c, ...rest } = patch || {};
+    if (rest.kind !== undefined && !kinds.includes(rest.kind)) delete rest.kind;
+    if (rest.title !== undefined) rest.title = String(rest.title);
+    if (rest.content !== undefined) rest.content = String(rest.content ?? '');
+    Object.assign(a, rest, { updatedAt: this.now() }); this.save(); return a;
+  }
+  deleteArtifact(id, tenantId) {
+    const a = (this.db.artifacts || {})[id];
+    if (!a || a.tenantId !== tenantId) return false;
+    delete this.db.artifacts[id]; this.save(); return true;
+  }
 
   // ---- settings + push subscriptions ----
   getSetting(key) { return this.db.settings[key] ?? null; }
@@ -642,6 +683,7 @@ export class Store {
     purged.pairing = sweep(this.db.pairing);
     purged.connectorTokens = sweep(this.db.connectorTokens);
     purged.spaces = sweep(this.db.spaces);
+    purged.artifacts = sweep((this.db.artifacts ||= {}));
 
     // audit rows for the tenant go too (they can carry content detail); the
     // tombstone below is the retained evidence of the deletion itself

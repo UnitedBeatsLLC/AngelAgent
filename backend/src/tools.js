@@ -11,6 +11,8 @@ export const TOOL_REGISTRY = [
   { name: 'message.send', scope: 'comms', approvalClass: 'send', description: 'Send a message outside the tenant (email/DM/SMS)' },
   { name: 'purchase.create', scope: 'money', approvalClass: 'purchase', description: 'Create a purchase/payment' },
   { name: 'record.delete', scope: 'data', approvalClass: 'delete', description: 'Delete a tenant record' },
+  { name: 'artifact.create', scope: 'artifacts', approvalClass: null, description: 'Create an artifact (markdown/code/html/text) in the workspace canvas panel' },
+  { name: 'artifact.read', scope: 'artifacts', approvalClass: null, description: 'Read an artifact by id from the workspace canvas panel' },
 ];
 
 // Agent-facing connector tools (A9 follow-up): the tool loop dispatches these
@@ -91,6 +93,38 @@ export const MEMORY_TOOL_DEFS = [
     },
   },
 ];
+// Tenant-local artifact tools (parity S2 canvas): executed by the agent
+// runtime against the tenant artifact store, never through the kernel.
+// artifact.create/read carry approvalClass null in the registry - they
+// only touch the tenant's own panel content, so no gate.
+export const ARTIFACT_TOOL_DEFS = [
+  {
+    name: 'artifact.create',
+    description: 'Create an artifact in the workspace canvas panel: a titled document the user can open beside the chat. Use for reports, drafts, code, pages, or any sizable content worth keeping visible instead of burying in a chat message.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        kind: { type: 'string', enum: ['markdown', 'code', 'html', 'text'], description: 'How the panel renders it (default markdown)' },
+        content: { type: 'string' },
+        sessionId: { type: 'string', description: 'Optional session id to attach the artifact to' },
+      },
+      required: ['title', 'content'],
+    },
+  },
+  {
+    name: 'artifact.read',
+    description: 'Read an artifact by id (from artifact.create or the panel). Returns title, kind, and full content.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+      },
+      required: ['id'],
+    },
+  },
+];
+
 // Kernel MCP tools (SPEC B1 part 2): read-only tools run directly; anything
 // effectful or unknown fails closed into an approval intent.
 const SAFE_KERNEL_TOOLS = new Set([
@@ -120,6 +154,10 @@ export function classifyKernelTool(name, input = {}) {
   // tenant's own fact store (see MEMORY_TOOL_DEFS). The registry marks
   // them approvalClass null - no gate.
   if (name === 'memory.read' || name === 'memory.write' || name === 'memory.explain')
+    return { requiresApproval: false, approvalKind: null };
+  // Tenant-local artifact tools: same doctrine (registry approvalClass
+  // null) - dispatched by the runtime against the tenant artifact store.
+  if (name === 'artifact.create' || name === 'artifact.read')
     return { requiresApproval: false, approvalKind: null };
   if (SAFE_KERNEL_TOOLS.has(name)) return { requiresApproval: false, approvalKind: null };
   if (/(delete|remove|purge|kill|destroy)/i.test(name)) return { requiresApproval: true, approvalKind: 'delete' };

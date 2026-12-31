@@ -2362,6 +2362,89 @@ const server = createServer(async (req, res) => {
 			});
 			return json(res, 200, { ok: true, deleted: taskMatch[1] });
 		}
+		// Artifacts (parity S2 canvas): tenant-scoped content documents.
+		// List strips content (bytes only, the spaces-list shape); the
+		// id-addressed routes verify ownership before returning - a
+		// cross-tenant id is a 404, never a leak (tasks doctrine).
+		if (p === "/api/artifacts" && req.method === "GET") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			return json(
+				res,
+				200,
+				store
+					.listArtifacts(t.id, url.searchParams.get("session") || null)
+					.map(({ content, ...a }) => ({
+						...a,
+						bytes: (content || "").length,
+					})),
+			);
+		}
+		if (p === "/api/artifacts" && req.method === "POST") {
+			const b = await body(req);
+			const t = tenantFromBody(req, b);
+			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (!b.title || b.content === undefined)
+				return json(res, 400, { error: "title and content required" });
+			if (String(b.content).length > 200_000)
+				return json(res, 413, {
+					error: "artifact content too large (max 200k)",
+				});
+			const a = store.createArtifact({
+				tenantId: t.id,
+				sessionId: b.sessionId || null,
+				title: b.title,
+				kind: b.kind || "markdown",
+				content: b.content,
+			});
+			store.audit(t.id, "api", "artifact.created", {
+				artifactId: a.id,
+				title: a.title,
+				kind: a.kind,
+			});
+			return json(res, 201, a);
+		}
+		const artifactMatch = p.match(/^\/api\/artifacts\/([\w-]+)$/);
+		if (artifactMatch && req.method === "GET") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const a = store.getArtifact(artifactMatch[1]);
+			if (!a || a.tenantId !== t.id)
+				return json(res, 404, { error: "artifact not found" });
+			return json(res, 200, a);
+		}
+		if (artifactMatch && req.method === "PATCH") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const a = store.getArtifact(artifactMatch[1]);
+			if (!a || a.tenantId !== t.id)
+				return json(res, 404, { error: "artifact not found" });
+			const b = await body(req);
+			if (b.content !== undefined && String(b.content).length > 200_000)
+				return json(res, 413, {
+					error: "artifact content too large (max 200k)",
+				});
+			const patch = {};
+			for (const k of ["title", "kind", "content", "sessionId"])
+				if (b[k] !== undefined) patch[k] = b[k];
+			const updated = store.updateArtifact(artifactMatch[1], t.id, patch);
+			return updated
+				? json(res, 200, updated)
+				: json(res, 404, { error: "artifact not found" });
+		}
+		if (artifactMatch && req.method === "DELETE") {
+			const t = needTenant(req, res);
+			if (!t) return;
+			const a = store.getArtifact(artifactMatch[1]);
+			if (!a || a.tenantId !== t.id)
+				return json(res, 404, { error: "artifact not found" });
+			store.deleteArtifact(artifactMatch[1], t.id);
+			store.audit(t.id, "owner", "artifact.delete", {
+				artifactId: artifactMatch[1],
+				title: a.title,
+			});
+			return json(res, 200, { ok: true, deleted: artifactMatch[1] });
+		}
 		if (p === "/api/approvals" && req.method === "GET") {
 			const t = needTenant(req, res);
 			if (!t) return;

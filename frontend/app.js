@@ -3992,3 +3992,169 @@ $("#attachInput")?.addEventListener("change", async (e) => {
 	e.target.value = "";
 	$("#input")?.focus();
 });
+
+/* ================= Artifacts panel (parity S2 canvas, v1) =================
+   Slide-over panel listing the current session's artifacts (documents
+   the agent made with artifact.create, or anything posted to
+   /api/artifacts). Rendering is kind-based: markdown gets a small
+   escape-first renderer, code/text a plain <pre>, html a sandboxed
+   iframe (opaque origin, same posture as published Spaces). */
+let artifactSel = null;
+
+function escHtml(s) {
+	return String(s ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+}
+
+// Escape FIRST, then apply a small markdown subset to the escaped text.
+// Links only survive for http(s) URLs; everything else stays inert.
+function renderMarkdownLite(src) {
+	const esc = escHtml(src);
+	const fences = [];
+	const withFences = esc.replace(/```[^\n]*\n([\s\S]*?)```/g, (_m, code) => {
+		fences.push(
+			`<pre class="artifact-code"><code>${code.replace(/\n$/, "")}</code></pre>`,
+		);
+		return "\u0001" + (fences.length - 1) + "\u0001";
+	});
+	const inline = (t) =>
+		t
+			.replace(/`([^`]+)`/g, "<code>$1</code>")
+			.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+			.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+			.replace(
+				/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+				'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
+			);
+	return withFences
+		.split(/\n{2,}/)
+		.map((para) => {
+			const trimmed = para.trim();
+			const fence = trimmed.match(/^\u0001(\d+)\u0001$/);
+			if (fence) return fences[Number(fence[1])];
+			const h = trimmed.match(/^(#{1,6})\s+(.*)$/);
+			if (h)
+				return `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`;
+			const lines = trimmed.split("\n");
+			if (lines.length > 1 && lines.every((l) => /^\s*[-*]\s+/.test(l)))
+				return `<ul>${lines
+					.map((l) => `<li>${inline(l.replace(/^\s*[-*]\s+/, ""))}</li>`)
+					.join("")}</ul>`;
+			return `<p>${inline(para).replace(/\n/g, "<br>")}</p>`;
+		})
+		.join("");
+}
+
+async function loadArtifacts() {
+	const list = $("#artifactsList");
+	if (!list) return;
+	$("#artifactsScope").textContent = currentSession
+		? "This conversation"
+		: "All conversations";
+	list.innerHTML = '<p class="artifacts-empty">Loading\u2026</p>';
+	try {
+		const rows = await api(
+			currentSession
+				? `/api/artifacts?session=${encodeURIComponent(currentSession)}`
+				: "/api/artifacts",
+		);
+		if (!rows.length) {
+			list.innerHTML =
+				'<p class="artifacts-empty">No artifacts yet. When your agent creates a document, draft, or page it will appear here.</p>';
+			return;
+		}
+		list.innerHTML = "";
+		for (const a of rows) {
+			const row = document.createElement("button");
+			row.type = "button";
+			row.className =
+				"artifact-row" + (a.id === artifactSel ? " active" : "");
+			row.dataset.artifactId = a.id;
+			row.innerHTML =
+				'<span class="artifact-row-title"></span><span class="artifact-kind"></span><span class="artifact-row-time"></span>';
+			row.querySelector(".artifact-row-title").textContent = a.title;
+			row.querySelector(".artifact-kind").textContent = a.kind;
+			row.querySelector(".artifact-row-time").textContent = new Date(
+				a.updatedAt,
+			).toLocaleString();
+			row.addEventListener("click", () => openArtifact(a.id));
+			list.appendChild(row);
+		}
+	} catch (e) {
+		list.innerHTML = "";
+		const p = document.createElement("p");
+		p.className = "artifacts-empty";
+		p.textContent = `Could not load artifacts: ${e.message}`;
+		list.appendChild(p);
+	}
+}
+
+async function openArtifact(id) {
+	artifactSel = id;
+	document
+		.querySelectorAll(".artifact-row")
+		.forEach((r) =>
+			r.classList.toggle("active", r.dataset.artifactId === id),
+		);
+	try {
+		const a = await api(`/api/artifacts/${encodeURIComponent(id)}`);
+		$("#artifactViewTitle").textContent = a.title;
+		$("#artifactViewKind").textContent = a.kind;
+		const del = $("#artifactDelete");
+		del.classList.remove("hidden");
+		del.dataset.artifactId = a.id;
+		const box = $("#artifactContent");
+		box.innerHTML = "";
+		if (a.kind === "html") {
+			const frame = document.createElement("iframe");
+			frame.className = "artifact-html";
+			frame.setAttribute("sandbox", "allow-scripts");
+			frame.title = a.title;
+			frame.srcdoc = a.content;
+			box.appendChild(frame);
+		} else if (a.kind === "markdown") {
+			const div = document.createElement("div");
+			div.className = "artifact-md";
+			div.innerHTML = renderMarkdownLite(a.content);
+			box.appendChild(div);
+		} else {
+			const pre = document.createElement("pre");
+			pre.className = "artifact-code";
+			pre.textContent = a.content;
+			box.appendChild(pre);
+		}
+	} catch (e) {
+		showBanner(`Could not open artifact: ${e.message}`, "warn");
+	}
+}
+
+function openArtifacts() {
+	$("#artifactsPanel")?.classList.remove("hidden");
+	loadArtifacts();
+}
+function closeArtifacts() {
+	$("#artifactsPanel")?.classList.add("hidden");
+}
+$("#artifactsBtn")?.addEventListener("click", openArtifacts);
+$("#topArtifacts")?.addEventListener("click", openArtifacts);
+$("#artifactsClose")?.addEventListener("click", closeArtifacts);
+$("#artifactDelete")?.addEventListener("click", async (e) => {
+	const id = e.currentTarget.dataset.artifactId;
+	if (!id) return;
+	try {
+		await api(`/api/artifacts/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+		});
+		artifactSel = null;
+		$("#artifactViewTitle").textContent = "";
+		$("#artifactViewKind").textContent = "";
+		$("#artifactContent").innerHTML = "";
+		e.currentTarget.classList.add("hidden");
+		await loadArtifacts();
+	} catch (err) {
+		showBanner(`Delete failed: ${err.message}`, "warn");
+	}
+});
