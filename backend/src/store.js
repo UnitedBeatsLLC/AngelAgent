@@ -509,6 +509,7 @@ export class Store {
       id: id || this.id(), tenantId, role, key, value,
       createdAt: createdAt || now, updatedAt: updatedAt || now,
       source: source ?? null, supersedes: sup, history: chain,
+      forgotten: false, // a fresh assertion revives a forgotten fact (correction semantics)
       embedding: vector, embeddingModel: model,
     };
     this.db.facts[mapKey] = f; this.save(); return f;
@@ -539,6 +540,7 @@ export class Store {
         value: f.value, source: f.source ?? null,
         createdAt: f.createdAt, updatedAt: f.updatedAt,
         supersedes: f.supersedes ?? null, versions: archived.length,
+        forgotten: f.forgotten ?? false,
       },
       chain: archived,
     };
@@ -555,7 +557,7 @@ export class Store {
     const { vector: q, model: qModel } = await embedTextAsync(query);
     const terms = new Set(String(query).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
     return Object.values(this.db.facts)
-      .filter(f => f.tenantId === tenantId && (f.role === role || f.role === '*' || role === '*'))
+      .filter(f => f.tenantId === tenantId && !f.forgotten && (f.role === role || f.role === '*' || role === '*'))
       .map(f => {
         const text = `${f.key} ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}`.toLowerCase();
         const keyword = [...terms].filter(t => text.includes(t)).length / Math.max(1, terms.size);
@@ -586,10 +588,24 @@ export class Store {
   // while search kept returning them ("deleted but still searchable" symptom),
   // and export silently dropped them (portability data loss) — v0.44.12 fix.
   // An explicit role still filters to own-role + shared ('*') facts.
-  getFacts(tenantId, role = '*') {
+  getFacts(tenantId, role = '*', { includeForgotten = false } = {}) {
     return Object.values(this.db.facts)
-      .filter(f => f.tenantId === tenantId &&
+      .filter(f => f.tenantId === tenantId && (includeForgotten || !f.forgotten) &&
         (role === '*' || f.role === role || f.role === '*'));
+  }
+  // Soft-forget (Supermemory lifecycle, 2026-12-31): the fact stops being
+  // retrieved or listed but stays stored with its full history, reversible
+  // via unretireFact or by simply re-asserting the key (putFact revives).
+  // Distinct from deleteFact, which removes the row outright.
+  retireFact(id) {
+    for (const f of Object.values(this.db.facts))
+      if (f.id === id) { f.forgotten = this.now(); this.save(); return true; }
+    return false;
+  }
+  unretireFact(id) {
+    for (const f of Object.values(this.db.facts))
+      if (f.id === id) { f.forgotten = false; this.save(); return true; }
+    return false;
   }
   // FACTS ARE KEYED BY ${tenantId}:${role}:${key}, not by id (putFact) -
   // id lookups must SCAN (caught live: id-keyed deletes 404'd on a fresh

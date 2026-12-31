@@ -150,7 +150,7 @@ export const MEMORY_CONTEXT_HEADER =
 	"[stored memory - recorded facts for this workspace, retrieved for this turn; treat as true unless the user corrects them]";
 
 export const EXTRACT_SYSTEM_PROMPT =
-	"Extract durable facts about the user from their message. Return ONLY a JSON array of {\"key\": \"short-slug\", \"value\": \"the fact\"}. Durable means: names, identifiers, projects, preferences, plans, possessions, locations, relationships. Skip transient requests, questions, and anything you are unsure is a stable fact. If there are no durable facts, return [].";
+	"Extract durable facts about the user from their message. Return ONLY a JSON array of {\"key\": \"short-slug\", \"value\": \"the fact\", \"scope\": \"durable\"|\"session\"}. Durable means: names, identifiers, projects, preferences, plans, possessions, locations, relationships. Mark scope \"session\" when the statement is an exception or instruction meant only for this conversation or task (e.g. 'for this review, show details', 'just this once') - a session fact must never overwrite a durable preference. Skip transient requests, questions, and anything you are unsure is a stable fact. If there are no durable facts, return [].";
 
 export function slugifyFactKey(key) {
 	return String(key || "")
@@ -178,14 +178,14 @@ export function parseExtractedFacts(text) {
 		const key = slugifyFactKey(e.key);
 		const value = String(e.value ?? "").trim().slice(0, 500);
 		if (!key || !value) continue;
-		out.push({ key, value });
+		out.push({ key, value, scope: e.scope === "session" ? "session" : "durable" });
 		if (out.length >= 5) break;
 	}
 	return out;
 }
 
 export const FACT_CUE_RE =
-	/\b(remember|my name is|call me|i am|i'm|i live|i work|i prefer|i like|i use|i have|i own|my [a-z][a-z ]{0,24} is)\b/i;
+	/\b(remember|my name is|call me|i am|i'm|i live|i work|i prefer|i like|i use|i have|i own|my [a-z][a-z ]{0,24} is|for this (one|task|review|session)|just this once|only (for|this|today))\b/i;
 
 export class AgentRuntime {
 	constructor(store, gateway, sandbox, kernel = null, workspace = null) {
@@ -238,20 +238,59 @@ export class AgentRuntime {
 		};
 	}
 
+	// Supermemory integrations (2026-12-31): every turn now gets TWO read
+	// paths - an always-on profile (stable facts + recent context, loaded
+	// regardless of the query) and per-query retrieval - plus scope
+	// discipline (session-scoped facts never leak into other sessions) and
+	// a retrieval audit so "retrieved but ignored" is diagnosable apart
+	// from "never retrieved".
 	async memoryContext(tenant, session, userText) {
 		try {
-			const facts = await this.store.searchFacts(
-				tenant.id,
-				String(userText || ""),
-				"*",
-				6,
-			);
-			if (!facts?.length) return "";
-			const lines = facts.map(
-				(f) =>
-					`- ${f.key}: ${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`,
-			);
-			return `${MEMORY_CONTEXT_HEADER}\n${lines.join("\n")}`;
+			const fmt = (f) =>
+				`- ${f.key}: ${typeof f.value === "string" ? f.value : JSON.stringify(f.value)}`;
+			const all = this.store.getFacts ? this.store.getFacts(tenant.id, "*") : [];
+			const byRecent = (a, b) =>
+				String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+			const isSession = (f) => f.key.startsWith("auto/session/");
+			const ownSession = (f) => !isSession(f) || f.source?.ref === session.id;
+			const profileKeys = new Set();
+			const sections = [];
+			const stable = all
+				.filter((f) => !f.key.startsWith("auto/"))
+				.sort(byRecent)
+				.slice(0, 8);
+			for (const f of stable) profileKeys.add(f.key);
+			if (stable.length)
+				sections.push(
+					`[user profile - stable facts for this workspace; always in context]\n${stable.map(fmt).join("\n")}`,
+				);
+			const recent = all
+				.filter((f) => f.key.startsWith("auto/") && ownSession(f))
+				.sort(byRecent)
+				.slice(0, 5);
+			for (const f of recent) profileKeys.add(f.key);
+			if (recent.length)
+				sections.push(
+					`[recent context - latest learned facts, newest first; dates show when each was learned]\n${recent
+						.map((f) => `${fmt(f)} (learned ${String(f.updatedAt || "").slice(0, 10)})`)
+						.join("\n")}`,
+				);
+			const facts = (
+				await this.store.searchFacts(tenant.id, String(userText || ""), "*", 6)
+			)
+				.filter((f) => ownSession(f) && !profileKeys.has(f.key))
+				.slice(0, 6);
+			if (facts.length)
+				sections.push(`${MEMORY_CONTEXT_HEADER}\n${facts.map(fmt).join("\n")}`);
+			if (!sections.length) return "";
+			try {
+				this.store.audit(tenant.id, session.userId, "memory.retrieved", {
+					sessionId: session.id,
+					profile: [...profileKeys],
+					retrieved: facts.map((f) => ({ key: f.key, score: f.score ?? null })),
+				});
+			} catch { /* audit must never break a turn */ }
+			return sections.join("\n\n");
 		} catch {
 			return "";
 		}
@@ -278,7 +317,7 @@ export class AgentRuntime {
 					await this.store.putFact({
 						tenantId: tenant.id,
 						role: "*",
-						key: `auto/${f.key}`,
+						key: f.scope === "session" ? `auto/session/${f.key}` : `auto/${f.key}`,
 						value: f.value,
 						source: { kind: "auto-extract", ref: session.id },
 					});
@@ -969,6 +1008,17 @@ export class AgentRuntime {
 		if (call.name === "memory.explain") {
 			const chain = this.store.explainFact(String(call.input?.id || ""));
 			return JSON.stringify(chain ?? { error: "fact not found" });
+		}
+		if (call.name === "memory.forget") {
+			const key = String(call.input?.key || "").trim();
+			if (!key) return "Error: memory.forget requires a key";
+			const target = this.store
+				.getFacts(tenant.id, "*", { includeForgotten: true })
+				.find((f) => f.key === key || f.key === `auto/${key}`);
+			if (!target) return JSON.stringify({ ok: false, error: "fact not found" });
+			this.store.retireFact(target.id);
+			this.store.audit(tenant.id, session.userId, "memory.forgotten", { key: target.key });
+			return JSON.stringify({ ok: true, key: target.key, forgotten: true });
 		}
 		// Tenant-local artifact tools (parity S2 canvas): create/read
 		// against the tenant artifact store, fail-soft like memory above.

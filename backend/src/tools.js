@@ -7,6 +7,7 @@ export const TOOL_REGISTRY = [
   { name: 'memory.read', scope: 'memory', approvalClass: null, description: 'Read tenant L2 facts for the caller role' },
   { name: 'memory.write', scope: 'memory', approvalClass: null, description: 'Write a tenant L2 fact' },
   { name: 'memory.explain', scope: 'memory', approvalClass: null, description: 'Explain an L2 fact: source lineage and what it replaced (memory_explain)' },
+  { name: 'memory.forget', scope: 'memory', approvalClass: null, description: 'Soft-forget an L2 fact by key: stops being retrieved, stays in history, reversible (memory_forget)' },
   { name: 'task.create', scope: 'tasks', approvalClass: null, description: 'Create a task / scheduled task' },
   { name: 'message.send', scope: 'comms', approvalClass: 'send', description: 'Send a message outside the tenant (email/DM/SMS)' },
   { name: 'purchase.create', scope: 'money', approvalClass: 'purchase', description: 'Create a purchase/payment' },
@@ -92,6 +93,17 @@ export const MEMORY_TOOL_DEFS = [
       required: ['id'],
     },
   },
+  {
+    name: 'memory.forget',
+    description: 'Soft-forget a tenant L2 fact by key: it stops being retrieved in future turns but remains stored with its history and can be revived by re-stating it. Use when the user asks to forget something. Distinct from deletion.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        key: { type: 'string', description: 'The fact key to forget (as shown by memory.read)' },
+      },
+      required: ['key'],
+    },
+  },
 ];
 // Tenant-local artifact tools (parity S2 canvas): executed by the agent
 // runtime against the tenant artifact store, never through the kernel.
@@ -153,7 +165,7 @@ export function classifyKernelTool(name, input = {}) {
   // Tenant-local memory tools: dispatched by the runtime against the
   // tenant's own fact store (see MEMORY_TOOL_DEFS). The registry marks
   // them approvalClass null - no gate.
-  if (name === 'memory.read' || name === 'memory.write' || name === 'memory.explain')
+  if (name === 'memory.read' || name === 'memory.write' || name === 'memory.explain' || name === 'memory.forget')
     return { requiresApproval: false, approvalKind: null };
   // Tenant-local artifact tools: same doctrine (registry approvalClass
   // null) - dispatched by the runtime against the tenant artifact store.

@@ -100,10 +100,10 @@ test("an uncued user turn triggers no extraction call", async () => {
 
 test("parseExtractedFacts tolerates prose around the JSON and bad shapes", () => {
 	assert.deepEqual(parseExtractedFacts("no json here"), []);
-	assert.deepEqual(parseExtractedFacts('[{"key":"a","value":"b"}]'), [{ key: "a", value: "b" }]);
+	assert.deepEqual(parseExtractedFacts('[{"key":"a","value":"b"}]'), [{ key: "a", value: "b", scope: "durable" }]);
 	assert.deepEqual(
 		parseExtractedFacts('Sure! [{"key":"My Key!","value":" v "}] done'),
-		[{ key: "my-key", value: "v" }],
+		[{ key: "my-key", value: "v", scope: "durable" }],
 	);
 	assert.deepEqual(parseExtractedFacts('[{"key":"","value":"b"},{"value":"c"}]'), []);
 	assert.equal(slugifyFactKey("Project Codename"), "project-codename");
