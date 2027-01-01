@@ -11,7 +11,8 @@ and a multi-model council — sold as **ALPHA** software, live at
 - **License:** AGPL-3.0 (see `LICENSE`)
 - **Status:** Live and in active development. External revenue is $0 to date; the
   first external sale is still owed. Claims in this README match the verified
-  live state as of **2026-12-29**.
+  live state as of **2026-12-31** (`unitedbeats.net` on `v0.44.46` / SW `v53`,
+  and `main` at `0c153b0` — 492/492 tests green).
 
 ## Pricing (canon)
 
@@ -23,7 +24,10 @@ and a multi-model council — sold as **ALPHA** software, live at
 
 - **Console** — streaming chat with sessions and side chats, file and image
   attachments (stored per-tenant; text files are folded into the conversation),
-  scroll-physics tuned reading, three skins (Obsidian Prism default).
+  **Artifacts / canvas slide-over panel** (documents, code, and pages created by
+  the agent via `artifact.create` or `/api/artifacts`, with markdown/code/HTML
+  rendering and delete), scroll-physics tuned reading, three skins (Obsidian
+  Prism default).
 - **Approvals** — agent actions that need a human (sends, spawns, automations)
   queue for explicit approval; nothing consequential fires silently.
 - **Automate** — scheduled tasks and proactive check-ins per tenant.
@@ -34,19 +38,26 @@ and a multi-model council — sold as **ALPHA** software, live at
 - **Billing** — Stripe checkout for the trial and both plans; webhook-driven
   provisioning.
 
+Landed on `main` (`0c153b0`, 492/492 tests green) and pending next production
+deploy: image vision pass-through (`ee61295`, `4aac381`), per-turn chat memory
+wiring and Supermemory integrations (`245932e`, `6a72931`), local `memory.*`
+and `artifact.*` tool-loop dispatch (`132edcb`, `ea1eb88`), and retired
+`proxygw`/`litellm` gateway excision (`0c153b0`).
+
 ## Inference
 
 Per-tenant provider configuration. Current production routing (all tenants):
 **MiMo `mimo-v2.6-pro` primary** (direct, OpenAI-compatible), **Cohere
-`command-a` fallback** via the Bifrost gateway. ProxyGW was retired on
-2026-12-29 and is not part of the stack. The Meta/dev.meta.ai route was also
+`command-a` fallback** via the Bifrost gateway. Both LiteLLM and ProxyGW are
+retired (ProxyGW retired 2026-12-29; backend gateway excision and `deploy/litellm/`
+removal landed on `main` in `0c153b0`). The Meta/dev.meta.ai route was also
 retired on 2026-12-29 (it never left billing-setup state).
 
 ## Honest limits
 
-- Image attachments are stored and shown, but are **not yet passed to the
-  model** as vision input (text attachments are). Vision pass-through is on
-  the roadmap.
+- **Image vision pass-through:** implemented and verified on `main` (`ee61295`,
+  `4aac381`) and pending deploy; live `unitedbeats.net` (`v0.44.46` / SW `v53`)
+  still stores and displays image attachments without passing them to the model.
 - No published reproducible performance benchmark exists yet.
 - There has been **no independent third-party security assessment**; tenant
   isolation is enforced in code and covered by the in-repo test suite.

@@ -26,8 +26,9 @@ to any model vendor.
    behaviors (sessions, tools, approvals, memory, audit). Clients are disposable;
    the contract is the product.
 2. **Model-agnostic inference.** Providers are adapters (mock / kernel /
-   ProxyGW / OpenAI-compatible) behind one Gateway with fallback and metering.
-   The multi-model council turns "which model?" from a bet into a feature.
+   openai-compatible / local-ollama) behind one Gateway with fallback and
+   metering. The multi-model council turns "which model?" from a bet into a
+   feature.
 3. **Full VM per user (LOCKED).** Isolation is the product's spine. Cloud
    Hypervisor microVMs (WSL2/KVM path proven on the dev host), per-user
    persistent disks, snapshots with RAM-state rollback, in-guest exec through an

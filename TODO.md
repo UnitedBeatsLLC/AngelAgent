@@ -1,5 +1,12 @@
 # AngelAgent — TODO
 
+## Current status (2026-12-31)
+
+- [x] Dec 30–31 shipped on `main` (`0c153b0`, 492/492 tests green): `fwber.com` footer + test pin (`33195b3`, `907d4c6`, live); softened landing guarantee/white-label copy `'available by scope'` + hero `#landingSignin` `.linklike` (`26c297a`, live); Artifacts/canvas slide-over panel + `/api/artifacts` CRUD + `artifact.create`/`artifact.read` tools (`ea1eb88`, live on prod, SW `v53`); chat memory wiring (`245932e`), local `memory.*` tool-loop dispatch + 120s turn timeout floor (`132edcb`), vision pass-through + 120s vision timeout floor (`ee61295`, `4aac381`), Supermemory integrations + `memory.forget` (`6a72931`), retired `litellm`/proxy gateway excision + `deploy/litellm/*` removal (`0c153b0`) — the latter six verified on `main` and pending deploy; post-`0c153b0` doc sync + `.linklike` CSS specificity fix + Admin `#tenantProvider` `local`/ollama replacement + SW `v54` (Cycle 56, on `main`).
+- [ ] Deploy `245932e..0c153b0` + Cycle 56 sync to `unitedbeats.net` once Robert clears the pending A2A gate rulings (A) gate semantics and (B) deploy scope (standing hold — do not mutate box autonomously).
+- [ ] Clean remaining retired `proxygw` references in operational scripts (`deploy/start-all.ps1`, `deploy/stop-all.ps1`, `deploy/tray/AngelAgentTray.ps1`, `deploy/README.md`, `deploy/deploy-hetzner.sh`, `deploy/tenant-zero.mjs`).
+- [ ] Production QA-tenant purge (`qa-audit-test*` — owner call, see L322) and Muse.ai / Edge CDP `:9222` dual-agent check (browser closed as of 2026-12-31 23:39 EST).
+
 ## Recently completed (moved here 2026-12-08 — this block used to sit above the H1)
 
 - [x] Dashboard UI tooltip/label audit (2026-12-08) — **PASSED, zero gaps**.
@@ -144,7 +151,7 @@
   - [x] Staff/people profile files with a cut-down injected index (two-tier relationship memory) — DONE 2026-12-13 (fleet cycle 5): `memory/people/INDEX.md` seeded + injected as a workspace layer (the cut-down index); full profiles at `memory/people/<slug>.md` read on demand via the workspace file API, never injected. Contract "read the person's file before answering about them" + the no-surprises bar lives in the INDEX.md seed, `PLATFORM_CORE_PROMPT`, and `docs/SYSTEM_PROMPT.md` §People and relationships. `WORKSPACE_LAYER_ORDER` + `promptFiles()` carry `memory/people/INDEX.md`; `PROMPT_VERSION` → 2.0.2. Pins: `tests/people-index.test.js` 5/5 (cut-down boundary: index in, profiles out). VERIFY 185/185 + 117/117.
   - [x] "Download composed prompt" affordance in the System panel (transparency contract) — DONE v0.44.46: `#promptDownloadBtn` + `#promptDownloadOut` in the Backend stack panel, handler fetches `/api/prompt?role=owner`, downloads `composed-prompt-<version>.txt`, reports layer count/names (zero-ambiguity: empty/err/success all hit the status span). Source-contract pin `tests/prompt-download.test.js` 2/2. Deployed 2026-12-10.
 - [x] P0: tenant config model + model-gateway interface (built since v0.2.0: `tenant.js`, `gateway.js` — see docs/ai/planning/SUBAGENT_PLAN.md §0)
-- [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel + proxygw
+- [x] P0: provider adapters (2: one hosted API, one local) — openai-compatible + local/ollama (A1, merged v0.28.0) plus kernel (proxygw retired Dec 29, excised in `0c153b0`)
 - [x] P1: session/side-chat core, scheduled tasks, heartbeat (v0.2.0 / v0.8.0)
 - [x] P1: tool gateway with approval gates + audit log (v0.5.0; audit across the API)
 - [x] P2: sandbox VM spike — done in full: real Cloud Hypervisor microVMs (v0.21.0–v0.26.0)
@@ -209,8 +216,7 @@
   retune during the freeze; fold into the post-cutover blend recalibration
   (§3 of docs/MEMORY_CUTOVER_RUNBOOK.md) as a scoring-review item: either
   word-boundary matching or a stopword list.
-- [ ] **Embed-model cutover (Dec 13, when the 7-day soak closes — Robert's
-  ruling: the model stays dark until then).** Readiness COMPLETE (2026-12-07):
+- [x] **Embed-model cutover (CLOSED Dec 15 2026 — cutover-probes 7/7 GO, model embedder live per L85; kept here as runbook reference).** Readiness COMPLETE (2026-12-07):
   runner installed + pre-warmed LOCALLY and STAGED + WARM ON THE SERVER
   (/var/www/angelagent/deploy/embed-model-runner — the warm cache removes
   the first-use HuggingFace download risk; contract verified 384 dims /

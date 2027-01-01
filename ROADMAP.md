@@ -2,6 +2,11 @@
 
 Long-term milestones live here; granular tasks in `TODO.md`, locked architecture in `docs/SPEC.md`, session log in `HANDOFF.md`. Version in `VERSION.md`. Built-vs-planned honesty map of the reference architecture: `docs/REFERENCE-REALITY-MATRIX.md` (update it when a row changes state).
 
+## Current status (2026-12-31)
+
+- Live production (`https://unitedbeats.net`): `v0.44.46` / SW `angelagent-v53` (softened `'available by scope'` landing copy + `fwber.com` + Artifacts/canvas panel live).
+- On `main` (`0c153b0`, 492/492 tests green): chat memory wiring, local `memory.*` + `artifact.*` tool-loop dispatch, vision pass-through (+ 120s floor), Supermemory integrations (`memory.forget`), retired `litellm`/proxy gateway excision, and Dec 31 Cycle 56 doc/UI sync. Production deploy remains held pending Robert's A2A gate rulings (A) and (B).
+
 ## Now (v0.44.x) — UI parity system (2026-12-08)
 
 - [x] **UI parity system landed (v0.44.0)** — Robert's directive: customer-facing
@@ -37,7 +42,7 @@ Long-term milestones live here; granular tasks in `TODO.md`, locked architecture
 - [x] Idempotent envelope re-delivery (v0.43.18): identical resubmits = duplicate ack on the ORIGINAL id (no re-bridge); mutated-payload replay still 409; §12.3 one-delivery invariant HOLDS UNDER RETRIES; live-proven on unitedbeats.net by `deploy/idempotency-probe.mjs` CLEAN 4/4 (v0.43.19)
 - [x] pgvector fail-soft fault harness F-PV1..5 (last named backlog gap) + the SSO tamper flake fix (base64url last-char 4-real-bit no-op, 30/30 clean) (v0.43.17)
 - [x] Cross-lane merged + deployed: R-1 self-serve signup + invite-only admission gate (v0.43.20); docs-governance pass (v0.43.21)
-- [ ] Memory cutover EXECUTION (post-soak ~2026-12-13): flag flip + 3-probe blend acceptance + 24h soak per `docs/MEMORY_CUTOVER_RUNBOOK.md`; then leg-2 connector demo (blocked on Robert's one-time "allow site access" click)
+- [x] Memory cutover EXECUTION (CLOSED Dec 15 2026 — cutover-probes 7/7 GO, MiniLM model embedder live in production per `TODO.md:85`; runbook `docs/MEMORY_CUTOVER_RUNBOOK.md`).
 
 ## Legacy Now (v0.3.x) — Spec-locked backend
 
