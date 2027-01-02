@@ -298,7 +298,7 @@ nav .nav.ghost {
 #sessions li:hover .session-menu-btn, #sessions li.active .session-menu-btn, .session-menu-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .session-menu-btn { opacity: 0.65; } }
 .session-menu-btn:hover { background: rgba(127, 127, 127, 0.14); color: inherit; }
-.session-menu { position: fixed; min-width: 168px; }
+.session-menu { position: fixed; right: auto; width: 176px; min-width: 0; }
 .session-menu .danger { color: #e5484d; }
 .session-rename-input { width: 100%; font: inherit; font-size: 13px; background: var(--bg); color: inherit; border: 1px solid var(--border-strong, #c9ccd4); border-radius: 6px; padding: 2px 6px; box-sizing: border-box; }
 
