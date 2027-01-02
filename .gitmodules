@@ -1,3 +1,6 @@
 [submodule "HyperNexus"]
 	path = HyperNexus
 	url = https://github.com/HyperNexusLLC/HyperNexus.git
+[submodule "vendor/zvec-grep"]
+	path = vendor/zvec-grep
+	url = https://github.com/zvec-ai/zvec-grep.git
