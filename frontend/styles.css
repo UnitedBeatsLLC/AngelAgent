@@ -293,6 +293,15 @@ nav .nav.ghost {
 	background: var(--soft-2);
 }
 
+/* Session overflow ("...") menu (2027-01-02) */
+.session-menu-btn { margin-left: auto; flex: none; align-self: flex-start; background: none; border: 0; color: var(--muted); font-size: 15px; font-weight: 700; line-height: 1; padding: 3px 7px; border-radius: 6px; cursor: pointer; opacity: 0; }
+#sessions li:hover .session-menu-btn, #sessions li.active .session-menu-btn, .session-menu-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .session-menu-btn { opacity: 0.65; } }
+.session-menu-btn:hover { background: rgba(127, 127, 127, 0.14); color: inherit; }
+.session-menu { position: fixed; min-width: 168px; }
+.session-menu .danger { color: #e5484d; }
+.session-rename-input { width: 100%; font: inherit; font-size: 13px; background: var(--bg); color: inherit; border: 1px solid var(--border-strong, #c9ccd4); border-radius: 6px; padding: 2px 6px; box-sizing: border-box; }
+
 #sessions li.active {
 	background: #fff;
 	box-shadow: var(--shadow);

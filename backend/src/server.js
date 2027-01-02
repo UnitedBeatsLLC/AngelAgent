@@ -382,6 +382,15 @@ const server = createServer(async (req, res) => {
 		if (brandMatch && req.method === "GET") {
 			const t = tenantOf(req);
 			if (!t) return json(res, 404, { error: "tenant not found" });
+			if (brandMatch[1] === "provider") {
+				// The stored provider can carry the tenant's own API key
+				// (tenant-scoped BYOK). Credentials never leave: report only
+				// whether a key is set.
+				const { apiKey, ...rest } = t.provider || {};
+				return json(res, 200, {
+					provider: { ...rest, apiKeySet: Boolean(apiKey) },
+				});
+			}
 			return json(res, 200, { [brandMatch[1]]: t[brandMatch[1]] });
 		}
 		if (brandMatch && req.method === "PUT") {
@@ -437,6 +446,15 @@ const server = createServer(async (req, res) => {
 						errors: roleErrors,
 					});
 			}
+			if (section === "provider" && next && typeof next === "object") {
+				// Tenant-key round-trip rule: GET redacts the key, so an update
+				// that omits apiKey means "keep the stored key"; an explicit
+				// empty/null apiKey clears it; a non-empty one replaces it.
+				if (next.apiKey === undefined) {
+					if (t.provider?.apiKey) next.apiKey = t.provider.apiKey;
+					else delete next.apiKey;
+				} else if (!next.apiKey) delete next.apiKey;
+			}
 			const merged = { ...t, [section]: next };
 			const errs = validateTenant(merged);
 			if (errs.length)
@@ -445,6 +463,12 @@ const server = createServer(async (req, res) => {
 			store.audit(t.id, b.by || "owner", `tenant.${section}.updated`, {
 				section,
 			});
+			if (section === "provider") {
+				const { apiKey, ...rest } = updated.provider || {};
+				return json(res, 200, {
+					provider: { ...rest, apiKeySet: Boolean(apiKey) },
+				});
+			}
 			return json(res, 200, { [section]: updated[section] });
 		}
 		if (p === "/api/tenants/provision" && req.method === "POST") {
@@ -2011,6 +2035,30 @@ const server = createServer(async (req, res) => {
 				});
 			}
 			return json(res, 200, { session: s, messages: store.listMessages(s.id) });
+		}
+		if (sessMatch && (req.method === "PATCH" || req.method === "DELETE")) {
+			// Session rename + delete (2027-01-02): tenant-scoped fail-closed,
+			// same doctrine as the delete-surfaces pack - a foreign session id
+			// is a 404, never a cross-tenant mutation.
+			const t = needTenant(req, res);
+			if (!t) return;
+			const s = store.getSession(sessMatch[1]);
+			if (!s || s.tenantId !== t.id)
+				return json(res, 404, { error: "session not found" });
+			if (req.method === "DELETE") {
+				const removed = store.deleteSession(s.id);
+				store.audit(t.id, "owner", "session.deleted", { sessionId: s.id });
+				return json(res, 200, { ok: true, removed });
+			}
+			const b = await body(req);
+			const title = typeof b.title === "string" ? b.title.trim() : "";
+			if (!title)
+				return json(res, 400, { error: "title must be a non-empty string" });
+			if (title.length > 200)
+				return json(res, 413, { error: "title too long (max 200 chars)" });
+			const updated = store.updateSession(s.id, { title });
+			store.audit(t.id, "owner", "session.renamed", { sessionId: s.id });
+			return json(res, 200, { session: updated });
 		}
 		const streamMatch = p.match(/^\/api\/sessions\/([\w-]+)\/chat\/stream$/);
 		if (streamMatch && req.method === "POST") {

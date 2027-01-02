@@ -98,6 +98,15 @@ export class Store {
     const s = this.db.sessions[id]; if (!s) return null;
     Object.assign(s, patch, { updatedAt: this.now() }); this.save(); return s;
   }
+  deleteSession(id) {
+    const s = this.db.sessions[id]; if (!s) return null;
+    const removed = { messages: (this.db.messages[id] || []).length, checkpoints: 0 };
+    delete this.db.sessions[id]; delete this.db.messages[id];
+    for (const c of Object.values(this.db.checkpoints)) {
+      if (c.sessionId === id) { delete this.db.checkpoints[c.id]; removed.checkpoints++; }
+    }
+    this.save(); return removed;
+  }
   listSessions(tenantId, userId) {
     return Object.values(this.db.sessions)
       .filter(s => s.tenantId === tenantId && (!userId || s.userId === userId))

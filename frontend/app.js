@@ -470,11 +470,120 @@ async function loadSessions() {
 						`${s.role || "owner"} · ${ago(s.updatedAt || s.createdAt)}`,
 					),
 				),
+				h(
+					"button",
+					{
+						class: "session-menu-btn",
+						title: "Session options",
+						"aria-label": "Session options",
+						onclick: (e) => {
+							e.stopPropagation();
+							toggleSessionMenu(s, e.currentTarget);
+						},
+					},
+					"\u22ef",
+				),
 			),
 		),
 	);
 	applySessionFilter();
 }
+// Session overflow ("...") menu (2027-01-02): Rename + Delete per session.
+// One menu at a time, fixed-positioned so the scrolling list never clips it;
+// closes on outside click, Escape, or any scroll. Delete reuses the app's
+// two-step arm-then-fire pattern (confirmButton) - no modal dialogs.
+function closeSessionMenus() {
+	document.querySelectorAll(".session-menu").forEach((m) => m.remove());
+	document
+		.querySelectorAll(".session-menu-btn")
+		.forEach((b) => delete b.dataset.menuOpen);
+}
+function toggleSessionMenu(s, anchorBtn) {
+	const wasOpen = anchorBtn.dataset.menuOpen === "1";
+	closeSessionMenus();
+	if (wasOpen) return;
+	anchorBtn.dataset.menuOpen = "1";
+	const rect = anchorBtn.getBoundingClientRect();
+	const menu = h(
+		"div",
+		{ class: "overflow-menu session-menu", role: "menu" },
+		h(
+			"button",
+			{
+				role: "menuitem",
+				onclick: (e) => {
+					e.stopPropagation();
+					closeSessionMenus();
+					const li = document.querySelector(
+						`#sessions li[data-id="${s.id}"]`,
+					);
+					if (li) renameSessionInline(s, li);
+				},
+			},
+			"Rename",
+		),
+		confirmButton(
+			"Delete",
+			async () => {
+				closeSessionMenus();
+				await api("/api/sessions/" + s.id, { method: "DELETE" });
+				if (currentSession === s.id) {
+					currentSession = null;
+					fill("#messages", []);
+				}
+				await loadSessions();
+			},
+			{ title: "Delete this session", dangerLabel: "Yes, delete?" },
+		),
+	);
+	menu.style.top = `${Math.min(rect.bottom + 6, window.innerHeight - 130)}px`;
+	menu.style.left = `${Math.max(8, rect.right - 176)}px`;
+	document.body.appendChild(menu);
+}
+function renameSessionInline(s, li) {
+	const titleEl = li.querySelector(".session-title");
+	if (!titleEl) return;
+	const input = h("input", {
+		class: "session-rename-input",
+		value: s.title || "",
+		"aria-label": "Rename session",
+		maxlength: 200,
+	});
+	titleEl.replaceWith(input);
+	input.focus();
+	input.select();
+	let settled = false;
+	const finish = async (commit) => {
+		if (settled) return;
+		settled = true;
+		const title = input.value.trim();
+		if (commit && title && title !== s.title)
+			await api("/api/sessions/" + s.id, {
+				method: "PATCH",
+				body: JSON.stringify({ title }),
+			});
+		await loadSessions();
+	};
+	input.addEventListener("keydown", (e) => {
+		e.stopPropagation();
+		if (e.key === "Enter") finish(true);
+		else if (e.key === "Escape") finish(false);
+	});
+	input.addEventListener("click", (e) => e.stopPropagation());
+	input.addEventListener("blur", () => finish(false));
+}
+document.addEventListener("click", (e) => {
+	if (
+		!e.target.closest(".session-menu") &&
+		!e.target.closest(".session-menu-btn")
+	)
+		closeSessionMenus();
+});
+document.addEventListener("keydown", (e) => {
+	if (e.key === "Escape") closeSessionMenus();
+});
+window.addEventListener("scroll", () => closeSessionMenus(), true);
+
 async function selectSession(id) {
 	currentSession = id;
 	const { messages } = await api("/api/sessions/" + id);
